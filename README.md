@@ -1,0 +1,91 @@
+# The Shareholder’s Game
+
+[English](#english) · [Português](#português)
+
+## Screenshots / Capturas de tela
+
+**Desktop · Live board and scoreboard / Tabuleiro e placar ao vivo**
+
+![Live spectator board and scoreboard / Tabuleiro e placar no modo espectador](docs/screenshots/desktop.png)
+
+**Mobile · Player turn / Turno do jogador**
+
+<img src="docs/screenshots/mobile.png" width="360" alt="Player turn on mobile / Turno do jogador no celular">
+
+## English
+
+Buy shares, collect income, and trade control of companies in a multiplayer browser board game inspired by Elizabeth Magie's *The Landlord's Game*. Build your own board and vote on the rules that shape the economy. [Elizabeth Magie and The Landlord's Game](https://blogs.loc.gov/inside_adams/2022/09/elizabeth-j-magie/)
+
+### Play a match
+
+1. Create a match from the lobby. Generate board proposals, choose a layout, and edit the grid if you like. Set the starting cash, company mix, taxes, and other rules before starting.
+2. Have friends select the same match from the lobby and register their players. You can also add computer opponents with different strategies. Select **Iniciar partida** to start.
+3. On your turn, roll the dice and move through the grid. Choose a route where the rules allow it, buy available titles, and use company services such as construction, flights, and insurance.
+4. Trade title shares and control rights, negotiate loans, and follow your cash, debt, and net worth. Players can vote on changes to rules such as rent, taxes, and ownership limits. Select **Assistir** to open a live spectator view with the board and scoreboard.
+
+### Run locally
+
+Install Node.js 22.12+ or a newer LTS release with npm, then clone the repository and start the game.
+
+```sh
+git clone https://github.com/KevinAssis/the-shareholders-game.git
+cd the-shareholders-game
+npm ci
+npm run dev
+```
+
+Open [http://localhost:5173](http://localhost:5173). To play from another device on your local network, open the host's network address on port 5173. The interface is in Brazilian Portuguese.
+
+The Vite development server forwards HTTP requests under `/api` and WebSocket connections at `/api/ws` to the Express server on port 8643. Matches are saved in `server/data/` by default. Set `SHAREHOLDERS_GAME_DATA_DIR` to use a different directory.
+
+- `npm test` runs the server tests.
+- `npm run typecheck` checks TypeScript across the workspaces.
+- `npm run build` builds the frontend into `web/dist`. A running backend is needed to play.
+
+The workspaces are `core/` for shared types and rules, `server/` for the API and persistence, and `web/` for the React client. The [bot simulations](docs/simulacoes-bots.md) and [training experiments](docs/treino-bots.md) are documented in Portuguese.
+
+### License
+
+You can fork, modify, and redistribute the project code under the [MIT license](LICENSE), keeping the copyright and permission notices. Third-party assets and data retain the licenses listed under [Credits](#credits).
+
+## Português
+
+Compre cotas, receba rendimentos e negocie o controle de companhias em um jogo de tabuleiro para vários jogadores no navegador, inspirado em *The Landlord's Game*, de Elizabeth Magie. Monte seu tabuleiro e vote nas regras que determinam como a economia funciona. [Elizabeth Magie e The Landlord's Game](https://blogs.loc.gov/inside_adams/2022/09/elizabeth-j-magie/)
+
+### Como jogar
+
+1. Crie uma partida na tela inicial. Gere propostas de tabuleiro, escolha uma e edite a grade se quiser. Defina o saldo inicial, a composição das companhias, os impostos e as demais regras antes de iniciar.
+2. Peça aos amigos que selecionem a mesma partida na tela inicial e cadastrem seus jogadores. Você também pode adicionar bots com estratégias diferentes. Selecione **Iniciar partida** para começar.
+3. Na sua vez, lance os dados e percorra a grade. Escolha o trajeto quando as regras permitirem, compre títulos disponíveis e use serviços de companhias, como construção, voos e seguros.
+4. Negocie cotas, direitos de controle e empréstimos e acompanhe seu saldo, suas dívidas e seu patrimônio. Os jogadores podem votar em mudanças nas regras de aluguel, nos impostos e nos limites de concentração de cotas. Selecione **Assistir** para acompanhar o tabuleiro e o placar ao vivo.
+
+### Como rodar localmente
+
+Instale o Node.js 22.12+ ou uma versão LTS mais recente com npm. Em seguida, clone o repositório e inicie o jogo.
+
+```sh
+git clone https://github.com/KevinAssis/the-shareholders-game.git
+cd the-shareholders-game
+npm ci
+npm run dev
+```
+
+Abra [http://localhost:5173](http://localhost:5173). Para jogar de outro dispositivo na rede local, abra o endereço de rede da máquina que está rodando o jogo na porta 5173. A interface está em português brasileiro.
+
+O servidor de desenvolvimento do Vite encaminha as requisições HTTP de `/api` e as conexões WebSocket de `/api/ws` ao Express na porta 8643. As partidas são salvas em `server/data/` por padrão. Defina `SHAREHOLDERS_GAME_DATA_DIR` para usar outro diretório.
+
+- `npm test` executa os testes do servidor.
+- `npm run typecheck` verifica os tipos TypeScript nos workspaces.
+- `npm run build` gera o frontend em `web/dist`. Para jogar, é preciso ter o backend rodando.
+
+Os workspaces são `core/` para tipos e regras compartilhados, `server/` para a API e a persistência e `web/` para o cliente React. Veja também as [simulações dos bots](docs/simulacoes-bots.md) e os [experimentos de treinamento](docs/treino-bots.md).
+
+### Licença
+
+Você pode fazer forks, modificar e redistribuir o código do projeto sob a [licença MIT](LICENSE), mantendo os avisos de copyright e de permissão. Os recursos e dados de terceiros seguem as licenças em [Créditos](#credits).
+
+## Credits
+
+- Bamwor Open Data v1.0.0 supplies the geographic data. The game uses selected rows and fields, reorganized as playable titles. Os dados geográficos foram adaptados com seleção de linhas e campos e reorganizados como títulos do jogo. [Bamwor Open Data](https://github.com/bamwor-dev/bamwor-open-data) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- Board icons and flags / Ícones do tabuleiro e bandeiras. [Tabler Icons](https://github.com/tabler/tabler-icons) · [Tabler MIT notice](web/public/licencas/tabler.txt) · [flag-icons](https://github.com/lipis/flag-icons) · [flag-icons MIT notice](web/public/licencas/flag-icons.txt)
+- Pawn icons / Ícones dos peões. [Google Noto Emoji](https://github.com/googlefonts/noto-emoji/tree/99701e07d3d1fe1bdbcdb14964547f0fd592966f/2D/svg) · [Copyright notice](web/public/peoes/LICENSE.txt) · [Apache 2.0](web/public/peoes/Apache-2.0.txt)

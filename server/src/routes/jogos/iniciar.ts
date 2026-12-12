@@ -1,0 +1,41 @@
+import { Router } from "express";
+import { configuracaoPadrao, saldoInicialDaPartida } from "@core";
+import { abrirLeilao } from "../../lib/avancado/leiloes.ts";
+import { abrirOlimpiadas } from "../../lib/avancado/olimpiadas.ts";
+import { catalogo } from "../../lib/catalogo.ts";
+import { jogoDoJogador } from "../../lib/partida/estado.ts";
+import { toPublicJogo } from "../../lib/public.ts";
+import { saveJogo } from "../../storage.ts";
+import type { RouteContext } from "../context.ts";
+
+export function iniciarRouter(ctx: RouteContext): Router {
+  const router = Router();
+  router.post("/:id/iniciar", (req, res) => {
+    const jogo = ctx.state.jogos.get(Number(req.params.id));
+    if (!jogo) return void res.status(404).json({ erro: "jogo não encontrado" });
+    if (!jogo.preparado || jogo.ativo || jogo.encerrado) {
+      return void res.status(409).json({ erro: "aprove um tabuleiro em uma partida ainda não iniciada" });
+    }
+    if (!jogo.jogadores.length || jogo.jogadores.filter(({ bot }) => !bot).length > jogo.titulos.filter((titulo) => catalogo.get(titulo.tituloBaseId)?.tipo === "CIDADE").length) {
+      return void res.status(400).json({ erro: "cadastre ao menos um jogador e reserve uma cidade por jogador humano" });
+    }
+    const configuracao = jogo.configuracao ?? configuracaoPadrao;
+    const saldoInicial = saldoInicialDaPartida(configuracao);
+    const jogadores = jogo.jogadores.map((jogador) => {
+      const participante = { ...jogador };
+      jogoDoJogador(participante, saldoInicial);
+      return participante;
+    });
+    const ativo = { ...jogo, ativo: true, configuracao, jogadores,
+      turno: { jogadorId: jogo.jogadores[0].id, rodada: 1, fase: "DADO" as const, duplas: 0 },
+      mediaAnterior: saldoInicial, inflacao: 0, versao: 1,
+      tesouroSocial: configuracao.beneficioComArrecadacao ? configuracao.saldoInicialTesouroSocialCentavos ?? 0 : undefined,
+      alteracoes: [{ versao: 1, tipo: "INICIO", data: Date.now() }] };
+    abrirOlimpiadas(ativo, 1);
+    abrirLeilao(ativo, 1);
+    saveJogo(ctx.state, ativo);
+    ctx.broadcast({ tipo: "partida-iniciada", idJogo: jogo.id, versao: 1 });
+    res.json(toPublicJogo(ativo, true));
+  });
+  return router;
+}

@@ -1,0 +1,13 @@
+[
+  {"id": 1, "nome": "Seguradora", "tipo": "COMPANHIA", "subtipo": "SEGURO"},
+  {"id": 2, "nome": "Via com Pedágio", "tipo": "COMPANHIA", "subtipo": "TRANSPORTE"},
+  {"id": 3, "nome": "Distribuidora de Combustível", "tipo": "COMPANHIA", "subtipo": "COMBUSTIVEL"},
+  {"id": 4, "nome": "Construtora", "tipo": "COMPANHIA", "subtipo": "CONSTRUCAO"},
+  {"id": 5, "nome": "Fornecedora de Materiais", "tipo": "COMPANHIA", "subtipo": "MATERIAIS"},
+  {"id": 6, "nome": "Agência de Defesa", "tipo": "COMPANHIA", "subtipo": "DEFESA"},
+  {"id": 7, "nome": "Agência de Ataque", "tipo": "COMPANHIA", "subtipo": "ATAQUE"},
+  {"id": 8, "nome": "Aeroporto", "tipo": "COMPANHIA", "subtipo": "AVIACAO"},
+  {"id": 9, "nome": "Banco Privado", "tipo": "COMPANHIA", "subtipo": "BENEFICIO_SOCIAL"},
+  {"id": 10, "nome": "Detenção", "tipo": "ESPECIAL", "subtipo": "DETENCAO"},
+  {"id": 11, "nome": "Início", "tipo": "ESPECIAL", "subtipo": "INICIO"}
+]

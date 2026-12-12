@@ -1,0 +1,17 @@
+node_modules/
+dist/
+*.log
+
+# Persistência local (JSONs) — nunca versionar
+server/data/
+
+# Ferramentas
+.vscode/
+.idea
+.vitest/
+coverage/
+*.tsbuildinfo
+__pycache__/
+
+# Sistema
+.DS_Store

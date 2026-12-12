@@ -1,0 +1,57 @@
+import type { Express } from "express";
+import type { RouteContext } from "./context.ts";
+import { helloRouter } from "./hello.ts";
+import { healthRouter } from "./health.ts";
+import { listarJogosRouter } from "./jogos/listar.ts";
+import { criarJogoRouter } from "./jogos/criar.ts";
+import { getJogoRouter } from "./jogos/getById.ts";
+import { excluirJogoRouter } from "./jogos/excluir.ts";
+import { criarJogadorRouter } from "./jogadores/criar.ts";
+import { excluirJogadorRouter } from "./jogadores/excluir.ts";
+import { authJogadorRouter } from "./jogadores/auth.ts";
+import { peaoJogadorRouter } from "./jogadores/peao.ts";
+
+import { propostasRouter } from "./jogos/propostas.ts";
+import { aprovarPropostaRouter } from "./jogos/aprovarProposta.ts";
+import { editarTabuleiroRouter } from "./jogos/editarTabuleiro.ts";
+import { listarTitulosRouter } from "./titulos/listar.ts";
+import { criarTituloRouter } from "./titulos/criar.ts";
+import { basesTitulosRouter } from "./titulos/bases.ts";
+
+import { espectadorRouter } from "./jogos/espectador.ts";
+import { partidaRouter } from "./jogos/partida.ts";
+import { acaoRouter } from "./jogos/acao.ts";
+
+import { configuracaoRouter } from "./jogos/configuracao.ts";
+import { botsRouter } from "./jogos/bots.ts";
+import { iniciarRouter } from "./jogos/iniciar.ts";
+
+// Monta todos os endpoints sob /api. Cada arquivo em routes/ é um endpoint
+// (ou um health-check) — um arquivo por responsabilidade.
+export function registerRoutes(app: Express, ctx: RouteContext): void {
+  app.use("/api", helloRouter(), healthRouter());
+  app.use("/api/titulos", listarTitulosRouter(ctx), criarTituloRouter(ctx), basesTitulosRouter(ctx));
+  app.use(
+    "/api/jogos",
+    botsRouter(ctx),
+    partidaRouter(ctx),
+    espectadorRouter(ctx),
+    acaoRouter(ctx),
+    propostasRouter(ctx),
+    configuracaoRouter(ctx),
+    iniciarRouter(ctx),
+    aprovarPropostaRouter(ctx),
+    editarTabuleiroRouter(ctx),
+    listarJogosRouter(ctx),
+    criarJogoRouter(ctx),
+    getJogoRouter(ctx),
+    excluirJogoRouter(ctx),
+  );
+  app.use(
+    "/api/jogadores",
+    criarJogadorRouter(ctx),
+    excluirJogadorRouter(ctx),
+    authJogadorRouter(ctx),
+    peaoJogadorRouter(ctx),
+  );
+}

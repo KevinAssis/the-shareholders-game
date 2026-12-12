@@ -1,0 +1,295 @@
+import { adicionalPorIdadeDaDivida, contagemCasas, saldoInicialDaPartida, valorFianca, type AcaoPartida, type TrabalhoBot } from "@core";
+import { catalogo } from "../catalogo.ts";
+import { executarAcao } from "../partida/acoes.ts";
+import { AcaoInvalida, geografico, jogoDoJogador, type ContextoPartida } from "../partida/estado.ts";
+import type { JogoRecord } from "../../types.ts";
+import { saveJogo, type DataState } from "../../storage.ts";
+import type { BroadcastMessage } from "../../ws.ts";
+import { aluguel, cotas, economia, FRACOES, taxaImposto } from "./economia.ts";
+import { ordemVisivel, podeNegociar, precoOrdem, referenciaOrdem } from "./mercado.ts";
+import { direcoes, preview } from "./movimento.ts";
+import { notificacao, registrar } from "./sincronizacao.ts";
+import { comercioDoBot, multaComCompra, obraDoBot, ofertaAntimonopolio, perfisBots, type PerfilBot } from "./estrategiasBots.ts";
+import { acoesDaVisita } from "./visita.ts";
+import { obraPorRetorno } from "./retornoBot.ts";
+import { prepararRotaEconomica, rotaPorValorEsperado, viagemPorValorEsperado } from "./rotaBot.ts";
+import { taticasDoBot } from "./taticaBot.ts";
+import { candidatosHibrido, prepararHibrido } from "./hibridoBot.ts";
+import { acaoEconomica } from "./opcoesBot.ts";
+
+function caminhoDoBot(ctx: ContextoPartida): AcaoPartida {
+  const imediato = direcoes(ctx, ctx.jogador.partida?.posicao ?? 0, ctx.jogo.turno?.anterior);
+  if (!imediato.manual) return { tipo: "ROLETA" };
+  const simples: AcaoPartida = { tipo: "DIRECAO", caminho: [imediato.opcoes[0]] };
+  if (ctx.jogador.bot === "BASICO") return simples;
+  const caminhos = preview(ctx);
+  if (!caminhos) return simples;
+  const mercado = economia(ctx.jogo);
+  function avaliar(posicao: number): number {
+    const titulo = ctx.jogo.titulos[posicao];
+    const base = catalogo.get(titulo.tituloBaseId);
+    if (base && "subtipo" in base && base.subtipo === "DETENCAO") return -ctx.carteira.saldoCentavos / 5 - 10_000;
+    if (titulo.jogadorId !== null && titulo.jogadorId !== ctx.jogador.id) return -aluguel(ctx.jogo, titulo, mercado);
+    return titulo.jogadorId === null && base?.tipo !== "ESPECIAL" &&
+      titulo.id !== ctx.jogo.leilao?.tituloId && titulo.valorCentavos * mercado.indice < ctx.carteira.saldoCentavos / 2 ? 5_000 : 0;
+  }
+  let melhor = { caminho: [caminhos.opcoes[0]], valor: -Infinity };
+  for (const { posicao, caminho } of caminhos.destinos) {
+    const valor = avaliar(posicao);
+    if (caminho?.length && valor > melhor.valor) melhor = { caminho, valor };
+  }
+  for (const grupo of caminhos.grupos) {
+    const valor = grupo.resultados.reduce((soma, item) => soma + item.probabilidade * avaliar(item.posicao), 0);
+    if (grupo.caminho.length && valor > melhor.valor) melhor = { caminho: grupo.caminho, valor };
+  }
+  return { tipo: "DIRECAO", caminho: melhor.caminho };
+}
+
+function* acoesDoBot(ctx: ContextoPartida, controlarMulta: boolean, perfilExperimental?: PerfilBot): Generator<{ acao: AcaoPartida; etapa?: number }> {
+  const { jogo, jogador, carteira } = ctx;
+  const turno = jogo.turno!;
+  const perfil = perfilExperimental ?? (jogador.bot && perfisBots[jogador.bot]);
+  const saldoInicial = saldoInicialDaPartida(jogo.configuracao);
+  const reserva = saldoInicial * (perfil?.reserva ?? (jogador.bot === "ESTRATEGICO" ? .25 : .125));
+  const disponivel = Math.max(0, carteira.saldoCentavos - reserva);
+  const cidadesPrimeiro = perfil?.priorizarCidades && jogo.titulos.filter((titulo) =>
+    titulo.jogadorId === jogador.id && geografico(titulo)).length < 3;
+  function comprar(mercado?: ReturnType<typeof economia>): AcaoPartida | undefined {
+    const visita = acoesDaVisita(ctx);
+    if (visita?.precoTituloCentavos === undefined || visita.precoTituloCentavos > disponivel) return;
+    const titulo = jogo.titulos[jogador.partida?.posicao ?? 0];
+    if (cidadesPrimeiro && !geografico(titulo)) return;
+    const preco = visita.precoTituloCentavos;
+    if (!perfil || !mercado || (preco * (1 + taxaImposto(jogo, "COMPRA_TITULO", titulo)) <= disponivel &&
+      (!controlarMulta || multaComCompra(ctx, titulo, FRACOES, mercado) <= preco * perfil.toleranciaMulta))) {
+      return { tipo: "COMPRAR_TITULO", tituloId: visita.tituloId };
+    }
+  }
+  if (turno.fase === "DADO") {
+    if (perfil?.comprarAntesDeRolar) {
+      const acao = comprar(economia(jogo));
+      if (acao) yield { acao };
+    }
+    if (perfil?.limiteFianca && carteira.detido) {
+      const fianca = valorFianca(carteira.detencao);
+      if (fianca !== undefined && fianca <= Math.min(disponivel, saldoInicial * perfil.limiteFianca)) {
+        yield { acao: { tipo: "PAGAR_FIANCA" } };
+      }
+    }
+    if (perfil?.viagens) {
+      const viagem = viagemPorValorEsperado(ctx, disponivel);
+      if (viagem) yield { acao: viagem };
+    }
+    yield { acao: { tipo: "DADO" } };
+    return;
+  }
+  if (turno.fase === "AJUSTE") {
+    yield { acao: { tipo: "DECIDIR_AJUSTE", usar: true } };
+    return;
+  }
+  if (turno.fase === "CAMINHO") {
+    yield { acao: perfil?.rotaEconomica ? rotaPorValorEsperado(ctx, disponivel) : caminhoDoBot(ctx) };
+    return;
+  }
+
+  const etapa = turno.etapaBot ?? 0;
+  const mercado = perfil ? economia(jogo) : undefined;
+  if (etapa < 1) {
+    const acao = comprar(mercado);
+    if (acao) yield { acao, etapa: 1 };
+  }
+  if (etapa < 2) {
+    const taxaMinima = perfil?.jurosMinimosPagamento;
+    const limiteDaDivida = (divida: typeof carteira.dividas[number]) => {
+      const reservado = divida.valorCentavos - (divida.naoReservadoCentavos ?? 0);
+      if (taxaMinima === undefined) return reservado + disponivel;
+      const juros = divida.jurosEmprestimoPercentual === undefined
+        ? (mercado?.juros ?? 0) + adicionalPorIdadeDaDivida(jogo.configuracao, turno.rodada, divida.rodadaOrigem)
+        : divida.jurosEmprestimoPercentual / 100;
+      return reservado + (juros >= taxaMinima ? disponivel : 0);
+    };
+    const divida = taxaMinima === undefined
+      ? carteira.dividas.find(({ valorCentavos, naoReservadoCentavos }) => valorCentavos > (naoReservadoCentavos ?? 0) || disponivel > 0)
+      : carteira.dividas.find((item) => limiteDaDivida(item) >= 1);
+    if (divida) {
+      const valorCentavos = Math.min(Math.floor(limiteDaDivida(divida)),
+        divida.valorCentavos, 1_000_000_000_000);
+      if (valorCentavos > 0) yield { acao: { tipo: "PAGAR", credorId: divida.credorId, valorCentavos,
+        priorizarTaxa: divida.jurosEmprestimoPercentual ?? null, priorizarRodada: divida.rodadaOrigem }, etapa: 2 };
+    }
+  }
+  if (perfil && mercado) {
+    if (etapa < 3 && controlarMulta) {
+      const oferta = ofertaAntimonopolio(ctx, mercado);
+      if (oferta) yield { acao: { tipo: "ORDEM", oferta }, etapa: 3 };
+    }
+    if (etapa < 4 && jogo.leilao && !jogo.leilao.lances.some(({ jogadorId }) => jogadorId === jogador.id)) {
+      const { tituloId, minimoCentavos } = jogo.leilao;
+      const titulo = jogo.titulos.find(({ id }) => id === tituloId);
+      const valorCentavos = Math.ceil(minimoCentavos * perfil.lance);
+      if (titulo && (!cidadesPrimeiro || geografico(titulo)) && valorCentavos * (1 + taxaImposto(jogo, "COMPRA_TITULO", titulo)) <= disponivel &&
+        (!controlarMulta || multaComCompra(ctx, titulo, FRACOES, mercado) <= valorCentavos * perfil.toleranciaMulta))
+        yield { acao: { tipo: "LANCE_LEILAO", tituloId, valorCentavos }, etapa: 4 };
+    }
+    if (etapa < 5 && disponivel > 0) {
+      const acao = comercioDoBot(ctx, mercado, perfil, disponivel, controlarMulta);
+      if (acao) yield { acao, etapa: 5 };
+    }
+    const ultimaObra = 5 + (perfil.obrasPorTurno ?? 1);
+    if (etapa < ultimaObra) {
+      if (jogador.bot === "RETORNO" || perfil.retorno) {
+        const acao = obraPorRetorno(ctx, mercado, disponivel, perfil.retorno);
+        if (acao) yield { acao, etapa: Math.max(6, etapa + 1) };
+      } else {
+        const titulo = obraDoBot(ctx, mercado, perfil, disponivel);
+        if (titulo) yield { acao: { tipo: "CONSTRUIR", tituloId: titulo.id, nivel: 1 }, etapa: 6 };
+      }
+    }
+    if (perfil.taticas) {
+      if (etapa < ultimaObra + 1) {
+        const acao = taticasDoBot(ctx, mercado, disponivel, true);
+        if (acao) yield { acao, etapa: ultimaObra + 1 };
+      }
+      if (etapa < ultimaObra + 2) {
+        const acao = taticasDoBot(ctx, mercado, disponivel, false);
+        if (acao) yield { acao, etapa: ultimaObra + 2 };
+      }
+    }
+  }
+  if (jogador.bot === "ESTRATEGICO" && disponivel > 0) {
+    const leilao = jogo.leilao;
+    if (etapa < 3 && leilao && !leilao.lances.some(({ jogadorId }) => jogadorId === jogador.id) && leilao.minimoCentavos * 1.1 <= disponivel) {
+      const valorCentavos = Math.ceil(leilao.minimoCentavos * 1.03);
+      yield { acao: { tipo: "LANCE_LEILAO", tituloId: leilao.tituloId, valorCentavos }, etapa: 3 };
+    }
+    if (etapa < 4) {
+      const mercado = economia(jogo);
+      const titulos = new Map(jogo.titulos.map((titulo) => [titulo.id, titulo]));
+      const ordem = (jogo.ordens ?? []).find((oferta) => {
+        if (oferta.produto !== "COTA" || oferta.lado !== "VENDA" || !ordemVisivel(oferta, jogador.id)) return false;
+        const preco = precoOrdem(jogo, oferta, mercado, titulos);
+        const referencia = referenciaOrdem(jogo, oferta, mercado, titulos);
+        return referencia !== undefined && preco <= referencia && preco * Math.min(10, oferta.quantidade) * 1.1 <= disponivel &&
+          podeNegociar(ctx, oferta, [], mercado, titulos);
+      });
+      if (ordem) yield { acao: { tipo: "NEGOCIAR", ordemId: ordem.id, quantidade: Math.min(10, ordem.quantidade) }, etapa: 4 };
+    }
+    if (etapa < 5 && disponivel > reserva) {
+      const titulo = jogo.titulos.find((item) => item.jogadorId === jogador.id && geografico(item) &&
+        (cotas(item)[jogador.id] ?? 0) >= 500 && contagemCasas(item)[0] < 2);
+      if (titulo) yield { acao: { tipo: "CONSTRUIR", tituloId: titulo.id, nivel: 1 }, etapa: 5 };
+    }
+  }
+  yield { acao: { tipo: "ENCERRAR_TURNO" } };
+}
+
+type AcaoBot = { acao: AcaoPartida | { tipo: "PASSAR_JANELA" }; etapa?: number };
+
+function selecionarBot(atual: JogoRecord) {
+  const turno = atual.turno;
+  if (!atual.ativo || atual.encerrado || !turno) return;
+  return atual.jogadores.find(({ id }) => id === (turno.janelaBotId ?? turno.jogadorId));
+}
+
+export function responsavelDoProximoBot(atual: JogoRecord) {
+  return selecionarBot(atual)?.responsavelBotId;
+}
+
+function etapaHibrida(acao: AcaoBot["acao"], economicas: number, foraDoTurno: boolean): AcaoBot {
+  return { acao, etapa: !foraDoTurno && acao.tipo !== "PASSAR_JANELA" && acaoEconomica(acao.tipo) ? economicas + 1 : undefined };
+}
+
+export function prepararPassoDelegado(atual: JogoRecord, responsavelId: number, agora: number):
+  { candidatos: AcaoBot[]; hibrido?: TrabalhoBot["hibrido"]; rota?: TrabalhoBot["rota"] } | undefined {
+  const turno = atual.turno;
+  const bot = selecionarBot(atual);
+  if (!turno || !bot?.bot || !bot.partida || bot.responsavelBotId !== responsavelId) return;
+  if (atual.ordens?.some((ordem) => !ordemVisivel(ordem, responsavelId)) ||
+      atual.contratosOperacao?.some(({ terminaAntesDaRodada, donoId, operadorId }) =>
+        !terminaAntesDaRodada && donoId !== responsavelId && operadorId !== responsavelId)) return;
+  const ctx = { jogo: atual, jogador: bot, carteira: bot.partida, agora };
+  const foraDoTurno = turno.janelaBotId !== undefined;
+  const perfil = perfisBots[bot.bot];
+  if (!foraDoTurno && turno.fase === "CAMINHO" && (bot.bot === "HIBRIDO" || perfil?.rotaEconomica)) {
+    const saldoInicial = saldoInicialDaPartida(atual.configuracao);
+    const disponivel = bot.bot === "HIBRIDO" ? ctx.carteira.saldoCentavos - .15 * saldoInicial :
+      Math.max(0, ctx.carteira.saldoCentavos - saldoInicial * perfil!.reserva);
+    const rota = prepararRotaEconomica(ctx, disponivel);
+    if (rota) return { rota, candidatos: rota.opcoes.map((destino) => ({ acao: { tipo: "DIRECAO", caminho: [destino] } })) };
+    return;
+  }
+  if (bot.bot !== "HIBRIDO") {
+    if (foraDoTurno) return;
+    return { candidatos: [...acoesDoBot(ctx, true)] };
+  }
+  if (foraDoTurno && turno.fase !== "DADO") return;
+  const economicas = turno.etapaBot ?? 0;
+  const { acoes, hibrido } = prepararHibrido(ctx, economicas, foraDoTurno);
+  return { candidatos: acoes.map((acao) => etapaHibrida(acao, economicas, foraDoTurno)), hibrido };
+}
+
+export function executarPassoBot(atual: JogoRecord,
+  agora = Date.now(), controlarMulta = true, simulacao = false, perfilExperimental?: PerfilBot) {
+  const turno = atual.turno;
+  if (!atual.ativo || atual.encerrado || !turno) return;
+  const janela = turno.janelaBotId;
+  const bot = selecionarBot(atual);
+  if (janela !== undefined && (turno.fase !== "DADO" || bot?.bot !== "HIBRIDO" || !bot.partida)) {
+    const jogo = structuredClone(atual);
+    delete jogo.turno!.janelaBotId;
+    if (!simulacao) registrar(jogo, "PASSAR_JANELA", agora);
+    return { jogo, acao: { tipo: "PASSAR_JANELA" } as const };
+  }
+  if (!bot?.bot || !bot.partida) return;
+  const ctx = { jogo: atual, jogador: bot, carteira: bot.partida, agora };
+  const economicas = turno.etapaBot ?? 0;
+  function* hibrido(): Generator<AcaoBot> {
+    for (const acao of candidatosHibrido(ctx, economicas, janela !== undefined)) {
+      yield etapaHibrida(acao, economicas, janela !== undefined);
+    }
+  }
+  const acoes = bot.bot === "HIBRIDO" ? hibrido() : acoesDoBot(ctx, controlarMulta, perfilExperimental);
+  return aplicarCandidatos(atual, bot.id, acoes, agora, simulacao);
+}
+
+export function aplicarCandidatosDelegados(atual: JogoRecord, acoes: AcaoBot[], agora: number) {
+  const bot = selecionarBot(atual);
+  if (bot?.bot) return aplicarCandidatos(atual, bot.id, acoes, agora, false);
+}
+
+function aplicarCandidatos(atual: JogoRecord, botId: number, acoes: Iterable<AcaoBot>, agora: number, simulacao: boolean) {
+  const janela = atual.turno!.janelaBotId;
+  for (const { acao, etapa } of acoes) {
+    const jogo = structuredClone(atual);
+    const jogador = jogo.jogadores.find(({ id }) => id === botId)!;
+    if (janela !== undefined) delete jogo.turno!.janelaBotId;
+    if (acao.tipo === "PASSAR_JANELA") {
+      if (!simulacao) registrar(jogo, acao.tipo, agora);
+      return { jogo, acao };
+    }
+    try {
+      if (etapa) jogo.turno!.etapaBot = etapa;
+      executarAcao(jogo, jogador, acao, simulacao ? agora : undefined);
+    } catch (erro) {
+      if (!(erro instanceof AcaoInvalida)) throw erro;
+      continue;
+    }
+    if (simulacao) {
+      for (const participante of jogo.jogadores) {
+        if (participante.partida) delete participante.partida.extrato;
+      }
+    } else registrar(jogo, acao.tipo, agora);
+    return { jogo, acao };
+  }
+}
+
+export function jogarBots(state: DataState, broadcast: (evento: BroadcastMessage) => void, agora = Date.now(),
+  delegar?: (jogo: JogoRecord, agora: number) => boolean): void {
+  for (const atual of state.jogos.values()) {
+    if (delegar?.(atual, agora)) continue;
+    const passo = executarPassoBot(atual, agora);
+    if (!passo) continue;
+    saveJogo(state, passo.jogo);
+    broadcast(notificacao(passo.jogo, atual));
+  }
+}

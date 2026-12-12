@@ -1,0 +1,178 @@
+import { configuracaoPadrao, bloqueiaCasasDoBancoPorCompanhia, bonusInicioPadraoCentavos, limitePropostas, limiteGruposDeCidades, limiteValorCentavos, maximoEspacoExtra, minimoDeTitulos,
+  periodosJuros, regrasMercadoPadrao, saldoInicialDaPartida,
+  type Configuracao, type Distribuicao } from '@core'
+import { AjudaConfiguracao, CampoConfiguracao } from './AjudaConfiguracao.tsx'
+import { AjudaPrecos } from './AjudaEconomia.tsx'
+import { ConfigImpostos } from './ConfigImpostos.tsx'
+import { CamposRegrasMercado } from './CamposRegrasMercado.tsx'
+import { PreferenciasMalha } from './PreferenciasMalha.tsx'
+import { ReservasDoTabuleiro } from './ReservasDoTabuleiro.tsx'
+
+const medidas: { chave: keyof Distribuicao; rotulo: string; ajuda: string }[] = [
+  { chave: 'minimo', rotulo: 'Mínimo', ajuda: 'Menor valor permitido. Sorteios abaixo dele ficam no mínimo.' },
+  { chave: 'maximo', rotulo: 'Máximo', ajuda: 'Maior valor permitido. Sorteios acima dele ficam no máximo.' },
+  { chave: 'media', rotulo: 'Média', ajuda: 'Centro do sorteio. Os valores tendem a se concentrar perto dele.' },
+  { chave: 'desvio', rotulo: 'Desvio padrão', ajuda: 'Espalhamento dos sorteios. Quanto maior, mais os resultados variam; zero fixa o valor na média.' },
+]
+
+const distribuicoes = [
+  ['valor', 'Valor dos títulos (centavos)', 'Preço-base de compra de cada cidade ou companhia. O sorteio ocorre quando a proposta é aprovada. 25.000 centavos equivalem a R$ 250; o valor corrente acompanha a economia.'],
+  ['taxa', 'Tarifas-base das companhias (centavos)', 'O servidor sorteia uma tarifa-base para cada companhia. 1.500 centavos equivalem a R$ 15. A tarifa entra no pedágio, no voo direto, e no aluguel de dados no local. Na casa de benefício social, é a base do valor pago ao jogador. O jogo multiplica a tarifa pelo índice de preços do momento. Com índice 1,5, R$ 15 passam a R$ 22,50.'],
+  ['repasse', 'Repasse a materiais (%)', 'Percentual do preço de construção, ataque ou defesa que vai para a fornecedora de Materiais do mesmo nível. Exemplo: 25% de R$ 40 equivale a R$ 10.'],
+  ['participacaoSocial', 'Participação da companhia no benefício (%)', 'Percentual do benefício social pago aos cotistas quando alguém passa ou para num Banco Privado com dono. Enquanto estiver com o banco, quem passa ou para recebe o valor integral antes dos impostos.'],
+] as const
+
+const camposNumericos: Partial<Record<keyof Configuracao, string>> = {
+  quantidade: 'Total de títulos do tabuleiro, incluindo cidades, companhias e casas especiais. O mínimo depende das reservas e do número de jogadores.',
+  gruposCidades: 'Cada grupo tem sua própria cor. As cidades são divididas de maneira equilibrada e embaralhadas no tabuleiro. Ter mais de uma cidade do mesmo grupo aumenta o aluguel. O padrão é cinco grupos.',
+  propostas: 'Quantidade de alternativas geradas para escolher antes de montar títulos. Entre elas sempre haverá uma grade quadrada e uma retangular.',
+  proporcao: 'Razão máxima entre o lado maior e o menor da grade. Com 1,8, uma grade de 10 casas de altura pode ter até 18 de largura.',
+  espacoExtra: 'Aumenta a área mínima da grade sem acrescentar títulos. Com 50%, a grade tem pelo menos uma vez e meia a área da menor opção do mesmo formato. O espaço extra fica de preferência no interior, para preservar as bordas.',
+  metaInflacao: 'Inflação desejada ao fim de cada rodada, medida pela mudança no saldo médio. A diferença entre a inflação observada e a meta ajusta os juros e o imposto adaptativo.',
+  limiteInflacao: 'Quando a inflação observada ultrapassa este limite, o jogo aplica uma correção extra sobre os juros e o imposto adaptativo. A meta precisa ser menor ou igual ao limite.',
+  monopolio: 'Percentual de cotas controladas em um mesmo tipo de companhia acima do qual pode haver multa. Ofertas públicas a preço justo reduzem a exposição.',
+  cidadesAdjacentes: 'Limite de concentração em um conjunto de cidades conectadas pelos lados. Cotas parciais contam proporcionalmente.',
+  lucroJusto: 'Margem percentual usada para comparar ordens com a cotação atual. Uma margem de 15% permite considerar justo oferecer por até R$ 115 um título cotado a R$ 100.',
+  carenciaOfertaMulta: 'Número de rodadas completas em que uma oferta pública de venda de cotas deve ficar aberta para atenuar a multa. Com carência 1, uma oferta publicada na rodada 3 começa a contar no fechamento da rodada 4, se o preço continuar justo.',
+  intervaloOlimpiadas: 'Use zero para desativar. Com intervalo 3, as sedes são definidas no início das rodadas 3, 6, 9 e assim por diante. O bônus dura até o fim da rodada da sede.',
+  intervaloLeiloes: 'Zero desativa. Na rodada indicada, o jogo sorteia um título livre e suspende sua compra no balcão. Lances fechados são resolvidos no fim da rodada.',
+  tarifaMaisUmCentavos: 'Preço-base de balcão de um direito +1. É corrigido pelo índice de preços e pode mudar por votação.',
+  tarifaMenosUmCentavos: 'Preço-base de balcão de um direito −1. É corrigido pelo índice de preços e pode mudar por votação.',
+  intervaloJurosSazonais: 'Zero desativa. Nas rodadas múltiplas do intervalo, o juro variável recebe o adicional sazonal. O jogo anuncia a mudança com uma rodada de antecedência.',
+  adicionalJurosSazonais: 'Pontos percentuais somados à taxa variável na rodada sazonal. Empréstimos com taxa fixa mantêm a taxa contratada.',
+  bonusOlimpiadas: 'Percentual acrescentado ao aluguel da cidade-sede durante a rodada. Com 50%, um aluguel de R$ 100 passa a R$ 150 antes do imposto.',
+  saldoInicialTesouroSocialCentavos: 'Saldo inicial do caixa social em centavos. Os impostos aumentam esse mesmo caixa durante toda a partida.',
+  percentualTesouroPorBeneficio: 'Percentual do caixa disponível para uma passagem em um Banco Privado de tarifa-base R$ 50. A tarifa do título ajusta esse percentual proporcionalmente.',
+  janelaBonusInicio: 'Quantidade de rodadas usadas para suavizar a média. Zero usa o bônus indexado tradicional. Com a janela ativa, o bônus aumenta se a média cair e diminui se a média subir.',
+  carenciaJurosAntigos: 'Quantidade de rodadas completas antes de haver adicional em uma dívida variável.',
+  adicionalJurosAntigos: 'Acréscimo em pontos percentuais por rodada além da carência. Zero desativa. A taxa resultante incide no período de cobrança escolhido.',
+  tetoJurosAntigos: 'Teto em pontos percentuais para a parte da taxa que aumenta com a idade da dívida.',
+  taxaVoo: 'Adicional percentual para passagens que permitem sair de qualquer casa. A categoria com dado opcional usa o dobro desse adicional.',
+}
+
+export function CamposConfiguracaoPartida({ config, alterar, maximoTitulos = 50011 }: {
+  config: Configuracao; alterar?: (dados: Configuracao) => void; maximoTitulos?: number
+}) {
+  const atualizar = (dados: Configuracao) => alterar?.(dados)
+
+  function numero(chave: keyof Configuracao, rotulo: string, minimo: number, maximo: number | undefined, passo: number | 'any' = 1) {
+    return <CampoConfiguracao key={chave} nome={rotulo} ajuda={camposNumericos[chave] ?? ''}>
+      <input required type="number" min={minimo} max={maximo} step={passo} value={Number(config[chave] ?? configuracaoPadrao[chave] ?? 0)}
+        onChange={(e) => {
+          atualizar({ ...config, [chave]: e.target.valueAsNumber || 0 })
+        }} />
+    </CampoConfiguracao>
+  }
+
+  function opcao(chave: 'direitosMovimento' | 'contratosOperacao' | 'acompanharTitulos' | 'liquidarObrasPorCusto' |
+    'candidaturaOlimpiadas' | 'beneficioComArrecadacao' | 'indiceComReservas', nome: string, ajuda: string) {
+    return <CampoConfiguracao nome={nome} ajuda={ajuda}><input type="checkbox" checked={config[chave] ?? false}
+      onChange={(e) => atualizar({ ...config, [chave]: e.target.checked })} /></CampoConfiguracao>
+  }
+
+  return <>
+    <fieldset className="campos-configuracao-partida" disabled={!alterar}>
+      <div className="campos">
+        {numero('quantidade', 'Número de títulos', minimoDeTitulos(config.minimoPorCompanhia, config.reservasCompanhias, 0, config.quantidadesCompanhias), maximoTitulos)}
+        <CampoConfiguracao nome="Saldo inicial por jogador (R$)"
+          ajuda="Valor que cada jogador cadastrado recebe ao iniciar a partida. O padrão é R$ 1.500,00. Esse valor é a referência do índice de preços e da fiança. Quem entrar depois recebe o saldo médio dos jogadores presentes.">
+          <input required type="number" min=".01" max={limiteValorCentavos / 100} step=".01"
+            value={saldoInicialDaPartida(config) / 100 || ''}
+            onChange={(e) => atualizar({ ...config, saldoInicialCentavos: Math.round((e.target.valueAsNumber || 0) * 100) })} />
+        </CampoConfiguracao>
+        {numero('gruposCidades', 'Grupos de cidades', 1, limiteGruposDeCidades(config.quantidade, config.reservasCompanhias, 0, config.quantidadesCompanhias))}
+        {numero('propostas', 'Número de propostas', 2, limitePropostas(config.quantidade))}
+        {numero('proporcao', 'Proporção máxima entre lados', 1.1, 4, .1)}
+        {numero('espacoExtra', 'Espaço extra na grade (%)', 0, maximoEspacoExtra)}
+        <CampoConfiguracao nome="Fórmula do aluguel"
+          ajuda="O aluguel parte de 10% do valor do título e considera economia e bônus de cor. A fórmula exponencial amplifica mais rápido cada nível de casas. A logarítmica dá aumentos menores conforme o nível sobe.">
+          <select value={config.aluguel} onChange={(e) => atualizar({ ...config, aluguel: e.target.value as Configuracao['aluguel'] })}>
+            <option value="LOGARITMICO">Logarítmica</option><option value="EXPONENCIAL">Exponencial</option>
+          </select>
+        </CampoConfiguracao>
+        <CampoConfiguracao nome="Cobrança dos juros"
+          ajuda="Rodada cobra após todos jogarem. Jogada cobra quando termina o turno de qualquer jogador. Minuto cobra a cada virada de minuto do relógio. O juro incide sobre a dívida pendente.">
+          <select value={config.periodicidadeJuros} onChange={(e) => atualizar({
+            ...config, periodicidadeJuros: e.target.value as Configuracao['periodicidadeJuros'],
+          })}>
+            {Object.entries(periodosJuros).map(([valor, nome]) => <option key={valor} value={valor}>Por {nome.toLowerCase()}</option>)}
+          </select>
+        </CampoConfiguracao>
+        <CampoConfiguracao nome="Restringir construção pelo banco nos níveis com dono"
+          ajuda="Ativado por padrão. Nos níveis com uma construtora controlada, quem não controla uma construtora desse nível precisa negociar no mercado ou visitar um balcão. O dono sempre pode contratar o serviço da própria construtora pelo banco. A regra pode mudar por votação.">
+          <input type="checkbox" checked={bloqueiaCasasDoBancoPorCompanhia(config)}
+            onChange={(e) => atualizar({ ...config, bloquearCasasDoBancoPorCompanhia: e.target.checked })} />
+        </CampoConfiguracao>
+      </div>
+      <PreferenciasMalha malha={config.malha} especiais={config.especiaisNosBecos}
+        alterar={(malha) => atualizar({ ...config, malha })}
+        alterarEspeciais={(especiaisNosBecos) => atualizar({ ...config, especiaisNosBecos })} />
+      <ReservasDoTabuleiro config={config} alterar={atualizar} />
+      <details><summary>Olimpíadas</summary>
+        <div className="campos">
+          {numero('intervaloOlimpiadas', 'Intervalo em rodadas (0 desativa)', 0, 100000)}
+          {numero('bonusOlimpiadas', 'Bônus de aluguel (%)', 0, 10000, .01)}
+          {opcao('candidaturaOlimpiadas', 'Permitir candidaturas', 'Na rodada anterior, cada jogador pode candidatar uma cidade e oferecer patrocínio. O maior lance válido vence. Sem candidata válida, a sede é sorteada.')}
+        </div>
+      </details>
+      <details><summary>Movimento, investimentos e eventos</summary>
+        <div className="campos">
+          {opcao('direitosMovimento', 'Direitos de movimento +1 e −1', 'Distribuidoras vendem direitos separados no mercado e no balcão. O jogador declara antes de lançar. Depois de ver os dados, usa ou descarta o direito.')}
+          {numero('tarifaMaisUmCentavos', 'Direito +1 (centavos)', 0, limiteValorCentavos)}
+          {numero('tarifaMenosUmCentavos', 'Direito −1 (centavos)', 0, limiteValorCentavos)}
+          {numero('intervaloLeiloes', 'Leilão a cada quantas rodadas', 0, 100000)}
+          {opcao('contratosOperacao', 'Permitir contratos de operação', 'O controlador pode ceder temporariamente a operação da companhia por um preço e uma comissão nas receitas.')}
+          {opcao('acompanharTitulos', 'Detalhar histórico e retorno dos títulos', 'Registra visitas, recebimentos e investimentos por título e por jogador. No detalhe, veja como uma nova obra mudaria o aluguel.')}
+          {opcao('liquidarObrasPorCusto', 'Liquidar obras pelo custo registrado', 'Na liquidação, casas rendem até 80% do custo físico registrado, ajustado pelo índice. Casas removidas perdem o valor correspondente.')}
+        </div>
+      </details>
+      <details><summary>Valores, taxas e economia</summary>
+        <div className="campos">
+          {opcao('beneficioComArrecadacao', 'Financiar Bancos Privados com o caixa social', 'Todo imposto cobrado entra no caixa. Cada benefício usa uma fração do saldo atual, ajustada pela tarifa do título.')}
+          {numero('saldoInicialTesouroSocialCentavos', 'Saldo inicial do caixa social (centavos)', 0, limiteValorCentavos)}
+          {numero('percentualTesouroPorBeneficio', 'Percentual do caixa por benefício (%)', 0, 100, 'any')}
+          {opcao('indiceComReservas', 'Incluir reservas privadas no índice', 'O índice de preços e a inflação incluem valores já reservados para pagar outros jogadores. Assim a quitação de uma dívida privada não cria um salto artificial de inflação.')}
+          {numero('janelaBonusInicio', 'Janela do bônus do Início (rodadas)', 0, 30)}
+          {numero('carenciaJurosAntigos', 'Carência das dívidas antigas (rodadas)', 0, 100000)}
+          {numero('adicionalJurosAntigos', 'Acréscimo por rodada de atraso (p.p.)', 0, 20, 'any')}
+          {numero('tetoJurosAntigos', 'Teto do acréscimo por idade (p.p.)', 0, 20, 'any')}
+          {numero('intervaloJurosSazonais', 'Juros sazonais a cada quantas rodadas', 0, 100000)}
+          {numero('adicionalJurosSazonais', 'Adicional sazonal (pontos percentuais)', 0, 20, 'any')}
+        </div>
+        <AjudaPrecos config={config} />
+        <CampoConfiguracao nome="Bônus do Início (R$)"
+          ajuda="Valor-base recebido ao passar ou parar no Início durante o movimento. O jogo corrige esse valor pelo índice de preços e aplica o imposto correspondente. Zero desativa o bônus. Uma votação pode alterar o valor durante a partida.">
+          <input required type="number" min="0" max={limiteValorCentavos / 100} step=".01"
+            value={(config.bonusInicioCentavos ?? bonusInicioPadraoCentavos) / 100}
+            onChange={(e) => atualizar({ ...config, bonusInicioCentavos: Math.round((e.target.valueAsNumber || 0) * 100) })} />
+        </CampoConfiguracao>
+        {distribuicoes.map(([chave, titulo, texto]) =>
+          <fieldset key={chave} className="distribuicao-config"><legend>{titulo}</legend>
+            <AjudaConfiguracao nome={titulo} texto={texto} />
+            <div className="campos">
+              {medidas.map(({ chave: medida, rotulo, ajuda }) =>
+                <CampoConfiguracao key={medida} nome={rotulo} ajuda={ajuda}>
+                  <input type="number" min="0" max={chave === 'repasse' || chave === 'participacaoSocial' ? 100 : 100000000}
+                    step=".01" required value={config[chave][medida]}
+                    onChange={(event) => atualizar({ ...config, [chave]: { ...config[chave], [medida]: event.target.valueAsNumber || 0 } })} />
+                </CampoConfiguracao>)}
+            </div>
+          </fieldset>)}
+        <div className="campos">
+          {numero('metaInflacao', 'Meta de inflação por rodada (%)', -100, config.limiteInflacao, 'any')}
+          {numero('limiteInflacao', 'Limite de inflação (%)', Math.max(0, config.metaInflacao), undefined, 'any')}
+          {numero('monopolio', 'Limite de cotas por tipo (%)', 0, 100, .1)}
+          {numero('cidadesAdjacentes', 'Limite de cidades adjacentes', 1, 50011)}
+          {numero('lucroJusto', 'Margem de preço justo (%)', 0, 1000, .1)}
+          {numero('carenciaOfertaMulta', 'Carência de ofertas para a multa (rodadas)', 1, 100)}
+          {numero('taxaVoo', 'Adicional de voo remoto (%)', 0, 10000, .1)}
+        </div>
+      </details>
+      <details><summary>Negociação automática no mercado</summary>
+        <CamposRegrasMercado regras={config.mercado ?? regrasMercadoPadrao}
+          alterar={alterar && ((mercado) => atualizar({ ...config, mercado }))} />
+      </details>
+    </fieldset>
+    <ConfigImpostos impostos={config.impostos} alterar={alterar && ((impostos) => alterar({ ...config, impostos }))} />
+  </>
+}

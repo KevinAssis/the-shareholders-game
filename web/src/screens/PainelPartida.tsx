@@ -1,0 +1,461 @@
+import { usePreferencias } from '../preferencias/store.ts'
+import { corExibida } from '../preferencias/cores.ts'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { adicionalConstrucao, beneficioSocialDoTitulo, bloqueiaCasasDoBancoPorCompanhia, companhiasComCompraDireta, direitosMovimento, podeComprarDaCompanhia,
+  niveisCasas, periodosJuros, servicosDeCompanhia, turnosDeDetencao, valorFianca,
+  type AcaoPartida, type Configuracao, type EstadoPartida, type DireitoMovimento, type NivelCasa, type Titulo, type TituloBase } from '@core'
+import { BalcaoCompanhia, DefesasDoBanco } from './BalcaoCompanhia.tsx'
+import { CotasTitulo } from './CotasTitulo.tsx'
+import { DivisaoJogada } from './DivisaoJogada.tsx'
+import { RetornoTitulo } from './RetornoTitulo.tsx'
+import { Carteira } from './Carteira.tsx'
+import { Passagens } from './Passagens.tsx'
+import { Tabuleiro } from './Tabuleiro.tsx'
+import { CameraJogada } from './CameraJogada.tsx'
+import { PeaoVisual } from './PeaoVisual.tsx'
+import { dinheiro, dinheiroCompleto, localCidade, nomeCasa, numeroDePainel } from './formatos.ts'
+import { ListaTitulos, TitulosDoJogador } from './ListaTitulos.tsx'
+import { Mercado } from './Mercado.tsx'
+import { Informacoes } from './Informacoes.tsx'
+import { useDeslizeAbas } from './useDeslizeAbas.ts'
+import { IconeAba } from './IconeAba.tsx'
+import { EfeitoJogada } from './EfeitoJogada.tsx'
+import { ConstruirCasas, DetalhesMelhorias, InspecaoTitulo } from './Construcoes.tsx'
+import type { EfeitoJogada as Efeito, PassoAnimado } from './animacoes.ts'
+
+const abas = ['Tabuleiro', 'Carteira', 'Jogadores', 'Meus títulos', 'Disponíveis', 'Mercado', 'Informações'] as const
+type Aba = typeof abas[number]
+
+const avisos = {
+  semDefesa: {
+    rotulo: 'Sem defesa',
+    titulo: 'Títulos com casas e sem defesa',
+    descricao: 'Títulos que você controla, com pelo menos uma casa e nenhuma defesa instalada.',
+  },
+  expostasAMulta: {
+    rotulo: 'Risco de multa',
+    titulo: 'Títulos expostos à multa antimonopólio',
+    descricao: 'Títulos em que suas cotas contribuiriam para uma multa se a rodada terminasse agora. O cálculo considera as ofertas justas de venda que já cumpriram a carência.',
+  },
+} as const
+const indicadores = ['semDefesa', 'expostasAMulta'] as const
+
+const rotulosAbas: Record<Aba, string> = {
+  Tabuleiro: 'Tabuleiro', Carteira: 'Carteira', Jogadores: 'Jogadores', 'Meus títulos': 'Meus títulos',
+  Disponíveis: 'Livres', Mercado: 'Mercado', Informações: 'Info',
+}
+
+export function PainelPartida({ estado, configuracao, casas, bases, jogadorId, executar, desistir, travado, grade,
+  passoAnimado, animacao, encerrandoAutomaticamente }: {
+  estado: EstadoPartida
+  configuracao?: Configuracao
+  casas: Titulo[]
+  bases: Map<number, TituloBase>
+  jogadorId: number
+  executar: (acao: AcaoPartida) => Promise<boolean>
+  desistir: () => Promise<void>
+  travado: boolean
+  grade: { largura: number; altura: number }
+  passoAnimado?: PassoAnimado
+  animacao?: Efeito
+  encerrandoAutomaticamente: boolean
+}) {
+  const { coresTitulos, coresEspeciais, cameraJogada } = usePreferencias(({ dados }) => dados)
+  const [aba, setAba] = useState<Aba>('Tabuleiro')
+  const [deslize, setDeslize] = useState<-1 | 1>()
+  const [recolhida, setRecolhida] = useState(false)
+  const idJogada = useId()
+  const painelJogada = useRef<HTMLElement>(null)
+  const barraAbas = useRef<HTMLElement>(null)
+  const [avisoAberto, setAvisoAberto] = useState<keyof typeof avisos>()
+  const [selecionada, setSelecionada] = useState<number | null>(null)
+  const [inspecao, setInspecao] = useState(false)
+  const [rota, setRota] = useState<{ versao?: number; caminho: number[]; grupoId?: string }>()
+  const [ataques, setAtaques] = useState(1)
+  const peao = estado.jogadores.find((item) => item.id === jogadorId)
+  const posicao = peao?.posicao ?? 0
+  const atual = casas[posicao]
+  const visita = estado.acoesDaVisita
+  const turno = estado.turno
+  const rodada = turno?.rodada
+  const minhaVez = turno?.jogadorId === jogadorId
+  const final = !!estado.placar
+  const bloqueado = travado || final
+  const saldo = estado.carteira.saldoCentavos
+  const dividaTotal = estado.carteira.dividas.reduce((total, divida) => total + divida.valorCentavos, 0)
+  const economia = estado.economia
+  const avisoJuros = economia?.avisoJuros
+  const dividaVariavel = avisoJuros ? estado.carteira.dividas.reduce((total, divida) =>
+    total + (divida.jurosEmprestimoPercentual === undefined ? divida.valorCentavos : 0), 0) : 0
+  const periodoJuros = economia && periodosJuros[economia.periodicidadeJuros].toLowerCase()
+  const taxaJuros = economia && `${numeroDePainel(economia.juros * 100, 4)}%`
+  const temOutroAeroporto = casas.filter((item) => subtipo(item) === 'AVIACAO').length > 1
+  const passagens = <Passagens estado={estado} titulos={casas} bases={bases} jogadorId={jogadorId} travado={bloqueado} executar={executar} />
+  const escolhaRota = rota?.versao === estado.versao ? rota : undefined
+  const visualizacao = escolhaRota?.caminho
+  const caminhos = estado.caminhos
+  const destinosCertos = caminhos?.destinos.filter(({ caminho }) => caminho?.length) ?? []
+  const destinos = new Set(caminhos?.destinos.map((item) => item.posicao))
+  const jogadores = estado.jogadores.map((item) => item.id === jogadorId && passoAnimado
+    ? { ...item, posicao: passoAnimado.posicao } : item)
+  const camera = cameraJogada && passoAnimado && passoAnimado.duracao > 0 && peao && casas[passoAnimado.posicao]
+    ? <CameraJogada passo={passoAnimado} casas={casas} bases={bases} peao={peao} /> : undefined
+  const cotacoes = new Map(estado.cotacoes?.map((item) => [item.tituloId, item]))
+  const posicoes = new Map(casas.map((item, i) => [item.id, i]))
+  const evento = estado.olimpiadas
+  const posicaoOlimpiadas = evento && posicoes.get(evento.tituloId)
+  const idsAviso = avisoAberto && estado.avisosPropriedades?.[avisoAberto]
+  const titulosAviso = idsAviso ? idsAviso.flatMap((id) => {
+    const indice = posicoes.get(id)
+    return indice === undefined ? [] : [indice]
+  }).sort((a, b) => a - b) : []
+
+  useLayoutEffect(() => {
+    const barra = barraAbas.current
+    const painel = barra?.parentElement
+    if (!barra || !painel) return
+    const ajustar = () => painel.style.setProperty('--altura-abas', `${barra.offsetHeight}px`)
+    ajustar()
+    const observador = new ResizeObserver(ajustar)
+    observador.observe(barra)
+    return () => observador.disconnect()
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!minhaVez || final) return
+    setRecolhida(false)
+    const quadro = requestAnimationFrame(() => {
+      const reduzirMovimento = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      const { layoutTabuleiro } = usePreferencias.getState().dados
+      const empilhado = layoutTabuleiro.controlesPaisagem === 'empilhados' || window.matchMedia('(orientation: portrait)').matches
+      const alvo = empilhado && layoutTabuleiro.controlesEmpilhados === 'abaixo'
+        ? painelJogada.current?.querySelector('.acoes-jogada') : painelJogada.current
+      alvo?.scrollIntoView({ block: 'start', behavior: reduzirMovimento ? 'instant' : 'smooth' })
+    })
+    return () => cancelAnimationFrame(quadro)
+  }, [minhaVez, rodada, final])
+
+  function subtipo(casa?: Titulo) {
+    const base = casa && bases.get(casa.tituloBaseId)
+    return base && 'subtipo' in base ? base.subtipo : undefined
+  }
+
+  function geografico(casa: Titulo) {
+    const tipo = bases.get(casa.tituloBaseId)?.tipo
+    return tipo === 'CIDADE' || tipo === 'PAIS'
+  }
+
+  function compravel(casa: Titulo) {
+    const tipo = bases.get(casa.tituloBaseId)?.tipo
+    return !!tipo && tipo !== 'ESPECIAL'
+  }
+
+  function escolherAba(proxima: Aba, direcao?: -1 | 1) {
+    setDeslize(direcao)
+    setAba(proxima)
+  }
+
+  useDeslizeAbas((direcao) => {
+    const proxima = abas[abas.indexOf(aba) + direcao]
+    if (proxima) escolherAba(proxima, direcao)
+  })
+
+  function irAoTitulo(casa: Titulo) {
+    setSelecionada(posicoes.get(casa.id) ?? null)
+    escolherAba('Tabuleiro')
+  }
+
+  function rotuloDaCasa(indice: number) {
+    const casa = casas[indice]
+    return `${nomeCasa(casa && bases.get(casa.tituloBaseId), casa?.nivel)} · Casa ${indice + 1}`
+  }
+
+  function referenciaDoDestino(indice: number) {
+    const titulo = casas[indice]
+    if (!titulo) return null
+    const dono = estado.jogadores.find(({ id }) => id === titulo.jogadorId)
+    const proprietario = dono?.nome ?? (titulo.jogadorId !== null ? `Jogador #${titulo.jogadorId}` : compravel(titulo) ? 'Banco' : 'Sem proprietário')
+    return <small className="referencia-destino">
+      {dono && <PeaoVisual jogador={dono} />}{proprietario} · Valor-base {dinheiro(titulo.valorCentavos)}
+    </small>
+  }
+
+  function dadosTitulo(casa: Titulo, comNome = true) {
+    const cotacao = cotacoes.get(casa.id)
+    const base = bases.get(casa.tituloBaseId)
+    const cor = corExibida(base, casa.cor, coresTitulos, coresEspeciais)
+    const local = localCidade(base)
+    const beneficio = subtipo(casa) === 'BENEFICIO_SOCIAL' ? beneficioSocialDoTitulo(casa, indicePrecos, estado.tesouroSocial, configuracao?.percentualTesouroPorBeneficio) : undefined
+    return <>{comNome && <strong>{nomeCasa(base, casa.nivel)}</strong>}
+      {local && <p>{local}</p>}
+      <p>Casa {(posicoes.get(casa.id) ?? 0) + 1} · {compravel(casa) ? dinheiro(cotacao?.valorCentavos ?? casa.valorCentavos) : 'Especial'}
+        {cor && <> · Cor <span className="amostra-cor" style={{ backgroundColor: cor }} /> {cor.toUpperCase()}</>}</p>
+      {evento?.tituloId === casa.id && <p className="selo-olimpiadas">🏅 Olimpíadas · +{numeroDePainel(evento.bonus)}% no aluguel nesta rodada</p>}
+      {!!cotacao?.aluguelCentavos && <p>Aluguel {dinheiro(cotacao.aluguelCentavos)} · bônus ×{cotacao.bonusCor.toFixed(2)}</p>}
+      {beneficio ? <p>
+        Ao passar ou parar, o jogador recebe {dinheiro(beneficio.visitanteCentavos)} antes do imposto.
+        {casa.jogadorId !== null && <> Repasse aos cotistas de {numeroDePainel(beneficio.repasse * 100, 2)}%.</>}
+      </p> : cotacao && casa.taxaCentavos !== undefined && <p>Tarifa {dinheiro(cotacao.taxaCentavos)}
+        {casa.repasse !== undefined && <> · Repasse {(casa.repasse * 100).toFixed(1)}%</>}
+        {casa.faces && <> · Dois dados D{casa.faces}</>}
+      </p>}
+      {geografico(casa) && <DetalhesMelhorias titulo={casa} />}
+      {casa.operadorId !== undefined && <p>Operação contratada por {estado.jogadores.find(({ id }) => id === casa.operadorId)?.nome ?? casa.operadorId}.</p>}
+      {compravel(casa) && <RetornoTitulo titulo={casa} estado={estado} titulos={casas} bases={bases} meuId={jogadorId} />}
+    </>
+  }
+
+  const entrada = deslize === 1 ? 'direita' : deslize === -1 ? 'esquerda' : undefined
+  const fianca = turno?.fase === 'DADO' && estado.carteira.detido ? valorFianca(estado.carteira.detencao) : undefined
+  const restantes = estado.carteira.detencao?.turnosRestantes ?? turnosDeDetencao
+  const indicePrecos = estado.economia?.indice ?? 1
+  const casa = casas[selecionada ?? posicao]
+  const dadosLista = { casas, bases, cotacoes, jogadores: estado.jogadores,
+    renderizar: (titulo: Titulo) => dadosTitulo(titulo, false), noTabuleiro: irAoTitulo }
+  const botao = (texto: string, acao: AcaoPartida) =>
+    <button disabled={bloqueado} onClick={() => void executar(acao)}>{texto}</button>
+
+  function acoesDoTitulo(titulo?: Titulo) {
+    if (!titulo || final) return null
+    const visitaAqui = visita?.tituloId === titulo.id ? visita : undefined
+    const tipo = subtipo(titulo)
+    const compraDireta = podeComprarDaCompanhia(titulo, jogadorId) && !!tipo && companhiasComCompraDireta.has(tipo)
+    const balcao = compraDireta ? tipo : visitaAqui?.balcao
+    const preco = visitaAqui?.precoTituloCentavos
+    if (preco === undefined && !balcao) return null
+    return <div className="acoes-visita">
+      {preco !== undefined && <button disabled={bloqueado || saldo < preco}
+        onClick={() => void executar({ tipo: 'COMPRAR_TITULO', tituloId: titulo.id })}>
+        Comprar título · {dinheiro(preco)}{saldo < preco ? ' · Saldo insuficiente' : ''}
+      </button>}
+      {balcao && <BalcaoCompanhia key={titulo.id} companhia={titulo} tipo={balcao} indice={indicePrecos} compraDireta={compraDireta}
+        travado={bloqueado} executar={executar} bases={bases}
+        propriedades={casas.filter((item) => item.jogadorId === jogadorId && geografico(item))}
+        ofertaUsada={estado.carteira.ofertasUsadas} temOutroAeroporto={temOutroAeroporto}
+        tarifas={estado.tarifasPassagem?.[titulo.id]} configuracao={configuracao}
+        seguroAtivo={estado.seguros.some((seguro) => seguro.seguradoId === jogadorId && seguro.aceita)} />}
+    </div>
+  }
+
+  function abrirTitulo(indice: number) {
+    setSelecionada(indice)
+    setInspecao(true)
+  }
+
+  const precosBanco: Partial<Record<NivelCasa, number>> = {}
+  if (casa?.jogadorId === jogadorId && geografico(casa)) {
+    const construtoras = casas.filter((item) => subtipo(item) === 'CONSTRUCAO')
+    for (const nivel of niveisCasas) {
+      const fornecedores = construtoras.filter((item) => item.nivel === nivel)
+      const propria = fornecedores.find((item) => podeComprarDaCompanhia(item, jogadorId))
+      const tarifaPadrao = servicosDeCompanhia.CASA.tarifaPadrao
+      if (propria) {
+        precosBanco[nivel] = Math.round((propria.taxaCentavos ?? tarifaPadrao) * indicePrecos) +
+          Math.round(adicionalConstrucao(casa.valorCentavos, nivel) * indicePrecos)
+        continue
+      }
+      const controlada = fornecedores.find((item) => item.jogadorId !== null)
+      if (controlada && bloqueiaCasasDoBancoPorCompanhia(configuracao)) continue
+      const fornecedora = controlada ?? fornecedores[0]
+      precosBanco[nivel] = Math.round(((fornecedora?.taxaCentavos ?? tarifaPadrao) + adicionalConstrucao(casa.valorCentavos, nivel)) * indicePrecos)
+    }
+  }
+
+  const detalhe = casa && <article className="registro">{dadosTitulo(casa, !inspecao)}
+    <CotasTitulo titulo={casa} jogadores={estado.jogadores} />
+    {acoesDoTitulo(casa)}
+    {casa.jogadorId === jogadorId && geografico(casa) &&
+      <ConstruirCasas key={casa.id} ocupado={bloqueado} precos={precosBanco}
+        construir={(nivel, quantidade) => executar({ tipo: 'CONSTRUIR', tituloId: casa.id, nivel, quantidade })} />}
+    {!final && casa.jogadorId === jogadorId && geografico(casa) && <DefesasDoBanco
+      agencias={casas.filter((item) => podeComprarDaCompanhia(item, jogadorId) && subtipo(item) === 'DEFESA')}
+      propriedade={casa} bases={bases} indice={indicePrecos} travado={bloqueado} executar={executar} />}
+    {casa.jogadorId !== null && casa.jogadorId !== jogadorId && (casa.casas > 0 || casa.defesas > 0) &&
+      estado.carteira.ataques.length > 0 && <div className="botoes">
+        <label>Ataques no lote<input type="number" value={ataques} min="1" max={estado.carteira.ataques.length}
+          onChange={(e) => setAtaques(e.target.valueAsNumber || 1)} /></label>
+        {estado.carteira.ataques.map(({ vendedorId, nivel }, permissao) => vendedorId !== casa.jogadorId &&
+          <button key={permissao} disabled={bloqueado || permissao + ataques > estado.carteira.ataques.length}
+            onClick={() => void executar({ tipo: 'ATACAR', tituloId: casa.id, permissao, vendedorId, nivel, quantidade: ataques })}>
+            Atacar a partir da permissão {permissao + 1}</button>)}
+      </div>}
+  </article>
+
+  return <div className="partida ampliada">
+    {!final && avisoJuros && <p className="aviso-economico" role="status">
+      Juros {avisoJuros.variacaoSazonal > 0 ? 'sobem' : 'caem'} por sazonalidade na rodada {avisoJuros.rodada}.
+      {' '}Projeção de {numeroDePainel(avisoJuros.taxaProjetada * 100)}% por {periodoJuros}.
+      {dividaVariavel > 0 && <> Pela dívida variável atual, seriam {dinheiro(Math.round(dividaVariavel * avisoJuros.taxaProjetada))} por {periodoJuros}.</>}
+    </p>}
+    {!final && aba !== 'Informações' && (estado.leilao || estado.candidaturasOlimpicas !== undefined ||
+      estado.contratosOperacao?.some((contrato) => contrato.operadorId === jogadorId && !contrato.terminaAntesDaRodada)) &&
+      <button className="aviso-evento" type="button" onClick={() => escolherAba('Informações')}>
+        {[estado.leilao && 'Leilão aberto', estado.candidaturasOlimpicas !== undefined && 'Candidaturas olímpicas',
+          estado.contratosOperacao?.some((contrato) => contrato.operadorId === jogadorId && !contrato.terminaAntesDaRodada) && 'Proposta de operação'].filter(Boolean).join(' · ')}
+      </button>}
+    {final && aba !== 'Informações'  && <section className="painel">
+      <h2>Partida encerrada</h2><button onClick={() => escolherAba('Informações')}>Ver placar final</button>
+    </section>}
+    {!final && <p className="estado-turno" aria-live="polite">Rodada {turno?.rodada} · {minhaVez ? 'Sua vez' :
+      `Vez de ${estado.jogadores.find((item) => item.id === turno?.jogadorId)?.nome ?? 'outro jogador'}`}</p>}
+    {(minhaVez || (animacao?.girando && travado)) && <section ref={painelJogada} className="painel jogada">
+      <h2><button type="button" className="titulo-jogada" aria-expanded={!recolhida} aria-controls={idJogada}
+        onClick={() => setRecolhida((valor) => !valor)}>
+        Sua jogada <span aria-hidden="true">{recolhida ? '▸' : '▾'}</span>
+      </button></h2>
+      <div id={idJogada} className="conteudo-jogada" hidden={recolhida}>
+        <DivisaoJogada acoes={<>
+          <div className="cabecalho-painel"><div>
+            {estado.carteira.detido ? <p>Detenção · {restantes} {restantes === 1 ? 'turno restante' : 'turnos restantes'}</p> :
+              turno?.cumpriuDetencao ? <p>Detenção cumprida. Você pode encerrar o turno.</p> :
+                <p>Dois dados D{estado.carteira.dadosAlugados?.[0] ?? estado.carteira.dado}
+                  {turno?.duplas ? ` · ${turno.duplas} dupla(s) consecutiva(s)` : ''}</p>}
+            </div>
+            <div className="botoes">
+              {turno?.fase === 'DADO' && botao(estado.carteira.detido ? 'Cumprir detenção' : 'Lançar dados', { tipo: 'DADO' })}
+              {configuracao?.direitosMovimento && turno?.fase === 'DADO' && !estado.carteira.detido && !turno.ajusteMovimento &&
+                (Object.keys(direitosMovimento) as DireitoMovimento[]).map((produto) => {
+                  const quantidade = estado.carteira.direitosMovimento?.[produto] ?? 0
+                  return quantidade > 0 && <button key={produto} disabled={bloqueado}
+                    onClick={() => void executar({ tipo: 'DADO_AJUSTADO', produto })}>
+                    Declarar {direitosMovimento[produto]} e lançar ({quantidade})
+                  </button>
+                })}
+              {fianca !== undefined && botao(`Pagar fiança · ${dinheiro(fianca)}`, { tipo: 'PAGAR_FIANCA' })}
+              {turno?.fase === 'ENCERRAR' && botao('Encerrar turno', { tipo: 'ENCERRAR_TURNO' })}
+            </div>
+          </div>
+          {turno?.fase === 'AJUSTE' && turno.ajusteMovimento && turno.dados && (() => {
+            const total = turno.dados[0] + turno.dados[1]
+            const distancia = total + (turno.ajusteMovimento === 'MAIS_UM' ? 1 : -1)
+            return <div>
+              <p>Os dados deram {total}. Você declarou {direitosMovimento[turno.ajusteMovimento]}. O direito é consumido em qualquer escolha.</p>
+              <div className="botoes">
+                {botao(`Usar direito · ${distancia} casas`, { tipo: 'DECIDIR_AJUSTE', usar: true })}
+                {botao(`Descartar direito · ${total} casas`, { tipo: 'DECIDIR_AJUSTE', usar: false })}
+              </div>
+            </div>
+          })()}
+          {encerrandoAutomaticamente && !travado && <p>O turno será encerrado automaticamente.</p>}
+          {turno?.fase === 'DADO' && estado.carteira.detido && fianca === undefined &&
+            <p>A fiança fica disponível depois de cumprir o primeiro turno de detenção.</p>}
+          {passagens}
+          {acoesDoTitulo(atual)}
+          <EfeitoJogada efeito={animacao} />
+          {caminhos && <div className="opcoes-caminho">
+            <p>{caminhos.manual ? 'Escolha um destino final ou um trajeto que dependa de sorteio.' : 'A roleta sorteia a passagem por este cruzamento.'}
+              {' '}{turno?.restantes} passo(s) restante(s).</p>
+            {!!destinosCertos.length && <><h3>Destinos garantidos</h3><div className="botoes" aria-label="Destinos finais garantidos">{destinosCertos.map(({ posicao, caminho }) =>
+              caminho && <button type="button" key={posicao} disabled={bloqueado}
+                aria-pressed={visualizacao?.at(-1) === posicao && !escolhaRota?.grupoId}
+                onClick={() => setRota({ versao: estado.versao, caminho })}>{rotuloDaCasa(posicao)}</button>)}</div></>}
+            {caminhos.grupos?.map(({ id, cruzamento, caminho, resultados }, i) => <section className="grupo-de-rotas" key={id}>
+              {caminhos.manual && <button type="button" disabled={bloqueado} aria-pressed={escolhaRota?.grupoId === id}
+                onClick={() => setRota({ versao: estado.versao, caminho, grupoId: id })}>
+                Opção {i + 1} · Sorteio em {rotuloDaCasa(cruzamento)}
+              </button>}
+              <ul>{resultados.map(({ posicao, probabilidade, passosParaEscolher }) =>
+                <li key={`${posicao}:${passosParaEscolher ?? 0}`}>
+                  <strong>{probabilidade < .0001 ? '<0,01' : numeroDePainel(probabilidade * 100, 2)}%</strong> · {rotuloDaCasa(posicao)}
+                  {passosParaEscolher !== undefined && <> · Nova escolha com {passosParaEscolher} passo(s) restante(s)</>}
+                  {referenciaDoDestino(posicao)}
+                </li>)}</ul>
+            </section>)}
+            {caminhos.destinos.some(({ caminho }) => !caminho) && <details>
+              <summary>Todos os destinos finais possíveis</summary>
+              <ul>{caminhos.destinos.map(({ posicao }) => <li key={posicao}>{rotuloDaCasa(posicao)}{referenciaDoDestino(posicao)}</li>)}</ul>
+            </details>}
+            {!caminhos.manual && botao('Girar roleta', { tipo: 'ROLETA' })}
+            {!!visualizacao?.length && <>
+              <p>{escolhaRota?.grupoId ? 'Trajeto até o sorteio' : 'Destino escolhido'} · {rotuloDaCasa(visualizacao.at(-1)!)}</p>
+              {botao(escolhaRota?.grupoId ? 'Confirmar trajeto até o sorteio' : 'Confirmar destino', { tipo: 'DIRECAO', caminho: visualizacao })}
+            </>}
+          </div>}
+        </>} tabuleiro={
+          <Tabuleiro posicaoOlimpiadas={posicaoOlimpiadas} ajustarTela visivel={!recolhida} grade={grade} casas={casas} bases={bases} selecionada={passoAnimado?.posicao ?? posicao} jogadores={jogadores} meuId={jogadorId}
+            camera={recolhida ? undefined : camera}
+            destinos={destinos} caminho={new Set(visualizacao)} clicar={(_, indice) => {
+              const caminho = caminhos?.destinos.find((item) => item.posicao === indice)?.caminho
+              if (!bloqueado && caminho?.length) setRota({ versao: estado.versao, caminho })
+              else abrirTitulo(indice)
+            }} />
+        } />
+      </div>
+    </section>}
+    {!minhaVez && !final && visita && atual && <section className="painel visita-anterior">
+      <h2>{nomeCasa(bases.get(atual.tituloBaseId), atual.nivel)}</h2>
+      <p>Ações disponíveis até o próximo jogador iniciar a jogada.</p>
+      {acoesDoTitulo(atual)}
+    </section>}
+    {!final && (!minhaVez || recolhida) && aba !== 'Carteira' && passagens}
+    <div className="moldura-aba">
+      <div key={aba} className="conteudo-aba" data-entrada={entrada}>
+        {aba === 'Tabuleiro' && <section className="painel painel-tabuleiro">
+          <h2>Tabuleiro</h2>
+          <Tabuleiro posicaoOlimpiadas={posicaoOlimpiadas} ajustarTela grade={grade} casas={casas} bases={bases} selecionada={selecionada ?? posicao} jogadores={estado.jogadores}
+            meuId={jogadorId} seguirPeao={false} focoNaSelecao={selecionada !== null} clicar={(_, indice) => abrirTitulo(indice)} />
+          {!inspecao && detalhe}
+        </section>}
+        {aba === 'Carteira' && <Carteira estado={estado} titulos={casas} bases={bases} meuId={jogadorId} travado={bloqueado} executar={executar} />}
+        {aba === 'Mercado' && <Mercado estado={estado} margem={configuracao?.lucroJusto} bases={bases} jogadorId={jogadorId} travado={bloqueado} executar={executar} />}
+        {aba === 'Informações' && <Informacoes estado={estado} configuracao={configuracao} bases={bases}
+          meuId={jogadorId} travado={bloqueado} executar={executar} desistir={desistir} />}
+        {aba === 'Jogadores' && <section className="painel"><h2>Jogadores</h2>
+          {estado.jogadores.map((item) => {
+            const patrimonio = estado.patrimonios?.find((p) => p.jogadorId === item.id)
+            const local = casas[item.posicao]
+            return <article className="registro" key={item.id}><strong><PeaoVisual jogador={item} />{item.nome}{item.bot && ' · Bot'}</strong><p>Saldo {dinheiro(patrimonio?.saldoCentavos ?? 0)}
+              {' · '}Dívidas {dinheiro(patrimonio?.dividasCentavos ?? 0)} · {patrimonio?.casas ?? 0} casas
+              {' · '}Patrimônio {dinheiro(patrimonio?.patrimonioCentavos ?? 0)}</p>
+              {local && <button className="local-jogador" onClick={() => irAoTitulo(local)}>
+                {nomeCasa(bases.get(local.tituloBaseId), local.nivel)} · Casa {item.posicao + 1}
+              </button>}
+              <TitulosDoJogador {...dadosLista} jogadorId={item.id} />
+            </article>
+          })}</section>}
+        {(aba === 'Meus títulos' || aba === 'Disponíveis') && <section className="painel">
+          <h2>Títulos da partida</h2>
+          <ListaTitulos {...dadosLista} jogadorId={jogadorId} escopoInicial={aba === 'Meus títulos' ? 'meus' : 'disponiveis'} />
+        </section>}
+      </div>
+    </div>
+    {inspecao && casa && <InspecaoTitulo nome={nomeCasa(bases.get(casa.tituloBaseId), casa.nivel)} fechar={() => setInspecao(false)}>
+      {detalhe}
+    </InspecaoTitulo>}
+    {avisoAberto && <InspecaoTitulo nome={avisos[avisoAberto].titulo} fechar={() => setAvisoAberto(undefined)}>
+      <p>{avisos[avisoAberto].descricao}</p>
+      {titulosAviso.length ? <ul className="titulos-do-indicador">{titulosAviso.map((indice) => (
+        <li key={casas[indice].id}><button type="button" onClick={() => {
+          setAvisoAberto(undefined)
+          abrirTitulo(indice)
+        }}>{rotuloDaCasa(indice)}</button></li>
+      ))}</ul> : <p>Nenhum título nesta situação.</p>}
+    </InspecaoTitulo>}
+    <nav ref={barraAbas} className="abas-partida" aria-label="Abas da partida" data-entrada={entrada}>
+      <ul className="resumo-carteira-abas" aria-label="Indicadores da partida">
+        <li><span>Saldo</span><strong title={dinheiroCompleto(saldo)}>{dinheiro(saldo)}</strong></li>
+        <li><span>Dívidas</span><strong title={dinheiroCompleto(dividaTotal)}>{dinheiro(dividaTotal)}</strong></li>
+        <li title={economia && `Média dos saldos dos jogadores: ${dinheiroCompleto(economia.mediaCentavos)}`}>
+          <span aria-label="Média dos saldos">Média</span><strong>{economia ? dinheiro(economia.mediaCentavos) : '—'}</strong>
+        </li>
+        <li title={economia && `Taxa de juros do banco: ${taxaJuros} por ${periodoJuros}`}>
+          <span aria-label="Juros do banco">Juros</span><strong>{taxaJuros ? `${taxaJuros}/${periodoJuros}` : '—'}</strong>
+        </li>
+        {indicadores.map((tipo) => {
+          const quantidade = estado.avisosPropriedades?.[tipo]?.length
+          const aviso = avisos[tipo]
+          return <li key={tipo}><button type="button" aria-haspopup="dialog"
+            aria-label={`${aviso.titulo}: ${quantidade ?? 'indisponível'}`} title={aviso.titulo}
+            data-alerta={quantidade ? tipo : undefined} disabled={quantidade === undefined} onClick={() => setAvisoAberto(tipo)}>
+            <span>{aviso.rotulo}</span><strong>{quantidade === undefined ? '—' : numeroDePainel(quantidade)}</strong>
+          </button></li>
+        })}
+      </ul>
+      {abas.map((item) => <button key={item} type="button" aria-current={item === aba ? 'page' : undefined}
+        aria-label={item} title={item} onClick={() => escolherAba(item)}>
+        <IconeAba aba={item} />
+        <span>{rotulosAbas[item]}</span>
+      </button>)}
+    </nav>
+  </div>
+}

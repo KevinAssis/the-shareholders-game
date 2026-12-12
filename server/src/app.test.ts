@@ -1,0 +1,694 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import http from "node:http";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { once } from "node:events";
+import { WebSocket, type WebSocketServer } from "ws";
+import type { EstadoEspectador, EstadoPartida, GradeProposta, Jogo, OpcoesTabuleiro, SessaoJogador, Titulo, TrabalhoBot } from "@core";
+import { empacotarCelulas } from "@core";
+import { adjacencias } from "./lib/avancado/grade.ts";
+import { catalogo } from "./lib/catalogo.ts";
+import { jogarBots } from "./lib/avancado/bots.ts";
+import type { DataState } from "./storage.ts";
+
+let server: http.Server;
+let base: string;
+let wss: WebSocketServer;
+let tmpDir: string;
+let state: DataState;
+let jogarComDelegacao: (agora?: number) => void;
+
+beforeAll(async () => {
+  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "shareholders-test-"));
+  process.env.SHAREHOLDERS_GAME_DATA_DIR = tmpDir;
+
+  const { initStorage } = await import("./storage.ts");
+  const { createApp } = await import("./app.ts");
+
+  state = initStorage();
+  const { app, attachWebSocket, jogarBots: jogar } = createApp(state);
+  jogarComDelegacao = jogar;
+
+  server = http.createServer(app);
+  wss = attachWebSocket({ server });
+  await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+  const port = (server.address() as { port: number }).port;
+  base = `http://127.0.0.1:${port}`;
+});
+
+afterAll(async () => {
+  wss?.close();
+  if (server?.listening) await new Promise<void>((resolve) => server.close(() => resolve()));
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+  delete process.env.SHAREHOLDERS_GAME_DATA_DIR;
+});
+
+const jsonHeaders = { "content-type": "application/json" };
+
+it("edita valor e repasse do benefício no tabuleiro aprovado e preserva os dois na partida", async () => {
+  const id = await (await jsonPost("/jogos?nome=Benefício configurável", {
+    configuracao: { quantidade: 12, quantidadesCompanhias: { tipos: { BENEFICIO_SOCIAL: 2 } } },
+  })).json() as number;
+  await cadastrar(id, "Ana");
+  const url = `${base}/api/jogos/${id}`;
+  const opcoes = await (await fetch(`${url}/propostas`)).json() as OpcoesTabuleiro;
+  const preparado = await (await jsonPost(`/jogos/${id}/aprovar-proposta`, { propostaId: opcoes.grades![0].id })).json() as Jogo;
+  const bancos = preparado.mapa!.titulos.filter(({ tituloBaseId }) => {
+    const base = catalogo.get(tituloBaseId);
+    return base?.tipo === "COMPANHIA" && base.subtipo === "BENEFICIO_SOCIAL";
+  });
+  expect(bancos).toHaveLength(2);
+  const editar = (revisao?: number, repasse = 35.5) => fetch(`${url}/tabuleiro/beneficio-social/${bancos[0].id}`, {
+    method: "PUT", headers: jsonHeaders, body: JSON.stringify({ revisao, valorCentavos: 12_345, repasse }),
+  });
+  expect((await editar(preparado.revisaoMapa, 101)).status).toBe(400);
+  const resposta = await editar(preparado.revisaoMapa);
+  expect(resposta.status).toBe(200);
+  const alterado = await resposta.json() as Jogo;
+  expect(alterado.mapa!.titulos.find(({ id }) => id === bancos[0].id)).toMatchObject({ taxaCentavos: 12_345, repasse: .355 });
+  expect(alterado.mapa!.titulos.find(({ id }) => id === bancos[1].id)).toEqual(bancos[1]);
+  expect((await editar(preparado.revisaoMapa)).status).toBe(409);
+  const iniciado = await (await jsonPost(`/jogos/${id}/iniciar`, {})).json() as Jogo;
+  expect(iniciado.mapa!.titulos.find(({ id }) => id === bancos[0].id)).toMatchObject({ taxaCentavos: 12_345, repasse: .355 });
+  expect((await editar(iniciado.revisaoMapa)).status).toBe(409);
+});
+
+async function criarJogo(nome = "jogo-test"): Promise<number> {
+  const res = await fetch(`${base}/api/jogos?nome=${encodeURIComponent(nome)}`, { method: "POST" });
+  expect(res.status).toBe(200);
+  return Number(await res.json());
+}
+
+describe("GET /api/hello", () => {
+  it("responde 200 em texto/plain", async () => {
+    const res = await fetch(`${base}/api/hello`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/plain");
+    expect(await res.text()).toBe("Hello from The Shareholder’s Game");
+  });
+});
+
+describe("jogos", () => {
+  it("POST /api/jogos cria jogo e retorna id", async () => {
+    const id = await criarJogo("jogo-1");
+    expect(id).toBeGreaterThan(0);
+  });
+
+  it("POST /api/jogos sem nome → 400", async () => {
+    const res = await fetch(`${base}/api/jogos`, { method: "POST" });
+    expect(res.status).toBe(400);
+  });
+
+  it("GET /api/jogos lista jogos", async () => {
+    const res = await fetch(`${base}/api/jogos`);
+    expect(res.status).toBe(200);
+    const jogos = (await res.json()) as Array<{ id: number; nome: string }>;
+    expect(Array.isArray(jogos)).toBe(true);
+    expect(jogos.length).toBeGreaterThan(0);
+  });
+
+  it("GET /api/jogos/:id retorna o jogo", async () => {
+    const id = await criarJogo("jogo-detalhe");
+    const res = await fetch(`${base}/api/jogos/${id}`);
+    expect(res.status).toBe(200);
+    const jogo = (await res.json()) as { nome: string };
+    expect(jogo.nome).toBe("jogo-detalhe");
+  });
+
+  it("GET /api/jogos/:id inexistente → 404", async () => {
+    const res = await fetch(`${base}/api/jogos/999999`);
+    expect(res.status).toBe(404);
+  });
+});
+
+describe("jogadores", () => {
+  it("cria jogador (senha nunca aparece na resposta)", async () => {
+    const idJogo = await criarJogo("jogo-jogador");
+    const res = await fetch(`${base}/api/jogadores`, {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify({ nome: "ana", senha: "1234", idJogo }),
+    });
+    expect(res.status).toBe(201);
+    const id = await res.json();
+    expect(typeof id).toBe("number");
+    expect(id).toBeGreaterThan(0);
+  });
+
+  it("jogo inexistente → 400", async () => {
+    const res = await fetch(`${base}/api/jogadores`, {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify({ nome: "ana", senha: "1234", idJogo: 999999 }),
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it("nome e senha obrigatórios → 400", async () => {
+    const idJogo = await criarJogo("jogo-validacao");
+    const res = await fetch(`${base}/api/jogadores`, {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify({ idJogo }),
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it("autentica com nome e senha corretos (sem senha na resposta)", async () => {
+    const idJogo = await criarJogo("jogo-auth");
+    const createRes = await fetch(`${base}/api/jogadores`, {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify({ nome: "ana", senha: "1234", idJogo }),
+    });
+    expect(createRes.status).toBe(201);
+    const id = await createRes.json();
+
+    const res = await fetch(`${base}/api/jogadores/${idJogo}/auth`, {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify({ nome: "ana", senha: "1234" }),
+    });
+    expect(res.status).toBe(200);
+    const dto = (await res.json()) as { id: number; nome: string };
+    expect(dto.nome).toBe("ana");
+    expect(dto.id).toBe(id);
+    expect(dto).not.toHaveProperty("senha");
+    expect(dto).not.toHaveProperty("senhaHash");
+    expect(dto).not.toHaveProperty("salt");
+  });
+
+  it("senha errada / nome errado / jogo inexistente → 401", async () => {
+    const idJogo = await criarJogo("jogo-auth2");
+    await fetch(`${base}/api/jogadores`, {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify({ nome: "ana", senha: "1234", idJogo }),
+    });
+
+    const authRequest = (nome: string, senha: string, jogo: number) =>
+      fetch(`${base}/api/jogadores/${jogo}/auth`, {
+        method: "POST",
+        headers: jsonHeaders,
+        body: JSON.stringify({ nome, senha }),
+      });
+
+    expect((await authRequest("ana", "outra", idJogo)).status).toBe(401);
+    expect((await authRequest("bruna", "1234", idJogo)).status).toBe(401);
+    expect((await authRequest("ana", "1234", 999999)).status).toBe(401);
+  });
+
+  it("DELETE /api/jogadores/:id remove e retorna false no segundo delete", async () => {
+    const idJogo = await criarJogo("jogo-delete");
+    const createRes = await fetch(`${base}/api/jogadores`, {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify({ nome: "ana", senha: "1234", idJogo }),
+    });
+    const id = await createRes.json();
+
+    const res = await fetch(`${base}/api/jogadores/${id}`, { method: "DELETE" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toBe(true);
+
+    const again = await fetch(`${base}/api/jogadores/${id}`, { method: "DELETE" });
+    expect(await again.json()).toBe(false);
+  });
+});
+
+async function jsonPost(url: string, body: object, token?: string) {
+  return fetch(base + "/api" + url, {
+    method: "POST", headers: { ...jsonHeaders, ...(token && { authorization: `Bearer ${token}` }) },
+    body: JSON.stringify(body),
+  });
+}
+
+async function cadastrar(idJogo: number, nome: string) {
+  const criacao = await jsonPost("/jogadores", { idJogo, nome, senha: "senha-teste" });
+  expect(criacao.status).toBe(201);
+  const auth = await jsonPost(`/jogadores/${idJogo}/auth`, { nome, senha: "senha-teste" });
+  expect(auth.status).toBe(200);
+  return await auth.json() as SessaoJogador;
+}
+
+describe("tabuleiro e partida", () => {
+  it("respeita as referências dos títulos e mantém os rascunhos no JSON do jogo", async () => {
+    const jogoId = await criarJogo("titulo-avulso");
+    const outroJogo = await criarJogo("titulo-outro");
+    const outro = await cadastrar(outroJogo, "Beto");
+    const dados = { jogoId, tituloBaseId: 1001, posX: 1, posY: 0, valorCentavos: 3500, cor: "ABCDEF" };
+    expect((await jsonPost("/titulos", { ...dados, jogadorId: outro.id })).status).toBe(400);
+    expect((await jsonPost("/titulos", { ...dados, tituloBaseId: -1 })).status).toBe(400);
+    const criacao = await jsonPost("/titulos", dados);
+    expect(criacao.status).toBe(201);
+    const titulo = await criacao.json() as Titulo;
+    expect(titulo).toMatchObject({ jogadorId: null, casas: 0, defesas: 0 });
+    expect(await (await fetch(`${base}/api/titulos?jogoId=${jogoId}`)).json()).toEqual([titulo]);
+    const { initStorage } = await import("./storage.ts");
+    expect(initStorage().jogos.get(jogoId)?.titulos).toEqual([titulo]);
+  });
+
+  it("sorteia propostas, aprova uma permutação e sincroniza uma jogada por WebSocket", async () => {
+    const id = await criarJogo("tabuleiro-sorteado");
+    const outroId = await criarJogo("tabuleiro-independente");
+    const propostas = async (jogo: number) =>
+      await (await fetch(`${base}/api/jogos/${jogo}/propostas`)).json() as OpcoesTabuleiro;
+    const sorteio = await propostas(id);
+    expect(sorteio.propostas).toHaveLength(3);
+    expect(await propostas(id)).toEqual(sorteio);
+    expect((await propostas(outroId)).propostas).not.toEqual(sorteio.propostas);
+    const [proposta] = sorteio.propostas;
+    expect(proposta.tabuleiro.map((linha) => linha.length)).toEqual([10, 10, 10, 10, 10, 10]);
+    expect((await jsonPost(`/jogos/${id}/aprovar-proposta`, { propostaId: proposta.id, ordem: [0, 1, 1] })).status).toBe(400);
+
+    const ordem = Array.from({ length: 60 }, (_, i) => i);
+    ordem[1] = 2;
+    ordem[2] = 1;
+    const aprovar = () => jsonPost(`/jogos/${id}/aprovar-proposta`, { propostaId: proposta.id, ordem });
+    const aprovado = await aprovar();
+    expect(aprovado.status).toBe(200);
+    const jogo = await aprovado.json() as Jogo;
+    expect(jogo.ativo).toBe(true);
+    expect(jogo.tabuleiro?.[0][1].tituloBaseId).toBe(proposta.tabuleiro[0][2].tituloBaseId);
+    expect((await aprovar()).status).toBe(409);
+
+    const ana = await cadastrar(id, "Ana");
+    const pessoaDeFora = await cadastrar(outroId, "Outra");
+    const jogar = (token: string) => jsonPost(`/jogos/${id}/acoes`, { tipo: "DADO" }, token);
+    expect((await jogar(pessoaDeFora.token)).status).toBe(401);
+    const ws = new WebSocket(`${base.replace("http:", "ws:")}/api/ws?jogo=${id}`);
+    await new Promise<void>((resolve, reject) => { ws.once("open", resolve); ws.once("error", reject); });
+    try {
+      const evento = new Promise((resolve) => ws.once("message", (msg) => resolve(JSON.parse(msg.toString()))));
+      const jogada = await jogar(ana.token);
+      expect(jogada.status).toBe(200);
+      const estado = await jogada.json() as EstadoPartida;
+      const movimento = estado.jogadores[0].jogada!;
+      expect(movimento.resultado).toBeGreaterThanOrEqual(1);
+      expect(movimento.resultado).toBeLessThanOrEqual(6);
+      expect(movimento.percurso).toHaveLength(movimento.resultado!);
+      expect(await evento).toEqual({ tipo: "partida-atualizada", idJogo: id });
+      expect((await jsonPost(`/jogos/${id}/acoes`, { tipo: "ROLETA" }, ana.token)).status).toBe(200);
+      expect((await jsonPost(`/jogos/${id}/acoes`, { tipo: "ROLETA" }, ana.token)).status).toBe(400);
+    } finally {
+      ws.terminate();
+    }
+  });
+});
+
+it("migra jogadores e jogos antigos uma única vez e preserva o contador", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "shareholders-migracao-"));
+  const diretorioAtual = process.env.SHAREHOLDERS_GAME_DATA_DIR;
+  try {
+    const antigo = { id: 40, nome: "Legado", dataCriacao: "2026-01-01T00:00:00Z" };
+    const jogador = { id: 41, jogoId: 40, nome: "Jogador legado", senhaHash: "hash", salt: "sal" };
+    fs.writeFileSync(path.join(dir, "jogos.json"), JSON.stringify([antigo]));
+    fs.writeFileSync(path.join(dir, "jogadores.json"), JSON.stringify([jogador]));
+    fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify({ nextId: 99 }));
+    process.env.SHAREHOLDERS_GAME_DATA_DIR = dir;
+    const { initStorage, deleteJogo } = await import("./storage.ts");
+    const migrado = initStorage();
+    expect(migrado.jogos.get(40)).toMatchObject({ ...antigo, ativo: false, jogadores: [jogador] });
+    expect(migrado.nextId).toBe(99);
+    expect(fs.existsSync(path.join(dir, "jogos", "40.json"))).toBe(true);
+    deleteJogo(migrado, 40);
+    expect(initStorage().jogos.has(40)).toBe(false);
+  } finally {
+    if (diretorioAtual) process.env.SHAREHOLDERS_GAME_DATA_DIR = diretorioAtual;
+    else delete process.env.SHAREHOLDERS_GAME_DATA_DIR;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("aprova grades antes do início, mantém o cadastro aberto e permite recuperar versões perdidas", async () => {
+  const resposta = await jsonPost("/jogos?nome=Mercado", { configuracao: { quantidade: 22, propostas: 2 } });
+  expect(resposta.status).toBe(200);
+  const id = await resposta.json() as number;
+  const opcoes = await (await fetch(`${base}/api/jogos/${id}/propostas`)).json() as OpcoesTabuleiro;
+  expect(opcoes.propostas).toHaveLength(0);
+  expect(opcoes.grades).toHaveLength(2);
+  const aprovado = await jsonPost(`/jogos/${id}/aprovar-proposta`, { propostaId: opcoes.grades![0].id });
+  expect(await aprovado.json()).toMatchObject({ ativo: false, preparado: true, mapa: { titulos: expect.any(Array) } });
+  expect((await jsonPost(`/jogos/${id}/iniciar`, {})).status).toBe(400);
+  const ana = await cadastrar(id, "Ana");
+  const bea = await cadastrar(id, "Bea");
+  expect((await jsonPost(`/jogos/${id}/iniciar`, {})).status).toBe(200);
+  const acaoUrl = `/jogos/${id}/acoes`;
+  expect((await jsonPost(acaoUrl, { tipo: "DADO", versao: 1 }, bea.token)).status).toBe(400);
+  expect((await jsonPost(acaoUrl, { tipo: "DADO", versao: 1 }, ana.token)).status).toBe(200);
+  expect((await jsonPost(acaoUrl, { tipo: "DADO", versao: 1 }, ana.token)).status).toBe(409);
+  const catchup = await fetch(`${base}/api/jogos/${id}/partida?desde=1`, {
+    headers: { authorization: `Bearer ${bea.token}` },
+  });
+  expect(await catchup.json()).toMatchObject({ versao: 2, alteracoes: [{ versao: 2, tipo: "DADO" }] });
+});
+
+it("aplica o saldo inicial configurado, mantém o índice inicial em 1 e usa a média nas entradas tardias", async () => {
+  const id = await criarJogo("Saldo inicial");
+  const url = `/jogos/${id}`;
+  expect((await jsonPost(`${url}/configuracao`, { saldoInicialCentavos: 0 })).status).toBe(400);
+  const propostas = await jsonPost(`${url}/configuracao`, { saldoInicialCentavos: 245_075 });
+  expect(propostas.status).toBe(200);
+  const opcoes = await propostas.json() as OpcoesTabuleiro;
+  expect(opcoes.configuracao?.saldoInicialCentavos).toBe(245_075);
+  await cadastrar(id, "Ana");
+  await cadastrar(id, "Bea");
+  expect((await jsonPost(`${url}/aprovar-proposta`, { propostaId: opcoes.grades![0].id })).status).toBe(200);
+  expect((await jsonPost(`${url}/iniciar`, {})).status).toBe(200);
+  const aoIniciar = await (await fetch(`${base}/api${url}/espectador`)).json() as EstadoEspectador;
+  expect(aoIniciar.economia).toMatchObject({ mediaCentavos: 245_075, totalCentavos: 490_150, indice: 1, inflacao: 0 });
+  expect(aoIniciar.jogadores.map(({ saldoCentavos }) => saldoCentavos)).toEqual([245_075, 245_075]);
+
+  const caio = await cadastrar(id, "Caio");
+  const entrada = await fetch(`${base}/api${url}/partida`, { headers: { authorization: `Bearer ${caio.token}` } });
+  expect(await entrada.json()).toMatchObject({ carteira: { saldoCentavos: 245_075 }, configuracao: { saldoInicialCentavos: 245_075 } });
+});
+
+it("exclui partidas em montagem ou finalizadas e protege partidas em andamento", async () => {
+  const preparar = async (nome: string) => {
+    const criacao = await jsonPost(`/jogos?nome=${nome}`, { configuracao: { quantidade: 22, propostas: 2 } });
+    const id = await criacao.json() as number;
+    const url = `/jogos/${id}`;
+    const ana = await cadastrar(id, "Ana");
+    expect((await jsonPost(`${url}/aprovar-proposta`, { propostaId: 1 })).status).toBe(200);
+    return { id, url, ana, excluir: () => fetch(`${base}/api${url}`, { method: "DELETE" }) };
+  };
+  const montagem = await preparar("Montagem");
+  expect(await (await montagem.excluir()).json()).toBe(true);
+  expect((await fetch(`${base}/api${montagem.url}`)).status).toBe(404);
+
+  const partida = await preparar("Finalizada");
+  expect((await jsonPost(`${partida.url}/iniciar`, {})).status).toBe(200);
+  expect((await partida.excluir()).status).toBe(409);
+  expect((await fetch(`${base}/api${partida.url}`)).status).toBe(200);
+  const encerramento = await jsonPost(`${partida.url}/acoes`, { tipo: "VOTO", assunto: "LIQUIDAR" }, partida.ana.token);
+  expect(await encerramento.json()).toMatchObject({ placar: [{ nome: "Ana" }] });
+  expect(await (await partida.excluir()).json()).toBe(true);
+  expect(await (await partida.excluir()).json()).toBe(false);
+  const lista = await (await fetch(`${base}/api/jogos`)).json() as Jogo[];
+  expect(lista.some(({ id }) => id === montagem.id || id === partida.id)).toBe(false);
+  expect(fs.existsSync(path.join(tmpDir, "jogos", `${partida.id}.json`))).toBe(false);
+});
+
+it("projeta o placar e o mapa sem login e economiza o mapa já carregado", async () => {
+  const rascunho = await jsonPost("/jogos?nome=TV", { configuracao: { quantidade: 22, propostas: 2 } });
+  const id = await rascunho.json() as number;
+  const url = `${base}/api/jogos/${id}/espectador`;
+  expect(await (await fetch(url)).json()).toMatchObject({ ativo: false, jogadores: [] });
+  const ana = await cadastrar(id, "Ana");
+  const bia = await cadastrar(id, "Bia");
+  const confirmar = await jsonPost(`/jogos/${id}/aprovar-proposta`, { propostaId: 1 });
+  expect(confirmar.status).toBe(200);
+  expect((await jsonPost(`/jogos/${id}/iniciar`, {})).status).toBe(200);
+
+  const primeira = await (await fetch(url)).json() as EstadoEspectador;
+  expect(primeira).toMatchObject({ ativo: true, jogadores: [{ nome: "Ana", posicao: 0 }, { nome: "Bia", posicao: 0 }] });
+  expect(primeira.mapa?.titulos).toHaveLength(22);
+  expect(JSON.stringify(primeira)).not.toMatch(/senhaHash|saldoReservado|credorId|carteira|token|ordens/);
+  expect((await fetch(`${base}/api/jogos/${id}/partida`)).status).toBe(401);
+
+  const pagar = await jsonPost(`/jogos/${id}/acoes`, { tipo: "PAGAR", credorId: bia.id, valorCentavos: 1_000 }, ana.token);
+  expect(pagar.status).toBe(200);
+  const compacto = await (await fetch(`${url}?mapa=${primeira.mapaId}`)).json() as EstadoEspectador;
+  expect(compacto).not.toHaveProperty("mapa");
+  expect(compacto).not.toHaveProperty("bases");
+  expect(compacto.jogadores[1]).toMatchObject({ nome: "Bia", saldoCentavos: 151_000 });
+});
+
+it("salva o peão do jogador autenticado e preserva seu nome com emojis", async () => {
+  const resposta = await jsonPost("/jogos?nome=Peões", { configuracao: { quantidade: 22 } });
+  const id = await resposta.json() as number;
+  const nome = "Ana 👩🏽‍🚀 🎲";
+  const ana = await cadastrar(id, nome);
+  const bia = await cadastrar(id, "Bia");
+  const url = `${base}/api/jogadores/${id}/peao`;
+  const alterar = (iconePeao: unknown, token?: string, aparencia = {}) => fetch(url, {
+    method: "PUT",
+    headers: token ? { ...jsonHeaders, authorization: `Bearer ${token}` } : jsonHeaders,
+    body: JSON.stringify({ iconePeao, ...aparencia }),
+  });
+  expect((await alterar("robo")).status).toBe(401);
+  expect((await alterar("../../arquivo", ana.token)).status).toBe(400);
+  expect((await alterar("gato", ana.token, { corPeao: "blue" })).status).toBe(400);
+  expect((await alterar(null, ana.token, { pixelsFoto: "AAAA" })).status).toBe(400);
+  const escolha = { iconePeao: "gato", fotoPeao: null, corPeao: "#008877", nomeComIcone: true };
+  expect(await (await alterar("gato", ana.token, escolha)).json()).toEqual(escolha);
+  const ler = (token: string) => fetch(url, { headers: { authorization: `Bearer ${token}` } });
+  expect(await (await ler(ana.token)).json()).toEqual(escolha);
+  expect(await (await ler(bia.token)).json()).toMatchObject({ iconePeao: null, corPeao: null, nomeComIcone: false });
+  const espectadores = `${base}/api/jogos/${id}/espectador`;
+  expect(await (await fetch(espectadores)).json()).toMatchObject({ jogadores: [
+    { nome, iconePeao: "gato", corPeao: "#008877", nomeComIcone: true }, { nome: "Bia" },
+  ] });
+  const pixelsFoto = Buffer.alloc(64 * 64 * 4, 127).toString("base64");
+  const { fotoPeao } = await (await alterar(null, ana.token, { pixelsFoto })).json() as { fotoPeao: string };
+  const imagem = await fetch(`${base}${fotoPeao}`);
+  expect(imagem.status).toBe(200);
+  expect(imagem.headers.get("Content-Type")).toBe("image/png");
+  const png = Buffer.from(await imagem.arrayBuffer());
+  expect(png.readUInt32BE(16)).toBe(64);
+  expect(png.readUInt32BE(20)).toBe(64);
+  const publicado = await (await fetch(espectadores)).json() as EstadoEspectador;
+  expect(publicado.jogadores[0]).toMatchObject({ fotoPeao });
+  expect(JSON.stringify(publicado)).not.toContain(pixelsFoto);
+  expect(await (await alterar(null, ana.token, { pixelsFoto: null })).json()).toMatchObject({ iconePeao: null, fotoPeao: null });
+  expect((await fetch(`${base}${fotoPeao}`)).status).toBe(404);
+  const estado = await (await fetch(espectadores)).json() as EstadoEspectador;
+  expect(estado.jogadores[0]).toMatchObject({ nome });
+  expect(estado.jogadores[0].iconePeao).toBeUndefined();
+});
+
+it("edita uma proposta, prioriza especiais nos becos e troca títulos antes do início", async () => {
+  const criacao = await jsonPost("/jogos?nome=Editor", { configuracao: { quantidade: 8, minimoPorCompanhia: false } });
+  const id = await criacao.json() as number;
+  expect(await cadastrar(id, "Ana")).toHaveProperty("token");
+  const url = `${base}/api/jogos/${id}`;
+  const opcoes = await (await fetch(`${url}/propostas`)).json() as OpcoesTabuleiro;
+  const original = opcoes.grades![0];
+  const caminho = [[0, 0], [1, 0], [2, 0], [2, 1], [1, 2], [2, 2]].map(([posX, posY]) => ({ posX, posY }));
+  const editar = (propostaId: number, celulas: typeof caminho) => fetch(`${url}/propostas/${propostaId}`, {
+    method: "PUT", headers: jsonHeaders,
+    body: JSON.stringify({ ocupacao: Buffer.from(empacotarCelulas(original.largura, original.altura, celulas)).toString("base64") }),
+  });
+  expect((await editar(original.id, caminho.filter(({ posX, posY }) => posX !== 2 || posY !== 1))).status).toBe(400);
+  const blocoPreenchido = [[0, 0], [2, 0], [0, 1], [1, 1], [2, 1], [1, 2], [2, 2]].map(([posX, posY]) => ({ posX, posY }));
+  const salva = await editar(original.id, blocoPreenchido);
+  expect(salva.status).toBe(200);
+  const proposta = await salva.json() as GradeProposta;
+  expect(proposta.celulas).toEqual(blocoPreenchido);
+  const recarregadas = await (await fetch(`${url}/propostas`)).json() as OpcoesTabuleiro;
+  expect(recarregadas.grades).toEqual([...opcoes.grades!, proposta]);
+  const aprovacao = await jsonPost(`/jogos/${id}/aprovar-proposta`, { propostaId: proposta.id, especiaisNosBecos: "priorizar" });
+  expect(aprovacao.status).toBe(200);
+  const jogo = await aprovacao.json() as Jogo;
+  expect(jogo.configuracao?.quantidade).toBe(7);
+  const titulos = jogo.mapa!.titulos;
+  const vizinhos = adjacencias(titulos);
+  expect(titulos[0].tituloBaseId).toBe(11);
+  expect(vizinhos[0]).toHaveLength(1);
+  expect(vizinhos[titulos.findIndex((titulo) => titulo.tituloBaseId === 10)]).toHaveLength(1);
+  const troca = { revisao: jogo.revisaoMapa, primeiroId: titulos[0].id, segundoId: titulos[1].id };
+  const trocar = (dados: typeof troca) => fetch(`${url}/tabuleiro/trocar`, { method: "PUT", headers: jsonHeaders, body: JSON.stringify(dados) });
+  const atualizada = await trocar(troca);
+  expect(atualizada.status).toBe(200);
+  const atualizado = await atualizada.json() as Jogo;
+  expect(atualizado.mapa?.titulos[0]).toMatchObject({ id: titulos[0].id, posX: titulos[1].posX, posY: titulos[1].posY });
+  expect((await trocar(troca)).status).toBe(409);
+  const tv = await (await fetch(`${url}/espectador?mapa=${jogo.revisaoMapa}`)).json() as EstadoEspectador;
+  expect(tv.mapaId).toBe(atualizado.revisaoMapa);
+  expect(tv.mapa?.titulos[0]).toMatchObject({ tituloBaseId: 11, posX: titulos[1].posX, posY: titulos[1].posY });
+  expect((await jsonPost(`/jogos/${id}/iniciar`, {})).status).toBe(200);
+  expect((await trocar({ ...troca, revisao: atualizado.revisaoMapa })).status).toBe(409);
+});
+
+it("preserva versões editadas em gravações concorrentes, novos sorteios e substituição do tabuleiro", async () => {
+  const config = { quantidade: 8, minimoPorCompanhia: false };
+  const id = await (await jsonPost("/jogos?nome=Versões da proposta", { configuracao: config })).json() as number;
+  const url = `${base}/api/jogos/${id}`;
+  await cadastrar(id, "Ana");
+  const listar = async () => (await (await fetch(`${url}/propostas`)).json() as OpcoesTabuleiro).grades!;
+  const [origem] = await listar();
+  const editar = async (grade: GradeProposta, posicoes: number[][]) => {
+    const celulas = posicoes.map(([posX, posY]) => ({ posX, posY }));
+    const res = await fetch(`${url}/propostas/${grade.id}`, {
+      method: "PUT", headers: jsonHeaders,
+      body: JSON.stringify({ ocupacao: Buffer.from(empacotarCelulas(grade.largura, grade.altura, celulas)).toString("base64") }),
+    });
+    expect(res.status).toBe(200);
+    return await res.json() as GradeProposta;
+  };
+  const ocupacao = [[0, 0], [1, 0], [2, 0], [1, 1], [2, 1], [2, 2]];
+  const primeira = await editar(origem, ocupacao);
+  const revisaoA = [...ocupacao, [0, 1]];
+  const revisaoB = [...ocupacao, [1, 2]];
+  const [segunda, terceira, repetida] = await Promise.all([
+    editar(primeira, revisaoA), editar(primeira, revisaoB), editar(primeira, revisaoA),
+  ]);
+  expect(segunda).toEqual(repetida);
+  expect(segunda.id).not.toBe(terceira.id);
+  const historico = [primeira, segunda, terceira].sort((a, b) => a.id - b.id);
+  expect((await listar()).filter((grade) => grade.editadaManualmente)).toEqual(historico);
+
+  const geracao = await (await jsonPost(`/jogos/${id}/configuracao`, config)).json() as OpcoesTabuleiro;
+  expect(geracao.grades?.filter((grade) => grade.editadaManualmente)).toEqual(historico);
+  expect(geracao.grades?.some((grade) => !grade.editadaManualmente && grade.id > historico.at(-1)!.id)).toBe(true);
+  expect(await editar(origem, ocupacao)).toEqual(primeira);
+  expect(await listar()).toEqual(geracao.grades);
+  expect((await jsonPost(`/jogos/${id}/aprovar-proposta`, { propostaId: terceira.id })).status).toBe(200);
+  expect((await jsonPost(`/jogos/${id}/aprovar-proposta`, { propostaId: primeira.id, substituirTitulos: true })).status).toBe(200);
+  expect(await listar()).toEqual(geracao.grades);
+  expect((await jsonPost(`/jogos/${id}/iniciar`, {})).status).toBe(200);
+  const persistido = JSON.parse(fs.readFileSync(path.join(tmpDir, "jogos", `${id}.json`), "utf8")) as { grades: GradeProposta[] };
+  expect(persistido.grades.filter((grade) => grade.editadaManualmente)).toEqual(historico);
+});
+
+it("cadastra bots sem credenciais, inicia com mais bots que cidades e executa turnos pelo servidor", async () => {
+  const id = await criarJogo("Bots antes da partida");
+  const url = `/jogos/${id}`;
+  const criar = (nome: string, bot = "ESTRATEGICO") => jsonPost(`${url}/bots`, { nome, bot });
+  const primeira = await criar("Máquina", "EXPANSAO");
+  expect(primeira.status).toBe(201);
+  const bot = await primeira.json() as { id: number; bot: string };
+  expect(bot.bot).toBe("EXPANSAO");
+  expect((await criar("Máquina")).status).toBe(400);
+  expect((await jsonPost(`/jogadores/${id}/auth`, { nome: "Máquina", senha: "" })).status).toBe(401);
+  const obras = await criar("Bot 0", "OBRAS");
+  expect(obras.status).toBe(201);
+  expect(await obras.json()).toMatchObject({ bot: "OBRAS" });
+  expect((await criar("Bot 1", "RETORNO")).status).toBe(201);
+  expect((await criar("Bot 2", "PLANEJADOR")).status).toBe(201);
+  expect((await criar("Bot 3", "HIBRIDO")).status).toBe(201);
+  expect((await criar("Bot 4", "FOCO_TITULOS")).status).toBe(201);
+  for (let i = 5; i < 12; i++) expect((await criar(`Bot ${i}`)).status).toBe(201);
+  const apagar = (idBot: number) => fetch(`${base}/api${url}/bots/${idBot}`, { method: "DELETE" });
+  expect((await apagar(-13)).status).toBe(200);
+  const humano = await cadastrar(id, "Humano");
+  const resposta = await jsonPost(`${url}/configuracao`, { quantidade: 8, minimoPorCompanhia: false });
+  expect(resposta.status).toBe(200);
+  const opcoes = await resposta.json() as OpcoesTabuleiro;
+  expect((await jsonPost(`${url}/aprovar-proposta`, { propostaId: opcoes.grades![0].id })).status).toBe(200);
+  expect((await jsonPost(`${url}/iniciar`, {})).status).toBe(200);
+  expect((await criar("Bot tardio")).status).toBe(409);
+  expect((await apagar(bot.id)).status).toBe(409);
+  const eventos: unknown[] = [];
+  for (let i = 0; i < 700 && state.jogos.get(id)?.turno?.jogadorId !== humano.id; i++) jogarBots(state, (evento) => eventos.push(evento));
+  expect(eventos.length).toBeGreaterThanOrEqual(12);
+  const atualizado = state.jogos.get(id)!;
+  expect(atualizado.turno?.jogadorId).toBe(humano.id);
+  expect(atualizado.jogadores.find(({ id }) => id === bot.id)?.partida?.jogada?.numero).toBeGreaterThan(0);
+});
+
+it("exige unanimidade humana para entrada e saída do bot e usa saldo médio e redistribuição", async () => {
+  const id = await criarJogo("Votação de bots");
+  const url = `/jogos/${id}`;
+  const a = await cadastrar(id, "Ana");
+  const b = await cadastrar(id, "Bea");
+  const configurada = await jsonPost(`${url}/configuracao`, { quantidade: 10, minimoPorCompanhia: false });
+  expect(configurada.status).toBe(200);
+  const opcoes = await configurada.json() as OpcoesTabuleiro;
+  expect((await jsonPost(`${url}/aprovar-proposta`, { propostaId: opcoes.grades![0].id })).status).toBe(200);
+  expect((await jsonPost(`${url}/iniciar`, {})).status).toBe(200);
+  const agir = async (token: string, acao: object): Promise<EstadoPartida> => {
+    const resposta = await jsonPost(`${url}/acoes`, acao, token);
+    expect(resposta.status).toBe(200);
+    return await resposta.json() as EstadoPartida;
+  };
+  const entrada = await agir(a.token, { tipo: "PROPOR_BOT", proposta: { tipo: "ENTRADA", nome: "Ada", bot: "BASICO", responsavelBotId: b.id } });
+  expect(entrada.jogadores.some(({ bot }) => bot)).toBe(false);
+  const apos = await agir(b.token, { tipo: "VOTAR_BOT", votoId: entrada.votacoesBots![0].id, aFavor: true });
+  const bot = apos.jogadores.find((jogador) => jogador.bot)!;
+  expect(bot.responsavelBotId).toBe(b.id);
+  expect(apos.admissoes).toMatchObject([{ jogadorId: bot.id, saldoInicialCentavos: 150_000, eleitores: [a.id, b.id] }]);
+  const saida = await agir(a.token, { tipo: "PROPOR_BOT", proposta: { tipo: "SAIDA", jogadorId: bot.id } });
+  expect(saida.jogadores).toHaveLength(3);
+  const retirada = await agir(b.token, { tipo: "VOTAR_BOT", votoId: saida.votacoesBots!.at(-1)!.id, aFavor: true });
+  expect(retirada.jogadores.map(({ id }) => id)).toEqual([a.id, b.id]);
+  expect(retirada.carteira.saldoCentavos).toBe(225_000);
+});
+
+it("entrega o passo a uma aba do responsável, troca a concessão na desconexão e rejeita respostas antigas", async () => {
+  const id = await criarJogo("Mesa com navegador responsável");
+  const url = `/jogos/${id}`;
+  const pai = await cadastrar(id, "Responsável");
+  const outro = await cadastrar(id, "Outro");
+  const dados = { nome: "Delegado", bot: "HIBRIDO", responsavelBotId: pai.id };
+  expect((await jsonPost(`${url}/bots`, dados)).status).toBe(401);
+  expect((await jsonPost(`${url}/bots`, { ...dados, responsavelBotId: -999 }, outro.token)).status).toBe(400);
+  const criado = await jsonPost(`${url}/bots`, dados, outro.token);
+  expect(criado.status).toBe(201);
+  const bot = await criado.json() as { id: number; responsavelBotId: number };
+  expect(bot.responsavelBotId).toBe(pai.id);
+  const opcoes = await (await jsonPost(`${url}/configuracao`, { quantidade: 10, minimoPorCompanhia: false })).json() as OpcoesTabuleiro;
+  expect((await jsonPost(`${url}/aprovar-proposta`, { propostaId: opcoes.grades![0].id })).status).toBe(200);
+  expect((await jsonPost(`${url}/iniciar`, {})).status).toBe(200);
+  const jogo = state.jogos.get(id)!;
+  jogo.turno!.jogadorId = bot.id;
+  const conexoes: WebSocket[] = [];
+  const aguardar = (ws: WebSocket, evento: string, etapa: string) =>
+    once(ws, evento, { signal: AbortSignal.timeout(1_500) }).catch(() => { throw new Error(etapa); });
+
+  async function conectar(token: string) {
+    const ws = new WebSocket(`${base.replace("http", "ws")}/api/ws?jogo=${id}&executarBots=1`);
+    conexoes.push(ws);
+    const pedidos: TrabalhoBot[] = [];
+    ws.on("message", (dados) => {
+      const pedido = JSON.parse(dados.toString()) as TrabalhoBot;
+      if (pedido.tipo === "calcular-bot") pedidos.push(pedido);
+    });
+    await aguardar(ws, "open", "O executor não conectou");
+    const autenticado = aguardar(ws, "message", "O servidor não autenticou o executor");
+    ws.send(JSON.stringify({ tipo: "autenticar-bot", token }));
+    const [mensagem] = await autenticado;
+    expect(JSON.parse(mensagem.toString())).toMatchObject({ tipo: "executor-autenticado" });
+    return { ws, pedidos };
+  }
+
+  async function responder(ws: WebSocket, pedido: TrabalhoBot, vezes = 1) {
+    const pong = aguardar(ws, "pong", "O socket deixou de responder");
+    const resposta = { tipo: "resultado-bot", id: pedido.id, versao: pedido.versao,
+      ordem: Array.from({ length: pedido.quantidade }, (_, i) => i) };
+    for (let i = 0; i < vezes; i++) ws.send(JSON.stringify(resposta));
+    ws.ping();
+    await pong;
+  }
+
+  try {
+    const aba1 = await conectar(pai.token);
+    const aba2 = await conectar(pai.token);
+    const visitante = await conectar(outro.token);
+    const primeiro = aguardar(aba1.ws, "message", "A primeira aba não recebeu o passo");
+    jogarComDelegacao();
+    await primeiro;
+    const [pedido] = aba1.pedidos;
+    await responder(visitante.ws, pedido);
+    expect(aba2.pedidos).toHaveLength(0);
+    expect(visitante.pedidos).toHaveLength(0);
+    expect(state.jogos.get(id)).toBe(jogo);
+
+    const segundo = aguardar(aba2.ws, "message", "A segunda aba não recebeu o passo reatribuído");
+    aba1.ws.close();
+    await segundo;
+    const [repassado] = aba2.pedidos;
+    expect(repassado.id).not.toBe(pedido.id);
+    await responder(aba2.ws, pedido);
+    expect(state.jogos.get(id)).toBe(jogo);
+    await responder(aba2.ws, repassado, 2);
+    const apos = state.jogos.get(id)!;
+    expect(apos.versao).toBe(jogo.versao! + 1);
+
+    // Dado e roleta são aleatórios. Exercite o prazo numa fase sempre delegável.
+    apos.turno!.fase = "ENCERRAR";
+    const terceiro = aguardar(aba2.ws, "message", "A segunda aba não recebeu o passo seguinte");
+    const agora = Date.now();
+    jogarComDelegacao(agora);
+    await terceiro;
+    jogarComDelegacao(agora + 901);
+    const aposPrazo = state.jogos.get(id)!;
+    expect(aposPrazo.versao).toBe(apos.versao! + 1);
+    await responder(aba2.ws, aba2.pedidos[1]);
+    expect(state.jogos.get(id)).toBe(aposPrazo);
+  } finally {
+    for (const ws of conexoes) ws.terminate();
+  }
+});
