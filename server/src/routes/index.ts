@@ -19,6 +19,8 @@ import { criarTituloRouter } from "./titulos/criar.ts";
 import { basesTitulosRouter } from "./titulos/bases.ts";
 
 import { espectadorRouter } from "./jogos/espectador.ts";
+import { chatRouter } from "./jogos/chat.ts";
+import { avisosRouter } from "./avisos.ts";
 import { partidaRouter } from "./jogos/partida.ts";
 import { acaoRouter } from "./jogos/acao.ts";
 
@@ -29,11 +31,12 @@ import { iniciarRouter } from "./jogos/iniciar.ts";
 // Monta todos os endpoints sob /api. Cada arquivo em routes/ é um endpoint
 // (ou um health-check) — um arquivo por responsabilidade.
 export function registerRoutes(app: Express, ctx: RouteContext): void {
-  app.use("/api", helloRouter(), healthRouter());
+  app.use("/api", helloRouter(), healthRouter(), avisosRouter(ctx));
   app.use("/api/titulos", listarTitulosRouter(ctx), criarTituloRouter(ctx), basesTitulosRouter(ctx));
   app.use(
     "/api/jogos",
     botsRouter(ctx),
+    chatRouter(ctx),
     partidaRouter(ctx),
     espectadorRouter(ctx),
     acaoRouter(ctx),

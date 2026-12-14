@@ -2101,3 +2101,18 @@ describe("estratégias dos bots e multas", () => {
     expect(ofertaAntimonopolio({ ...dono, jogo: atualizado }, economia(atualizado))).toBeUndefined();
   });
 });
+
+it("guarda os últimos 20 movimentos com os passos repetidos, sem misturar o ajuste com outro lançamento", () => {
+  const { jogo, contexto } = cenario();
+  const { jogador } = contexto(0);
+  for (let i = 0; i < 21; i++) {
+    jogo.turno = { jogadorId: jogador.id, rodada: i + 1, fase: "AJUSTE", duplas: 0, dados: [1, 2],
+      ajusteMovimento: "MAIS_UM", facesDoAjuste: 6 };
+    jogador.partida!.posicao = 0;
+    executarAcao(jogo, jogador, { tipo: "DECIDIR_AJUSTE", usar: false });
+    executarAcao(jogo, jogador, { tipo: "DIRECAO", caminho: [0, 1] });
+  }
+  expect(jogo.movimentos).toHaveLength(20);
+  expect(jogo.movimentos![0].id).toBe(2);
+  expect(jogo.movimentos!.at(-1)).toMatchObject({ id: 21, origem: 0, percurso: [1, 0, 1], dados: [1, 2] });
+});

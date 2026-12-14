@@ -9,7 +9,7 @@ const [entrada] = process.argv.slice(2);
 const dados = await mkdtemp(join(tmpdir(), 'waifly-smoke-'));
 const servidor = spawn(process.execPath, [entrada], {
   env: { ...process.env, PORT: '0', JOGOS_HOST: '127.0.0.1',
-    XADREZ_DATA_DIR: join(dados, 'xadrez'), SHAREHOLDERS_GAME_DATA_DIR: join(dados, 'jogo') },
+    XADREZ_DATA_DIR: join(dados, 'xadrez'), BANCO_DATA_DIR: join(dados, 'banco') },
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 const encerrado = once(servidor, 'exit');
@@ -31,14 +31,14 @@ try {
     });
   });
   const origem = `http://127.0.0.1:${porta}`;
-  for (const caminho of ['/api/games', '/shareholders-game/api/jogos']) {
+  for (const caminho of ['/api/games', '/banco/api/jogos']) {
     const resposta = await fetch(origem + caminho);
     assert.equal(resposta.status, 200, caminho);
     assert.ok(Array.isArray(await resposta.json()), caminho);
   }
-  const redirecionamento = await fetch(origem + '/shareholders-game?assistir=7', { redirect: 'manual' });
-  assert.equal(redirecionamento.headers.get('location'), '/shareholders-game/?assistir=7');
-  for (const [caminho, prefixo] of [['/', '/assets/'], ['/shareholders-game/', '/shareholders-game/assets/']]) {
+  const redirecionamento = await fetch(origem + '/banco?assistir=7', { redirect: 'manual' });
+  assert.equal(redirecionamento.headers.get('location'), '/banco/?assistir=7');
+  for (const [caminho, prefixo] of [['/', '/assets/'], ['/banco/', '/banco/assets/']]) {
     const resposta = await fetch(origem + caminho);
     assert.equal(resposta.status, 200, caminho);
     const html = await resposta.text();
@@ -46,7 +46,7 @@ try {
     assert.ok(script?.startsWith(prefixo), `Caminho do bundle inesperado em ${caminho}`);
     assert.equal((await fetch(origem + script)).status, 200);
   }
-  for (const caminho of ['/api/ws', '/shareholders-game/api/ws?jogo=1']) {
+  for (const caminho of ['/api/ws', '/banco/api/ws?jogo=1']) {
     const ws = new WebSocket(`ws://127.0.0.1:${porta}${caminho}`);
     try {
       await new Promise((resolve, reject) => {

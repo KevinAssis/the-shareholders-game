@@ -27,6 +27,7 @@ export function consultarPartida(jogo: JogoRecord, jogador: JogadorRecord, desde
       id, nome, iconePeao, fotoPeao, corPeao, nomeComIcone, bot, responsavelBotId, posicao: partida?.posicao ?? 0, jogada: partida?.jogada,
     })),
     carteira,
+    agora: Date.now(), movimentos: jogo.movimentos,
     admissoes: jogo.admissoes,
     votacoesBots: jogo.votacoesBots,
     ...(jogo.turno ? negocios(jogo, jogador, desde) : {}),

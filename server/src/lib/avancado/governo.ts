@@ -6,6 +6,7 @@ import { pagarAlugueisVinculados, registrarVenda } from "./historicoTitulos.ts";
 import { cotas, economia, FRACOES, patrimonioTitulo } from "./economia.ts";
 import { aplicarMultas } from "./antimonopolio.ts";
 import { proximoRegistro } from "./mercado.ts";
+import { novoTurno } from "./prazo.ts";
 import { turnoDe } from "./movimento.ts";
 import { acoesDaVisita } from "./visita.ts";
 import { abrirLeilao, fecharLeilao } from "./leiloes.ts";
@@ -81,7 +82,7 @@ export function avancarTurno(ctx: ContextoPartida, jogadorId: number, fimDaRodad
     abrirLeilao(ctx.jogo, turno.rodada + 1);
     atualizarOperacoes(ctx, turno.rodada + 1);
   }
-  ctx.jogo.turno = { jogadorId, fase: "DADO", rodada: turno.rodada + Number(fimDaRodada), duplas: 0 };
+  ctx.jogo.turno = novoTurno(ctx.jogo.configuracao, jogadorId, turno.rodada + Number(fimDaRodada), ctx.agora);
 }
 
 export function liquidar(ctx: ContextoPartida): void {

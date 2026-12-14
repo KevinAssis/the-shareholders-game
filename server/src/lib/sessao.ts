@@ -34,3 +34,18 @@ export function lerSessao(header: string | undefined, jogoId: number): number | 
   const esperada = assinatura(token.slice(1, 4).join("."));
   return timingSafeEqual(recebida, esperada) ? Number(token[2]) : null;
 }
+
+// Credencial de leitura para o Android, sem acesso às ações ou ao chat.
+export function criarAviso(jogoId: number, jogadorId: number): string {
+  const dados = `vez.${jogoId}.${jogadorId}.${Date.now() + 90 * duracao}`;
+  return `${dados}.${assinatura(dados).toString("base64url")}`;
+}
+
+export function lerAviso(token: unknown): { jogoId: number; jogadorId: number } | undefined {
+  if (typeof token !== "string") return;
+  const partes = /^vez\.(\d+)\.(\d+)\.(\d+)\.([\w-]{43})$/.exec(token);
+  if (!partes || Number(partes[3]) <= Date.now()) return;
+  const esperada = assinatura(token.slice(0, token.lastIndexOf(".")));
+  if (!timingSafeEqual(Buffer.from(partes[4], "base64url"), esperada)) return;
+  return { jogoId: Number(partes[1]), jogadorId: Number(partes[2]) };
+}

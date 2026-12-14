@@ -77,7 +77,11 @@ export default function ListaJogos() {
 
   return <main className="pagina inicio">
     <header className="barra-jogo"><div className="marca"><span className="selo" aria-hidden="true">S</span><span>The Shareholder’s Game</span></div><BotaoPreferencias /></header>
-    <h1>Partidas</h1>
+    <div className="cabecalho-painel">
+      <h1>Partidas</h1>
+      {import.meta.env.VITE_APK_BANCO && <a className="atalho-espectador" download
+        href={import.meta.env.BASE_URL + import.meta.env.VITE_APK_BANCO}>Avisos de turno para Android (.apk)</a>}
+    </div>
     <div className="colunas-inicio">
       <section className="painel">
         <h2>Escolher partida</h2>

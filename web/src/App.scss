@@ -260,7 +260,7 @@ h1 { font-size: clamp(2.25rem, 7vw, 4.25rem); margin: 1rem 0; line-height: 1.05;
   z-index: 2;
   inset: auto 0 0;
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 6rem));
+  grid-template-columns: repeat(8, minmax(0, 6rem));
   justify-content: center;
   gap: .06rem;
   background: var(--papel);
@@ -899,3 +899,36 @@ details > summary { cursor: pointer; font-weight: 650; }
   justify-self: start;
 }
 .painel-evento h3 { margin-block: 0 .4rem; }
+
+.id-partida { font: 600 .95rem system-ui; opacity: .7; }
+.relogio, .novas-chat {
+  display: inline-block; margin-inline-start: .55rem; padding: .12rem .5rem; border-radius: 1rem;
+  background: var(--cor-destaque); color: var(--texto-acento); font: 700 1rem system-ui; font-variant-numeric: tabular-nums;
+}
+.relogio[data-urgente=true] { background: #ab2338; color: white; }
+.trilha {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1rem; min-width: 0;
+  label { display: flex; align-items: center; gap: .55rem; max-width: 100%; }
+  select { width: 16rem; max-width: 100%; min-height: 2.3rem; font-size: .9rem; }
+  span { font-size: .88rem; overflow: auto; white-space: nowrap; }
+}
+.chat {
+  padding: 1rem; width: min(29rem, 96vw); border: 1px solid var(--borda); border-radius: 1rem;
+  background: var(--papel); color: var(--texto); box-shadow: 0 1rem 4rem #20163145;
+  &::backdrop { background: #20163170; }
+  .mensagens {
+    overflow: auto; height: min(48dvh, 28rem); margin-block: .8rem; padding-right: .3rem;
+    > div { width: fit-content; max-width: 88%; overflow-wrap: anywhere; margin-bottom: .55rem;
+      padding: .45rem .7rem; border-radius: .75rem .75rem .75rem 0; background: var(--campo); }
+    .minha { margin-left: auto; background: var(--campo-ativo); border-radius: .75rem .75rem 0 .75rem; }
+    p { white-space: pre-wrap; }
+  }
+  form { grid-template-columns: 1fr auto; gap: .5rem; }
+}
+.espectador .trilha select { color: var(--texto-painel); }
+.espectador .relogio:not([data-urgente=true]) { color: #251f3b; }
+.grade .casa.caminho > .passo-trilha {
+  position: absolute; z-index: 2; inset: 0 0 auto auto; border-radius: 0 0 0 .5rem;
+  min-width: 1.3rem; padding: .17rem .27rem; background: #251f3b; color: #fff5be;
+  text-align: center; font: 700 .75rem system-ui; box-shadow: 0 0 0 1px #fff5be;
+}

@@ -3,7 +3,7 @@ import { create } from 'zustand'
 import { animacoesPadrao, chaveAnimacoes, type Animacoes } from '../screens/animacoes.ts'
 import { camposTema, coresTemaPadrao, temas, titulosEspeciais, type Animar, type CoresEspeciais, type Paleta, type Papel, type Tema, type TemaSalvo } from './cores.ts'
 
-const CHAVE = 'shareholders-game:preferencias'
+const CHAVE = 'banco:preferencias'
 const LIMITE = 5000
 export const minCaracteresCidade = 4
 export const maxCaracteresCidade = 60

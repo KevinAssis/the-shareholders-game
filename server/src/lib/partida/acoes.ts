@@ -1,3 +1,4 @@
+import { registrarMovimento } from "./trilha.ts";
 import { desistir } from "../avancado/desistencia.ts";
 import { proporDoacao, votarDoacao } from "../avancado/admissoes.ts";
 import { economia } from "../avancado/economia.ts";
@@ -14,13 +15,17 @@ import { responderSeguro } from "./seguro.ts";
 export function executarAcao(jogo: JogoRecord, jogador: JogadorRecord, acao: AcaoPartida, agora = Date.now()): void {
   const carteira = jogoDoJogador(jogador, saldoInicialDaPartida(jogo.configuracao));
   const ctx = { jogo, jogador, carteira, agora };
+  const origem = carteira.posicao;
+  const anterior = carteira.jogada;
   exigir(!jogo.encerrado, "partida encerrada");
   jurosPorMinuto(jogo, carteira, agora);
   if (acao?.tipo === "DESISTIR") desistir(ctx, acao.confirmado);
   else if (acao?.tipo === "PROPOR_DOACAO") proporDoacao(ctx, acao.jogadorId, acao.percentual);
   else if (acao?.tipo === "VOTAR_DOACAO") votarDoacao(ctx, acao.votoId, acao.aFavor);
   else if (jogo.turno) executarAvancado(ctx, acao);
-  else return executarClassico(ctx, acao);
+  else executarClassico(ctx, acao);
+  const jogada = carteira.jogada;
+  if (jogada && jogada !== anterior) registrarMovimento(ctx, origem, jogada, acao.tipo);
   if (jogo.turno && !jogo.encerrado && acao.tipo !== "ORDEM") cruzarOrdensPendentes(ctx);
 }
 

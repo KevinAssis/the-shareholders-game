@@ -1,8 +1,8 @@
 import http from "node:http";
-import { abrirJogo } from "./servico.ts";
+import { abrirBanco } from "./servico.ts";
 
 const PORT = Number(process.env.PORT ?? 8643);
-const { app, attachWebSocket } = abrirJogo();
+const { app, attachWebSocket } = abrirBanco();
 const server = http.createServer(app);
 attachWebSocket({ server });
 

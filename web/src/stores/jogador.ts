@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { SessaoJogador } from '@core'
 
-const chaveUsuario = (idJogo: number) => `shareholders-game:usuario:${idJogo}`
+const chaveUsuario = (idJogo: number) => `banco:usuario:${idJogo}`
 
 export function lerUsuario(idJogo: number): Partial<SessaoJogador> & { senha?: string } {
   try {

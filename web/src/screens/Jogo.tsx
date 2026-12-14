@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { indiceCasa, origemAceitaPeloBilhete, valorFianca, type AcaoPartida, type EstadoPartida, type Jogo as DadosJogo,
   type SessaoJogador, type Titulo, type TituloBase } from '@core'
 import { acao, bases, partida, titulos } from '../repositories/jogo.ts'
 import { HttpError, mensagemErro } from '../repositories/http.ts'
 import { escutarJogo, executarBotsNoNavegador } from '../repositories/websocket.ts'
+import { Chat } from './Chat.tsx'
 import { Carteira } from './Carteira.tsx'
 import { DetalheTitulo } from './DetalheTitulo.tsx'
 import { PainelPartida } from './PainelPartida.tsx'
@@ -14,16 +15,18 @@ import { RegrasDaPartida } from './RegrasDaPartida.tsx'
 import type { EfeitoJogada as Efeito, PassoAnimado } from './animacoes.ts'
 import { usePreferencias } from '../preferencias/store.ts'
 import { EfeitoJogada } from './EfeitoJogada.tsx'
+import { useTrilha } from './Movimentos.tsx'
 import { Tabuleiro } from './Tabuleiro.tsx'
 import { InspecaoTitulo } from './Construcoes.tsx'
 import { nomeCasa } from './formatos.ts'
 
 const esperar = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
-export function Jogo({ jogo, jogador, sessaoExpirada }: {
+export function Jogo({ jogo, jogador, sessaoExpirada, menu }: {
   jogo: DadosJogo
   jogador: SessaoJogador
   sessaoExpirada: () => void
+  menu: ReactNode
 }) {
   const { animacoes, dadosAutomaticos, roletaAutomatica, encerrarTurnoAutomaticamente } = usePreferencias(({ dados }) => dados)
   const preferenciasAbertas = usePreferencias(({ painelAberto }) => painelAberto)
@@ -98,6 +101,7 @@ export function Jogo({ jogo, jogador, sessaoExpirada }: {
     try {
       const mudanca = await acao(jogo.id, jogador.token, dados, sincronizada.current)
       if (geracao.current !== atual) return false
+      const recebidaEm = Date.now()
       const sorteio = dados.tipo === 'ROLETA'
       const peao = mudanca.jogadores.find((item) => item.id === jogador.id)
       const jogada = peao?.jogada
@@ -157,6 +161,8 @@ export function Jogo({ jogo, jogador, sessaoExpirada }: {
       if (dados.tipo === 'PAGAR_FIANCA') setAnimacao({ tipo: 'aviso', texto: 'Fiança paga. Você pode lançar os dados.' })
       if (mudanca.titulos) setCasas(mudanca.titulos)
       sincronizada.current = mudanca.versao
+      // As animações também consomem o prazo do turno.
+      if (mudanca.agora) mudanca.agora += Date.now() - recebidaEm
       setEstado(mudanca)
       return true
     } catch (error) {
@@ -180,6 +186,7 @@ export function Jogo({ jogo, jogador, sessaoExpirada }: {
   const executarRef = useRef(executar)
   useEffect(() => { executarRef.current = executar })
   const tentativa = useRef<string | null>(null)
+  const trilha = useTrilha(estado?.movimentos)
   const turno = estado?.turno
   const opcoesNaCompanhia = !!estado?.acoesDaVisita?.balcao
   const podePagarFianca = estado?.carteira.detido && valorFianca(estado.carteira.detencao) !== undefined
@@ -215,7 +222,8 @@ export function Jogo({ jogo, jogador, sessaoExpirada }: {
 
   if (estado.dimensoes) return <>
     {erro && <p className="erro" role="alert">{erro}</p>}
-    <PainelPartida estado={estado} configuracao={estado.configuracao ?? jogo.configuracao} casas={casas} bases={modelos} jogadorId={jogador.id} executar={executar}
+    <PainelPartida menu={menu} chat={<Chat id={jogo.id} jogador={jogador} naBarra />}
+      estado={estado} configuracao={estado.configuracao ?? jogo.configuracao} casas={casas} bases={modelos} jogadorId={jogador.id} executar={executar}
       travado={travado} desistir={desistir} encerrandoAutomaticamente={encerrarAutomatico && !preferenciasAbertas} grade={estado.dimensoes} passoAnimado={passoAnimado} animacao={animacao} />
   </>
 
@@ -241,7 +249,8 @@ export function Jogo({ jogo, jogador, sessaoExpirada }: {
       </div>
       <EfeitoJogada efeito={animacao} />
       {erro && <p className="erro" role="alert">{erro}</p>}
-      <Tabuleiro ajustarTela casas={casas} bases={modelos} selecionada={selecionado ?? posicao} jogadores={jogadores} meuId={jogador.id}
+      {trilha.controle}
+      <Tabuleiro caminho={trilha.caminho} ajustarTela casas={casas} bases={modelos} selecionada={selecionado ?? posicao} jogadores={jogadores} meuId={jogador.id}
         clicar={(item) => { setSelecionado(indiceCasa(item.posX, item.posY)); setInspecao(true) }} />
     </section>
     <div className="colunas-partida">
@@ -249,6 +258,8 @@ export function Jogo({ jogo, jogador, sessaoExpirada }: {
       <Carteira estado={estado} titulos={casas} bases={modelos} meuId={jogador.id} travado={travado} executar={executar} />
     </div>
     <section className="painel">
+      {menu}
+      <Chat id={jogo.id} jogador={jogador} />
       <RegrasDaPartida configuracao={jogo.configuracao} />
       <Admissoes admissoes={estado.admissoes ?? []} jogadores={estado.jogadores} meuId={jogador.id}
         travado={travado} executar={executar} />

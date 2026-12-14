@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { Jogo } from '@core'
 import { useJogador } from './jogador.ts'
 
-export const CHAVE_JOGO = 'shareholders-game:idJogo'
+export const CHAVE_JOGO = 'banco:idJogo'
 
 export const useJogo = create<{
   jogo: Jogo | null

@@ -1,4 +1,4 @@
-import type { Admissao, Alteracao, CandidaturaOlimpica, Carteira, ContratoOperacao, GradeProposta, Jogada, JogadorDTO, Jogo, Leilao, OfertaSeguro, Olimpiadas, Ordem, Placar, Proposta, ResultadoLeilao, Titulo, Turno, Voto, VotoBot } from "@core";
+import type { MensagemChat, Movimento, Admissao, Alteracao, CandidaturaOlimpica, Carteira, ContratoOperacao, GradeProposta, Jogada, JogadorDTO, Jogo, Leilao, OfertaSeguro, Olimpiadas, Ordem, Placar, Proposta, ResultadoLeilao, Titulo, Turno, Voto, VotoBot } from "@core";
 
 export interface JogadorRecord extends JogadorDTO {
   senhaHash: string;
@@ -11,6 +11,8 @@ export interface JogadorRecord extends JogadorDTO {
 export type TituloRecord = Titulo;
 
 export interface JogoRecord extends Omit<Jogo, "tabuleiro" | "mapa"> {
+  chat?: MensagemChat[];
+  movimentos?: Movimento[];
   jogadores: JogadorRecord[];
   titulos: TituloRecord[];
   propostas: Proposta[];

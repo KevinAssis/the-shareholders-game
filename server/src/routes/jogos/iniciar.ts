@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { configuracaoPadrao, saldoInicialDaPartida } from "@core";
+import { novoTurno } from "../../lib/avancado/prazo.ts";
 import { abrirLeilao } from "../../lib/avancado/leiloes.ts";
 import { abrirOlimpiadas } from "../../lib/avancado/olimpiadas.ts";
 import { catalogo } from "../../lib/catalogo.ts";
@@ -27,7 +28,7 @@ export function iniciarRouter(ctx: RouteContext): Router {
       return participante;
     });
     const ativo = { ...jogo, ativo: true, configuracao, jogadores,
-      turno: { jogadorId: jogo.jogadores[0].id, rodada: 1, fase: "DADO" as const, duplas: 0 },
+      turno: novoTurno(configuracao, jogo.jogadores[0].id, 1, Date.now()),
       mediaAnterior: saldoInicial, inflacao: 0, versao: 1,
       tesouroSocial: configuracao.beneficioComArrecadacao ? configuracao.saldoInicialTesouroSocialCentavos ?? 0 : undefined,
       alteracoes: [{ versao: 1, tipo: "INICIO", data: Date.now() }] };

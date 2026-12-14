@@ -1,4 +1,4 @@
-import { CAMINHO_JOGO } from '../repositories/backend.ts'
+import { CAMINHO_BANCO } from '../repositories/backend.ts'
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { periodosJuros, type EstadoEspectador, type JogadorEspectador } from '@core'
 import { espectador } from '../repositories/jogo.ts'
@@ -7,6 +7,7 @@ import { mensagemErro } from '../repositories/http.ts'
 import { corDoTexto } from '../preferencias/cores.ts'
 import { BotaoPreferencias } from '../preferencias/BotaoPreferencias.tsx'
 import { dinheiro, dinheiroCompleto, numeroDePainel, nomeCasa, rotuloCasas, rotuloDefesas } from './formatos.ts'
+import { numerarPassos, Relogio, useTrilha } from './Movimentos.tsx'
 import { Tabuleiro } from './Tabuleiro.tsx'
 import { LegendaIndicadores, ResumoCasas, ResumoDefesas } from './Construcoes.tsx'
 
@@ -180,6 +181,7 @@ export function Espectador({ id }: { id: number }) {
         defesas: defesasPorNivel?.reduce((total, quantidade) => total + quantidade, 0) } : titulo
     })
   }, [mapa, construcoes, defesas])
+  const trilha = useTrilha(estado?.movimentos)
   const turno = estado?.turno
   const evento = estado?.olimpiadas
   const cidadeSede = evento && casas[evento.posicao]
@@ -214,7 +216,7 @@ export function Espectador({ id }: { id: number }) {
   if (!estado) return <main className="pagina">
     <h1>Modo espectador</h1>
     <p role="status">{!Number.isSafeInteger(id) || id <= 0 ? 'Link de partida inválido.' : erro || 'Carregando partida…'}</p>
-    <a className="atalho-espectador" href={CAMINHO_JOGO}>Ver partidas</a>
+    <a className="atalho-espectador" href={CAMINHO_BANCO}>Ver partidas</a>
   </main>
 
   return <main className="espectador">
@@ -224,7 +226,7 @@ export function Espectador({ id }: { id: number }) {
         <h1>{estado.nome}</h1>
       </div>
       <div className="espectador-marcadores">
-        {turno && <div><small>Rodada {turno.rodada} · {fases[turno.fase]}</small><strong>{atual?.nome ?? '—'}</strong></div>}
+        {turno && <div><small>Rodada {turno.rodada} · {fases[turno.fase]}</small><strong>{atual?.nome ?? '—'}<Relogio fim={turno.expiraEm} agora={estado.agora} /></strong></div>}
         <div><small>Saldo médio</small><strong title={dinheiroCompleto(estado.economia.mediaCentavos)}>{dinheiro(estado.economia.mediaCentavos)}</strong></div>
         <div><small>Inflação</small><strong>{numeroDePainel(estado.economia.inflacao, 2)}%</strong></div>
         <div><small>Juros por {periodosJuros[estado.economia.periodicidadeJuros].toLowerCase()}</small>
@@ -239,7 +241,7 @@ export function Espectador({ id }: { id: number }) {
         {document.fullscreenEnabled && <button onClick={() => void alternarTelaCheia()}>
           {telaCheia ? 'Sair da tela cheia' : 'Tela cheia'}
         </button>}
-        <a href={CAMINHO_JOGO} className="atalho-espectador">Voltar às partidas</a>
+        <a href={CAMINHO_BANCO} className="atalho-espectador">Voltar às partidas</a>
       </div>
     </header>
 
@@ -247,9 +249,10 @@ export function Espectador({ id }: { id: number }) {
       <section className="painel espectador-tabuleiro">
         <div className="cabecalho-painel"><h2>Tabuleiro</h2><span>{estado.totalTitulos} casas no mapa</span></div>
         {evento && cidadeSede && <p className="selo-olimpiadas">🏅 Olimpíadas em {nomeCasa(bases.get(cidadeSede.tituloBaseId))} · +{numeroDePainel(evento.bonus)}% no aluguel</p>}
+        {trilha.controle}
         {mapa ? <Tabuleiro posicaoOlimpiadas={evento?.posicao} key={estado.mapaId} comecarComMapaCompleto casas={casas} bases={bases} grade={mapa}
           selecionada={titular ?? null} jogadores={peoes} seguirPeao={false}
-          caminho={atual?.jogada?.percurso.length ? new Set(atual.jogada.percurso) : undefined}
+          caminho={trilha.caminho ?? (atual?.jogada?.percurso.length ? numerarPassos(atual.jogada.percurso, 1) : undefined)}
           clicar={(_, posicao) => setSelecionada({ mapaId: estado.mapaId, posicao })} />
           : <p>Aguardando a aprovação do tabuleiro.</p>}
         {casa && titular !== undefined && <p className="espectador-casa">Casa {titular + 1} ·

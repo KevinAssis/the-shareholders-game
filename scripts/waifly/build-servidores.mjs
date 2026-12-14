@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { build } from 'esbuild';
 
-const [jogo, xadrez, release] = process.argv.slice(2);
+const [banco, xadrez, release] = process.argv.slice(2);
 const entrada = join(xadrez, 'server/src/index.ts');
 const fonte = await readFile(entrada, 'utf8');
 const inicio = 'async function main(): Promise<void> {';
@@ -34,8 +34,8 @@ await build({
 });
 await build({
   ...comum,
-  absWorkingDir: jogo,
+  absWorkingDir: banco,
   entryPoints: ['server/src/servico.ts'],
   alias: { '@core': './core/src/index.ts' },
-  outfile: join(release, 'jogo/server/src/lib/servico.mjs'),
+  outfile: join(release, 'banco/server/src/lib/servico.mjs'),
 });

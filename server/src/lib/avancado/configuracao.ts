@@ -163,6 +163,7 @@ export function validarConfiguracao(entrada: unknown, jogadores: number): Config
   exigir(especiaisNosBecos === "livre" || especiaisNosBecos === "priorizar" || especiaisNosBecos === "evitar", "preferência de casas especiais inválida");
   return {
     quantidade, gruposCidades,
+    segundosPorTurno: numero(dados.segundosPorTurno, 0, 604800, "tempo por turno em segundos", true),
     direitosMovimento: dados.direitosMovimento, contratosOperacao: dados.contratosOperacao,
     acompanharTitulos: dados.acompanharTitulos, liquidarObrasPorCusto: dados.liquidarObrasPorCusto,
     candidaturaOlimpiadas: dados.candidaturaOlimpiadas, beneficioComArrecadacao: dados.beneficioComArrecadacao,

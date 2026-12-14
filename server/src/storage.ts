@@ -34,7 +34,7 @@ function saveMeta(state: DataState, nextId: number): void {
 }
 
 export function initStorage(): DataState {
-  const dir = process.env.SHAREHOLDERS_GAME_DATA_DIR ?? fileURLToPath(new URL("../data", import.meta.url));
+  const dir = process.env.BANCO_DATA_DIR ?? process.env.SHAREHOLDERS_GAME_DATA_DIR ?? fileURLToPath(new URL("../data", import.meta.url));
   const jogosDir = path.join(dir, "jogos");
   fs.mkdirSync(jogosDir, { recursive: true });
 

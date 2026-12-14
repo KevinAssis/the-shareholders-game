@@ -7,7 +7,7 @@ import { expect, test } from "vitest";
 import type { Pedido, Resposta } from "./ambiente.ts";
 
 test("repete placar e decisões após executar outra partida no mesmo simulador", () => {
-  const pasta = mkdtempSync(join(tmpdir(), "shareholders-treino-"));
+  const pasta = mkdtempSync(join(tmpdir(), "banco-treino-"));
   const entrada = join(pasta, "entrada.ndjson");
   const saida = join(pasta, "saida.ndjson");
   const pedido: Pedido = { semente: 72113, rodadas: 4, quantidade: 44, familia: "credito",

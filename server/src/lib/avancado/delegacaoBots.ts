@@ -6,6 +6,7 @@ import type { JogoRecord } from "../../types.ts";
 import type { BroadcastMessage } from "../../ws.ts";
 import { lerSessao } from "../sessao.ts";
 import { aplicarCandidatosDelegados, executarPassoBot, jogarBots, prepararPassoDelegado, responsavelDoProximoBot } from "./bots.ts";
+import { expirarTurno } from "./tempo.ts";
 import { notificacao } from "./sincronizacao.ts";
 
 type Conexao = { socket: WebSocket; jogadorId: number; token: string };
@@ -52,6 +53,7 @@ export function criarDelegacaoBots(state: DataState, broadcast: (msg: BroadcastM
         new Set(ordem).size !== candidatos.length) return;
 
     trabalhos.delete(idJogo);
+    if (expirarTurno({ state, broadcast }, jogo)) return;
     const passo = aplicarCandidatosDelegados(jogo, ordem.map((i: number) => candidatos[i]), Date.now()) ??
       executarPassoBot(jogo);
     if (!passo) return;

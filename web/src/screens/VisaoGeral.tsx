@@ -212,7 +212,7 @@ export function VisaoGeral({ casas, colunas, linhas, peoes, meuId, selecionada, 
   peoes: PeaoNoMapa[]
   meuId?: number
   selecionada?: Coordenadas
-  caminho?: ReadonlySet<number>
+  caminho?: ReadonlyMap<number, string>
   paleta: Paleta
   cores: string[] | null
   bases: Map<number, TituloBase>
@@ -354,12 +354,26 @@ export function VisaoGeral({ casas, colunas, linhas, peoes, meuId, selecionada, 
         }
       }
 
-      for (const indice of caminho ?? []) {
+      for (const [indice, ordem] of caminho ?? []) {
         const casa = casas[indice]
         if (!casa) continue
         contexto.strokeStyle = '#fff5be'
         contexto.lineWidth = Math.max(1, lado / 8)
-        contexto.strokeRect(esquerda + passo * casa.posX, topo + passo * casa.posY, lado, lado)
+        const x = esquerda + passo * casa.posX
+        const y = topo + passo * casa.posY
+        contexto.strokeRect(x, y, lado, lado)
+        if (lado >= 30) {
+          contexto.save()
+          contexto.font = 'bold 11px system-ui'
+          contexto.textAlign = 'right'
+          contexto.textBaseline = 'middle'
+          const largura = Math.min(lado, Math.max(16, contexto.measureText(ordem).width + 6))
+          contexto.fillStyle = '#251f3b'
+          contexto.fillRect(x + lado - largura, y, largura, 15)
+          contexto.fillStyle = '#fff5be'
+          contexto.fillText(ordem, x + lado - 4, y + 7, largura - 6)
+          contexto.restore()
+        }
       }
       if (selecionada) {
         contexto.strokeStyle = paleta.destaque

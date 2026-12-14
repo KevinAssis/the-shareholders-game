@@ -23,6 +23,7 @@ const distribuicoes = [
 ] as const
 
 const camposNumericos: Partial<Record<keyof Configuracao, string>> = {
+  segundosPorTurno: 'Zero desativa o relógio. O tempo vale para todo o turno, inclusive duplas. Ao esgotar, o jogo conclui o trajeto já iniciado por sorteio e passa a vez.',
   quantidade: 'Total de títulos do tabuleiro, incluindo cidades, companhias e casas especiais. O mínimo depende das reservas e do número de jogadores.',
   gruposCidades: 'Cada grupo tem sua própria cor. As cidades são divididas de maneira equilibrada e embaralhadas no tabuleiro. Ter mais de uma cidade do mesmo grupo aumenta o aluguel. O padrão é cinco grupos.',
   propostas: 'Quantidade de alternativas geradas para escolher antes de montar títulos. Entre elas sempre haverá uma grade quadrada e uma retangular.',
@@ -74,6 +75,7 @@ export function CamposConfiguracaoPartida({ config, alterar, maximoTitulos = 500
     <fieldset className="campos-configuracao-partida" disabled={!alterar}>
       <div className="campos">
         {numero('quantidade', 'Número de títulos', minimoDeTitulos(config.minimoPorCompanhia, config.reservasCompanhias, 0, config.quantidadesCompanhias), maximoTitulos)}
+        {numero('segundosPorTurno', 'Tempo por turno (segundos, 0 sem limite)', 0, 604800)}
         <CampoConfiguracao nome="Saldo inicial por jogador (R$)"
           ajuda="Valor que cada jogador cadastrado recebe ao iniciar a partida. O padrão é R$ 1.500,00. Esse valor é a referência do índice de preços e da fiança. Quem entrar depois recebe o saldo médio dos jogadores presentes.">
           <input required type="number" min=".01" max={limiteValorCentavos / 100} step=".01"

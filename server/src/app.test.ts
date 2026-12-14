@@ -20,8 +20,8 @@ let state: DataState;
 let jogarComDelegacao: (agora?: number) => void;
 
 beforeAll(async () => {
-  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "shareholders-test-"));
-  process.env.SHAREHOLDERS_GAME_DATA_DIR = tmpDir;
+  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "banco-test-"));
+  process.env.BANCO_DATA_DIR = tmpDir;
 
   const { initStorage } = await import("./storage.ts");
   const { createApp } = await import("./app.ts");
@@ -41,7 +41,7 @@ afterAll(async () => {
   wss?.close();
   if (server?.listening) await new Promise<void>((resolve) => server.close(() => resolve()));
   fs.rmSync(tmpDir, { recursive: true, force: true });
-  delete process.env.SHAREHOLDERS_GAME_DATA_DIR;
+  delete process.env.BANCO_DATA_DIR;
 });
 
 const jsonHeaders = { "content-type": "application/json" };
@@ -298,15 +298,15 @@ describe("tabuleiro e partida", () => {
 });
 
 it("migra jogadores e jogos antigos uma única vez e preserva o contador", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "shareholders-migracao-"));
-  const diretorioAtual = process.env.SHAREHOLDERS_GAME_DATA_DIR;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "banco-migracao-"));
+  const diretorioAtual = process.env.BANCO_DATA_DIR;
   try {
     const antigo = { id: 40, nome: "Legado", dataCriacao: "2026-01-01T00:00:00Z" };
     const jogador = { id: 41, jogoId: 40, nome: "Jogador legado", senhaHash: "hash", salt: "sal" };
     fs.writeFileSync(path.join(dir, "jogos.json"), JSON.stringify([antigo]));
     fs.writeFileSync(path.join(dir, "jogadores.json"), JSON.stringify([jogador]));
     fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify({ nextId: 99 }));
-    process.env.SHAREHOLDERS_GAME_DATA_DIR = dir;
+    process.env.BANCO_DATA_DIR = dir;
     const { initStorage, deleteJogo } = await import("./storage.ts");
     const migrado = initStorage();
     expect(migrado.jogos.get(40)).toMatchObject({ ...antigo, ativo: false, jogadores: [jogador] });
@@ -315,8 +315,8 @@ it("migra jogadores e jogos antigos uma única vez e preserva o contador", async
     deleteJogo(migrado, 40);
     expect(initStorage().jogos.has(40)).toBe(false);
   } finally {
-    if (diretorioAtual) process.env.SHAREHOLDERS_GAME_DATA_DIR = diretorioAtual;
-    else delete process.env.SHAREHOLDERS_GAME_DATA_DIR;
+    if (diretorioAtual) process.env.BANCO_DATA_DIR = diretorioAtual;
+    else delete process.env.BANCO_DATA_DIR;
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -691,4 +691,122 @@ it("entrega o passo a uma aba do responsável, troca a concessão na desconexão
   } finally {
     for (const ws of conexoes) ws.terminate();
   }
+});
+
+describe("chat, prazo, trilha e avisos de turno", () => {
+  async function preparar(segundosPorTurno = 60) {
+    const id = await (await jsonPost("/jogos?nome=Turnos", {
+      configuracao: { quantidade: 24, propostas: 2, segundosPorTurno },
+    })).json() as number;
+    const url = `/jogos/${id}`;
+    const ana = await cadastrar(id, "Ana");
+    const bea = await cadastrar(id, "Bea");
+    const opcoes = await (await fetch(base + "/api" + url + "/propostas")).json() as OpcoesTabuleiro;
+    expect((await jsonPost(url + "/aprovar-proposta", { propostaId: opcoes.grades![0].id })).status).toBe(200);
+    expect((await jsonPost(url + "/iniciar", {})).status).toBe(200);
+    return { id, url, ana, bea };
+  }
+
+  it("aceita um turno de um dia e preserva o prazo após recarregar", async () => {
+    const antes = Date.now();
+    const { id } = await preparar(86400);
+    const depois = Date.now();
+    const prazo = state.jogos.get(id)!.turno!.expiraEm!;
+    expect(prazo).toBeGreaterThanOrEqual(antes + 86400000);
+    expect(prazo).toBeLessThanOrEqual(depois + 86400000);
+    const { initStorage } = await import("./storage.ts");
+    expect(initStorage().jogos.get(id)!.turno!.expiraEm).toBe(prazo);
+  });
+
+  it("isola o chat por partida e mantém autoria, versão e prazo ao persistir", async () => {
+    const { id, url, ana, bea } = await preparar();
+    const fora = await cadastrar(await criarJogo(), "Ana");
+    const chat = url + "/chat";
+    const ler = (token: string) => fetch(base + "/api" + chat, { headers: { authorization: `Bearer ${token}` } });
+    const antes = state.jogos.get(id)!;
+    expect((await ler(fora.token)).status).toBe(401);
+    expect((await jsonPost(chat, { texto: "oi" })).status).toBe(401);
+    for (const texto of ["   ", "a".repeat(501), 42]) {
+      expect((await jsonPost(chat, { texto }, ana.token)).status).toBe(400);
+    }
+    const socket = new WebSocket(`${base.replace("http", "ws")}/api/ws?jogo=${id}`);
+    await once(socket, "open");
+    const evento = once(socket, "message");
+    expect((await jsonPost(chat, { texto: " Oi! ", nome: "Bea", jogadorId: bea.id }, ana.token)).status).toBe(201);
+    expect(JSON.parse((await evento)[0].toString())).toEqual({ tipo: "chat", idJogo: id });
+    socket.close();
+    const mensagens = await (await ler(bea.token)).json();
+    expect(mensagens).toMatchObject([{ texto: "Oi!", jogadorId: ana.id, nome: "Ana" }]);
+    expect(await (await fetch(base + "/api" + url + "/espectador")).json()).not.toHaveProperty("chat");
+    const { initStorage } = await import("./storage.ts");
+    expect(initStorage().jogos.get(id)).toMatchObject({ chat: mensagens, versao: antes.versao, turno: antes.turno });
+  });
+
+  it("expira uma única vez, rejeita a ação atrasada e troca os avisos sem dar acesso à partida", async () => {
+    const { id, url, ana, bea } = await preparar();
+    const aviso = async (nome: string) => (await (await jsonPost(`/jogadores/${id}/auth`,
+      { nome, senha: "senha-teste", avisos: true })).json() as { token: string }).token;
+    const [a, b] = await Promise.all([aviso("Ana"), aviso("Bea")]);
+    const avisos = async (token: string) => (await jsonPost("/avisos", { tokens: [token] })).json();
+    expect(await avisos(a)).toMatchObject({ partidas: [{ id: String(id), rodada: 1 }] });
+    expect(await avisos(b)).toMatchObject({ partidas: [{ rodada: null }] });
+    expect(await avisos(a + "x")).toMatchObject({ partidas: [] });
+    expect(await avisos(ana.token)).toMatchObject({ partidas: [] });
+    expect((await jsonPost(url + "/acoes", { tipo: "DADO" }, a)).status).toBe(401);
+    expect((await jsonPost(url + "/chat", { texto: "oi" }, a)).status).toBe(401);
+    state.jogos.get(id)!.turno!.expiraEm = Date.now() - 1;
+    expect((await jsonPost(url + "/acoes", { tipo: "DADO" }, ana.token)).status).toBe(409);
+    expect(state.jogos.get(id)).toMatchObject({ versao: 2, turno: { jogadorId: bea.id, fase: "DADO" },
+      movimentos: [{ tipo: "TEMPO", jogadorId: ana.id }] });
+    expect(await avisos(a)).toMatchObject({ partidas: [{ rodada: null }] });
+    expect(await avisos(b)).toMatchObject({ partidas: [{ rodada: 1 }] });
+    expect((await jsonPost(url + "/acoes", { tipo: "DADO" }, ana.token)).status).toBe(400);
+    expect(state.jogos.get(id)!.versao).toBe(2);
+  });
+
+  it("conclui um lançamento mesmo com decisões pendentes, sem renovar o relógio a cada ação", async () => {
+    const { id, url, ana, bea } = await preparar();
+    const fim = state.jogos.get(id)!.turno!.expiraEm!;
+    const resposta = await jsonPost(url + "/acoes", { tipo: "DADO" }, ana.token);
+    const partida = await resposta.json() as EstadoPartida;
+    expect(partida.turno?.expiraEm).toBe(fim);
+    const atual = state.jogos.get(id)!;
+    const { expirarTurno } = await import("./lib/avancado/tempo.ts");
+    const eventos: unknown[] = [];
+    const ctx = { state, broadcast: (evento: unknown) => { eventos.push(evento); } };
+    expect(expirarTurno(ctx, atual, fim - 1)).toBe(false);
+    expect(expirarTurno(ctx, atual, fim)).toBe(true);
+    const depois = state.jogos.get(id)!;
+    expect(expirarTurno(ctx, depois, fim)).toBe(false);
+    expect(eventos).toHaveLength(1);
+    expect(depois.turno).toEqual({ fase: "DADO", jogadorId: bea.id, rodada: 1, duplas: 0, expiraEm: fim + 60000 });
+    const movimentos = depois.movimentos!;
+    expect(movimentos).toHaveLength(2);
+    expect(movimentos[0].percurso).toHaveLength(movimentos[0].resultado!);
+    expect(movimentos[0].percurso.at(-1)).toBe(depois.jogadores[0].partida!.posicao);
+    expect(movimentos[1].tipo).toBe("TEMPO");
+    const publico = await (await fetch(base + "/api" + url + "/espectador")).json() as EstadoEspectador;
+    expect(publico.movimentos).toEqual(movimentos);
+    const { initStorage } = await import("./storage.ts");
+    expect(initStorage().jogos.get(id)?.movimentos).toEqual(movimentos);
+  });
+
+  it("preserva o modo sem relógio e rejeita prazos inválidos", async () => {
+    for (const segundosPorTurno of [-1, 0.5, 604801, "1"]) {
+      expect((await jsonPost("/jogos?nome=Prazo", { configuracao: { segundosPorTurno } })).status).toBe(400);
+    }
+    const { id } = await preparar(0);
+    expect(state.jogos.get(id)?.turno?.expiraEm).toBeUndefined();
+  });
+});
+
+it("envia ao Android apenas os identificadores da partida acompanhada", async () => {
+  const id = await criarJogo("Notificar");
+  const socket = new WebSocket(`${base.replace("http", "ws")}/api/ws?avisos=${id}`);
+  await once(socket, "open");
+  const mensagem = once(socket, "message");
+  await criarJogo("Ignorar");
+  await cadastrar(id, "Ana");
+  expect(JSON.parse((await mensagem)[0].toString())).toEqual({ tipo: "jogador-criado", idJogo: id });
+  socket.close();
 });

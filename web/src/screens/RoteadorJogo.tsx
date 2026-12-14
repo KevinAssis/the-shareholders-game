@@ -8,6 +8,7 @@ import { consultarPeao } from '../repositories/jogador.ts'
 import { HttpError, mensagemErro } from '../repositories/http.ts'
 import { useJogo } from '../stores/jogo.ts'
 import { useJogador } from '../stores/jogador.ts'
+import { Chat } from './Chat.tsx'
 import { Login } from './Login.tsx'
 import { Configuracao } from './Configuracao.tsx'
 import { Jogo } from './Jogo.tsx'
@@ -54,23 +55,36 @@ export function RoteadorJogo({ jogo }: { jogo: DadosJogo }) {
     return () => { ativo = false; parar() }
   }, [jogo.id, jogo.ativo])
 
+  const jogando = jogo.ativo && !!jogador
+  const titulo = <>
+    {peao && peao.token === token && <PeaoVisual jogador={peao.dados} classe="icone-peao-cabecalho" />}
+    {jogo.nome} <small className="id-partida">#{jogo.id}</small>
+  </>
+  const comandos = <>
+    <BotaoPreferencias />
+    {jogador && <EscolherPeao key={jogador.id} idJogo={jogo.id} jogador={jogador}
+      aoSalvar={(dados) => setPeao({ token: jogador.token, dados })} />}
+    <a className="atalho-espectador" href={enderecoEspectador(jogo.id)}>Assistir</a>
+    {jogador && <button type="button" onClick={encerrarSessao}>Logout · {jogador.nome}</button>}
+    <button type="button" onClick={sair}>← Sair do jogo</button>
+  </>
+
   return <main className="pagina jogo" data-mao={mao}>
-    <header className="barra-jogo">
-      <div className="marca"><span className="selo" aria-hidden="true">S</span><span>The Shareholder’s Game</span></div>
-      <div className="botoes">
-        <BotaoPreferencias />
-        {jogador && <EscolherPeao key={jogador.id} idJogo={jogo.id} jogador={jogador}
-          aoSalvar={(dados) => setPeao({ token: jogador.token, dados })} />}
-        <a className="atalho-espectador" href={enderecoEspectador(jogo.id)}>Assistir</a>
-        {jogador && <button onClick={encerrarSessao}>Logout · {jogador.nome}</button>}
-        <button onClick={sair}>← Sair do jogo</button>
-      </div>
-    </header>
-    <h1>{peao && peao.token === token && <PeaoVisual jogador={peao.dados} classe="icone-peao-cabecalho" />}{jogo.nome}</h1>
+    {!jogando && <>
+      <header className="barra-jogo">
+        {!jogo.ativo && <div className="marca"><span className="selo" aria-hidden="true">S</span><span>The Shareholder’s Game</span></div>}
+        <div className="botoes">
+          {jogador && <Chat key={jogador.id} id={jogo.id} jogador={jogador} />}
+          {comandos}
+        </div>
+      </header>
+      <h1>{titulo}</h1>
+    </>}
     {erro && <p role="alert" className="erro">{erro}</p>}
     {!jogador && <Login idJogo={jogo.id} cadastroAberto={!jogo.encerrado} emAndamento={jogo.ativo} />}
     {jogo.ativo && !jogador && <section className="painel"><RegrasDaPartida configuracao={jogo.configuracao} /></section>}
     {!jogo.ativo && <Configuracao key={jogo.id} jogo={jogo} />}
-    {jogo.ativo && jogador && <Jogo key={jogador.id} jogo={jogo} jogador={jogador} sessaoExpirada={encerrarSessao} />}
+    {jogo.ativo && jogador && <Jogo key={jogador.id} jogo={jogo} jogador={jogador} sessaoExpirada={encerrarSessao}
+      menu={<><h2>{titulo}</h2><div className="botoes">{comandos}</div></>} />}
   </main>
 }

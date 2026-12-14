@@ -2,19 +2,9 @@
 
 [English](#english) · [Português](#português)
 
-## Screenshots / Capturas de tela
-
-**Desktop · Live board and scoreboard / Tabuleiro e placar ao vivo**
-
-![Live spectator board and scoreboard / Tabuleiro e placar no modo espectador](docs/screenshots/desktop.png)
-
-**Mobile · Player turn / Turno do jogador**
-
-<img src="docs/screenshots/mobile.png" width="360" alt="Player turn on mobile / Turno do jogador no celular">
-
 ## English
 
-Buy shares, collect income, and trade control of companies in a multiplayer browser board game inspired by Elizabeth Magie's *The Landlord's Game*. Build your own board and vote on the rules that shape the economy. [Elizabeth Magie and The Landlord's Game](https://blogs.loc.gov/inside_adams/2022/09/elizabeth-j-magie/)
+The Shareholder’s Game is a multiplayer economic strategy board game for the browser, inspired by Elizabeth Magie's *The Landlord's Game*. Build a board, buy properties and companies, collect rent, and trade shares while the players vote on the rules that shape the economy. [Elizabeth Magie and The Landlord's Game](https://blogs.loc.gov/inside_adams/2022/09/elizabeth-j-magie/)
 
 ### Play a match
 
@@ -25,18 +15,16 @@ Buy shares, collect income, and trade control of companies in a multiplayer brow
 
 ### Run locally
 
-Install Node.js 22.12+ or a newer LTS release with npm, then clone the repository and start the game.
+Install Node.js 22.12+ or a newer LTS release with npm. From the root of the cloned repository, run:
 
 ```sh
-git clone https://github.com/KevinAssis/the-shareholders-game.git
-cd the-shareholders-game
 npm ci
 npm run dev
 ```
 
 Open [http://localhost:5173](http://localhost:5173). To play from another device on your local network, open the host's network address on port 5173. The interface is in Brazilian Portuguese.
 
-The Vite development server forwards HTTP requests under `/api` and WebSocket connections at `/api/ws` to the Express server on port 8643. Matches are saved in `server/data/` by default. Set `SHAREHOLDERS_GAME_DATA_DIR` to use a different directory.
+The Vite development server forwards HTTP requests under `/api` and WebSocket connections at `/api/ws` to the Express server on port 8643. Matches are saved in `server/data/` by default. Set `BANCO_DATA_DIR` to use a different directory.
 
 - `npm test` runs the server tests.
 - `npm run typecheck` checks TypeScript across the workspaces.
@@ -50,7 +38,7 @@ You can fork, modify, and redistribute the project code under the [MIT license](
 
 ## Português
 
-Compre cotas, receba rendimentos e negocie o controle de companhias em um jogo de tabuleiro para vários jogadores no navegador, inspirado em *The Landlord's Game*, de Elizabeth Magie. Monte seu tabuleiro e vote nas regras que determinam como a economia funciona. [Elizabeth Magie e The Landlord's Game](https://blogs.loc.gov/inside_adams/2022/09/elizabeth-j-magie/)
+The Shareholder’s Game é um jogo de tabuleiro de estratégia econômica para vários jogadores no navegador, inspirado em *The Landlord's Game*, de Elizabeth Magie. Monte um tabuleiro, compre propriedades e companhias, receba aluguéis e negocie cotas enquanto os jogadores votam nas regras que determinam como a economia funciona. [Elizabeth Magie e The Landlord's Game](https://blogs.loc.gov/inside_adams/2022/09/elizabeth-j-magie/)
 
 ### Como jogar
 
@@ -61,18 +49,16 @@ Compre cotas, receba rendimentos e negocie o controle de companhias em um jogo d
 
 ### Como rodar localmente
 
-Instale o Node.js 22.12+ ou uma versão LTS mais recente com npm. Em seguida, clone o repositório e inicie o jogo.
+Instale o Node.js 22.12+ ou uma versão LTS mais recente com npm. Na raiz do repositório clonado, rode:
 
 ```sh
-git clone https://github.com/KevinAssis/the-shareholders-game.git
-cd the-shareholders-game
 npm ci
 npm run dev
 ```
 
 Abra [http://localhost:5173](http://localhost:5173). Para jogar de outro dispositivo na rede local, abra o endereço de rede da máquina que está rodando o jogo na porta 5173. A interface está em português brasileiro.
 
-O servidor de desenvolvimento do Vite encaminha as requisições HTTP de `/api` e as conexões WebSocket de `/api/ws` ao Express na porta 8643. As partidas são salvas em `server/data/` por padrão. Defina `SHAREHOLDERS_GAME_DATA_DIR` para usar outro diretório.
+O servidor de desenvolvimento do Vite encaminha as requisições HTTP de `/api` e as conexões WebSocket de `/api/ws` ao Express na porta 8643. As partidas são salvas em `server/data/` por padrão. Defina `BANCO_DATA_DIR` para usar outro diretório.
 
 - `npm test` executa os testes do servidor.
 - `npm run typecheck` verifica os tipos TypeScript nos workspaces.

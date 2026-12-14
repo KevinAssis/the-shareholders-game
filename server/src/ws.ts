@@ -6,6 +6,8 @@ export type BroadcastMessage = { tipo: string; idJogo?: number } & Record<string
 export function createBroadcaster() {
   let wss: WebSocketServer | null = null;
   const salas = new WeakMap<WebSocket, number>();
+  const chats = new WeakSet<WebSocket>();
+  const avisos = new WeakMap<WebSocket, Set<number>>();
   const executores = new WeakSet<WebSocket>();
 
   const broadcast = (msg: BroadcastMessage) => {
@@ -14,7 +16,13 @@ export function createBroadcaster() {
     for (const client of wss.clients) {
       const sala = salas.get(client);
       if (!executores.has(client) && client.readyState === client.OPEN && (sala === undefined || msg.idJogo === sala)) {
-        client.send(text);
+        if (chats.has(client) && msg.tipo !== "chat") continue;
+        const partidas = avisos.get(client);
+        if (partidas) {
+          if (msg.tipo !== "chat" && msg.idJogo && partidas.has(msg.idJogo)) {
+            client.send(JSON.stringify({ tipo: msg.tipo, idJogo: msg.idJogo }));
+          }
+        } else client.send(text);
       }
     }
   };
@@ -32,6 +40,9 @@ export function createBroadcaster() {
         return;
       }
       if (id && /^\d+$/.test(id)) salas.set(client, Number(id));
+      if (parametros.get("canal") === "chat") chats.add(client);
+      const ids = parametros.get("avisos");
+      if (ids) avisos.set(client, new Set(ids.split(",", 50).map(Number)));
     });
     return wss;
   };

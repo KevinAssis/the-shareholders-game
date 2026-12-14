@@ -1,4 +1,5 @@
 const desenhos = {
+  Chat: <path d="M20 16H9l-5 4V5h16zM8 9h8m-8 3h6" />,
   Tabuleiro: <><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M9 3v18m6-18v18M3 9h18M3 15h18" /></>,
   Carteira: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M21 9h-5a3 3 0 0 0 0 6h5m-5-3h.1" /></>,
   Jogadores: <><circle cx="10" cy="7" r="3" /><path d="M4 20v-2a6 6 0 0 1 12 0v2M16 4a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v2" /></>,

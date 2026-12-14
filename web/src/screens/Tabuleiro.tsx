@@ -26,7 +26,7 @@ export function Tabuleiro<T extends CasaProposta>({ casas, bases, selecionada, j
   jogadores?: Peao[]
   grade?: { largura: number; altura: number }
   destinos?: ReadonlySet<number>
-  caminho?: ReadonlySet<number>
+  caminho?: ReadonlyMap<number, string>
   modelo?: boolean
   editarCelulas?: (posicoes: readonly Celula[]) => void
   seguirPeao?: boolean
@@ -239,7 +239,7 @@ export function Tabuleiro<T extends CasaProposta>({ casas, bases, selecionada, j
         const peoesNaLinha = peaoGrande ? peoes.filter((peao) => peao.id !== peaoGrande.id || peao.nomeComIcone) : peoes
         const cor = corExibida(base, casa.cor, preferencias.coresTitulos, preferencias.coresEspeciais)
         const destino = destinos?.has(indice)
-        const noCaminho = caminho?.has(indice)
+        const noCaminho = caminho?.get(indice)
         const sede = indice === posicaoOlimpiadas
         const descricao = nomeCasa(base, casa.nivel)
         const quantidade = casa.casas ?? 0
@@ -255,12 +255,13 @@ export function Tabuleiro<T extends CasaProposta>({ casas, bases, selecionada, j
           className={`casa ${destaque ? 'minha-posicao' : ''} ${base?.tipo === 'ESPECIAL' ? 'especial' : ''} ${destino ? 'destino' : ''} ${noCaminho ? 'caminho' : ''} ${sede ? 'casa-olimpiadas' : ''}`}
           title={[descricao, sede && 'Sede das Olimpíadas', local, quantidade > 0 && `Casas: ${rotuloCasas(casa)}`, defesas > 0 && `Defesas: ${rotuloDefesas(casa)}`].filter(Boolean).join(' · ')}
           aria-label={[descricao, sede && 'Sede das Olimpíadas', local, quantidade > 0 && `Casas: ${rotuloCasas(casa)}`,
-            defesas > 0 && `Defesas: ${rotuloDefesas(casa)}`, destino && 'destino possível', noCaminho && 'no trajeto',
+            defesas > 0 && `Defesas: ${rotuloDefesas(casa)}`, destino && 'destino possível', noCaminho && `passo ${noCaminho} do trajeto`,
             dono && `proprietário: ${dono.nome}`, peoes.length > 0 && peoes.map((peao) => peao.nome).join(', ')]
             .filter(Boolean).join(', ')}
           style={{ '--cor-casa': cor, '--texto-casa': cor ? corDoTexto(cor) : undefined, gridColumn: casa.posX + 1,
             gridRow: casa.posY + 1 } as CSSProperties}
           onClick={() => clicar(casa, ordem)}>
+          {noCaminho && <span className="passo-trilha" aria-hidden="true">{noCaminho}</span>}
           {ilustracao && <span className="ilustracao-titulo" aria-hidden="true" style={{ maskImage: `url("${ilustracao}")` }} />}
           {peaoGrande && <PeaoVisual jogador={peaoGrande} classe="peao-central-tabuleiro" />}
           <span className="linha-casa">{sede && <span aria-hidden="true">🏅</span>}{bandeira && <img className="bandeira-titulo" src={bandeira} alt="" />}

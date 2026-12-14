@@ -169,7 +169,31 @@ export interface AcoesDaVisita {
   balcao?: SubtipoTitulo;
 }
 
+export interface MensagemChat {
+  id: number;
+  jogadorId: number;
+  nome: string;
+  texto: string;
+  data: number;
+}
+
+export const limiteTextoChat = 500;
+
+export interface Movimento {
+  id: number;
+  jogadorId: number;
+  nome: string;
+  rodada?: number;
+  tipo: Jogada["tipo"] | "TEMPO";
+  origem: number;
+  percurso: number[];
+  dados?: [number, number];
+  resultado?: number;
+}
+
 export interface EstadoPartida {
+  movimentos?: Movimento[];
+  agora?: number;
   jogadores: (JogadorDTO & { posicao: number; jogada?: Jogada })[];
   carteira: Carteira;
   seguros: OfertaSeguro[];

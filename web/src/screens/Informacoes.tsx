@@ -1,8 +1,7 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { configuracaoPadrao, periodosJuros, type AcaoPartida, type Configuracao, type EstadoPartida, type TituloBase } from '@core'
 import { dinheiro, dinheiroCompleto, nomeCasa, numeroDePainel } from './formatos.ts'
 
-import { BotaoPreferencias } from '../preferencias/BotaoPreferencias.tsx'
 import { Desistencia } from './Desistencia.tsx'
 import { Admissoes } from './Admissoes.tsx'
 import { ProporRegra } from './ProporRegra.tsx'
@@ -11,7 +10,8 @@ import { VotacoesBots } from './Bots.tsx'
 import { EventosEContratos } from "./EventosEContratos.tsx"
 import { RegrasDaPartida } from './RegrasDaPartida.tsx'
 
-export function Informacoes({ estado, configuracao, bases, meuId, travado, executar, desistir }: {
+export function Informacoes({ menu, estado, configuracao, bases, meuId, travado, executar, desistir }: {
+  menu: ReactNode
   estado: EstadoPartida
   configuracao?: Configuracao
   bases: Map<number, TituloBase>
@@ -30,7 +30,7 @@ export function Informacoes({ estado, configuracao, bases, meuId, travado, execu
   const taxas = estado.economia
   const percentual = (n: number) => `${numeroDePainel(n)}%`
   return <section className="painel">
-    <h2>Informações da partida</h2>
+    {menu}
     {taxas && <dl className="indicadores">
       <div><dt>Saldo total</dt><dd title={dinheiroCompleto(taxas.totalCentavos)}>{dinheiro(taxas.totalCentavos)}</dd></div>
       <div><dt>Saldo médio</dt><dd title={dinheiroCompleto(taxas.mediaCentavos)}>{dinheiro(taxas.mediaCentavos)}</dd></div>
@@ -77,7 +77,6 @@ export function Informacoes({ estado, configuracao, bases, meuId, travado, execu
           onClick={() => void executar({ tipo: 'VOTAR', votoId: voto.id, aFavor: false })}>Contra</button>
       </div>}
     </article>)}
-    <BotaoPreferencias />
     {!estado.placar && <Desistencia desistir={desistir} travado={travado} restantes={estado.jogadores.length - 1} />}
   </section>
 }

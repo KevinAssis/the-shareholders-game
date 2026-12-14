@@ -1,6 +1,6 @@
 export interface Animacoes { dado: number; roleta: number; passo: number }
 export const animacoesPadrao: Animacoes = { dado: 800, roleta: 950, passo: 135 }
-export const chaveAnimacoes = 'shareholders-game:animacoes'
+export const chaveAnimacoes = 'banco:animacoes'
 
 export interface PassoAnimado { posicao: number; anterior?: number; proxima?: number; duracao: number }
 

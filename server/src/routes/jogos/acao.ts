@@ -1,3 +1,4 @@
+import { expirarTurno } from "../../lib/avancado/tempo.ts";
 import { notificacao, registrar } from "../../lib/avancado/sincronizacao.ts";
 import { Router } from "express";
 import { executarAcao } from "../../lib/partida/acoes.ts";
@@ -25,6 +26,9 @@ export function acaoRouter(ctx: RouteContext): Router {
     if (!jogo.ativo) {
       res.status(409).json({ erro: "aprove um tabuleiro primeiro" });
       return;
+    }
+    if (expirarTurno(ctx, atual)) {
+      return void res.status(409).json({ erro: "tempo esgotado. A vez passou para o próximo jogador" });
     }
     if (req.body?.versao !== undefined && req.body.versao !== jogo.versao) {
       return void res.status(409).json({ erro: "a partida mudou. Confira o estado atualizado e tente novamente" });

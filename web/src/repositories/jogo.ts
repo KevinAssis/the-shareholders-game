@@ -1,4 +1,4 @@
-import { CAMINHO_JOGO } from './backend.ts';
+import { CAMINHO_BANCO } from './backend.ts';
 import { get, post, put, del, request } from './http.ts';
 import { empacotarCelulas, type AcaoPartida, type Configuracao, type EstadoEspectador, type EstadoPartida, type GradeProposta, type Jogo, type JogadorDTO, type NivelBot, type OpcoesTabuleiro, type Titulo, type TituloBase } from '@core';
 
@@ -101,7 +101,7 @@ export function iniciar(idJogo: number): Promise<Jogo> {
 
 
 export function enderecoEspectador(id: number): string {
-  return `${CAMINHO_JOGO}?assistir=${id}`
+  return `${CAMINHO_BANCO}?assistir=${id}`
 }
 
 export function espectador(id: number, mapa?: number): Promise<EstadoEspectador> {

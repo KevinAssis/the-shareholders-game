@@ -1,6 +1,6 @@
 import { usePreferencias } from '../preferencias/store.ts'
 import { corExibida } from '../preferencias/cores.ts'
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { adicionalConstrucao, beneficioSocialDoTitulo, bloqueiaCasasDoBancoPorCompanhia, companhiasComCompraDireta, direitosMovimento, podeComprarDaCompanhia,
   niveisCasas, periodosJuros, servicosDeCompanhia, turnosDeDetencao, valorFianca,
   type AcaoPartida, type Configuracao, type EstadoPartida, type DireitoMovimento, type NivelCasa, type Titulo, type TituloBase } from '@core'
@@ -10,6 +10,7 @@ import { DivisaoJogada } from './DivisaoJogada.tsx'
 import { RetornoTitulo } from './RetornoTitulo.tsx'
 import { Carteira } from './Carteira.tsx'
 import { Passagens } from './Passagens.tsx'
+import { numerarPassos, Relogio, useTrilha } from './Movimentos.tsx'
 import { Tabuleiro } from './Tabuleiro.tsx'
 import { CameraJogada } from './CameraJogada.tsx'
 import { PeaoVisual } from './PeaoVisual.tsx'
@@ -45,8 +46,10 @@ const rotulosAbas: Record<Aba, string> = {
   Disponíveis: 'Livres', Mercado: 'Mercado', Informações: 'Info',
 }
 
-export function PainelPartida({ estado, configuracao, casas, bases, jogadorId, executar, desistir, travado, grade,
+export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, jogadorId, executar, desistir, travado, grade,
   passoAnimado, animacao, encerrandoAutomaticamente }: {
+  menu: ReactNode
+  chat: ReactNode
   estado: EstadoPartida
   configuracao?: Configuracao
   casas: Titulo[]
@@ -76,6 +79,7 @@ export function PainelPartida({ estado, configuracao, casas, bases, jogadorId, e
   const posicao = peao?.posicao ?? 0
   const atual = casas[posicao]
   const visita = estado.acoesDaVisita
+  const trilha = useTrilha(estado.movimentos)
   const turno = estado.turno
   const rodada = turno?.rodada
   const minhaVez = turno?.jogadorId === jogadorId
@@ -297,11 +301,11 @@ export function PainelPartida({ estado, configuracao, casas, bases, jogadorId, e
       <h2>Partida encerrada</h2><button onClick={() => escolherAba('Informações')}>Ver placar final</button>
     </section>}
     {!final && <p className="estado-turno" aria-live="polite">Rodada {turno?.rodada} · {minhaVez ? 'Sua vez' :
-      `Vez de ${estado.jogadores.find((item) => item.id === turno?.jogadorId)?.nome ?? 'outro jogador'}`}</p>}
+      `Vez de ${estado.jogadores.find((item) => item.id === turno?.jogadorId)?.nome ?? 'outro jogador'}`}{!minhaVez && <Relogio fim={turno?.expiraEm} agora={estado.agora} />}</p>}
     {(minhaVez || (animacao?.girando && travado)) && <section ref={painelJogada} className="painel jogada">
       <h2><button type="button" className="titulo-jogada" aria-expanded={!recolhida} aria-controls={idJogada}
         onClick={() => setRecolhida((valor) => !valor)}>
-        Sua jogada <span aria-hidden="true">{recolhida ? '▸' : '▾'}</span>
+        Sua jogada <Relogio fim={turno?.expiraEm} agora={estado.agora} /> <span aria-hidden="true">{recolhida ? '▸' : '▾'}</span>
       </button></h2>
       <div id={idJogada} className="conteudo-jogada" hidden={recolhida}>
         <DivisaoJogada acoes={<>
@@ -374,7 +378,7 @@ export function PainelPartida({ estado, configuracao, casas, bases, jogadorId, e
         </>} tabuleiro={
           <Tabuleiro posicaoOlimpiadas={posicaoOlimpiadas} ajustarTela visivel={!recolhida} grade={grade} casas={casas} bases={bases} selecionada={passoAnimado?.posicao ?? posicao} jogadores={jogadores} meuId={jogadorId}
             camera={recolhida ? undefined : camera}
-            destinos={destinos} caminho={new Set(visualizacao)} clicar={(_, indice) => {
+            destinos={destinos} caminho={visualizacao && numerarPassos(visualizacao, 1)} clicar={(_, indice) => {
               const caminho = caminhos?.destinos.find((item) => item.posicao === indice)?.caminho
               if (!bloqueado && caminho?.length) setRota({ versao: estado.versao, caminho })
               else abrirTitulo(indice)
@@ -392,13 +396,14 @@ export function PainelPartida({ estado, configuracao, casas, bases, jogadorId, e
       <div key={aba} className="conteudo-aba" data-entrada={entrada}>
         {aba === 'Tabuleiro' && <section className="painel painel-tabuleiro">
           <h2>Tabuleiro</h2>
-          <Tabuleiro posicaoOlimpiadas={posicaoOlimpiadas} ajustarTela grade={grade} casas={casas} bases={bases} selecionada={selecionada ?? posicao} jogadores={estado.jogadores}
+          {trilha.controle}
+          <Tabuleiro caminho={trilha.caminho} posicaoOlimpiadas={posicaoOlimpiadas} ajustarTela grade={grade} casas={casas} bases={bases} selecionada={selecionada ?? posicao} jogadores={estado.jogadores}
             meuId={jogadorId} seguirPeao={false} focoNaSelecao={selecionada !== null} clicar={(_, indice) => abrirTitulo(indice)} />
           {!inspecao && detalhe}
         </section>}
         {aba === 'Carteira' && <Carteira estado={estado} titulos={casas} bases={bases} meuId={jogadorId} travado={bloqueado} executar={executar} />}
         {aba === 'Mercado' && <Mercado estado={estado} margem={configuracao?.lucroJusto} bases={bases} jogadorId={jogadorId} travado={bloqueado} executar={executar} />}
-        {aba === 'Informações' && <Informacoes estado={estado} configuracao={configuracao} bases={bases}
+        {aba === 'Informações' && <Informacoes menu={menu} estado={estado} configuracao={configuracao} bases={bases}
           meuId={jogadorId} travado={bloqueado} executar={executar} desistir={desistir} />}
         {aba === 'Jogadores' && <section className="painel"><h2>Jogadores</h2>
           {estado.jogadores.map((item) => {
@@ -456,6 +461,7 @@ export function PainelPartida({ estado, configuracao, casas, bases, jogadorId, e
         <IconeAba aba={item} />
         <span>{rotulosAbas[item]}</span>
       </button>)}
+      {chat}
     </nav>
   </div>
 }

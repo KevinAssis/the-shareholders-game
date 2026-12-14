@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-jogo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+banco=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 xadrez=$(cd -- "${XADREZ_DIR:-$HOME/r/xadrez}" && pwd)
 sftp_waifly=${WAIFLY_SCRIPT:-$HOME/r/waifly.sh}
 modo=${1:-}
@@ -17,16 +17,23 @@ fi
 temporario=$(mktemp -d /tmp/waifly-conjunto.XXXXXXXX)
 nome="jogos-$(date -u +%Y%m%dT%H%M%S)-${temporario##*.}"
 release="$temporario/$nome"
-mkdir -p "$release/jogo/server/src/lib" "$temporario/node_modules"
+mkdir -p "$release/banco/server/src/lib" "$temporario/node_modules"
 printf 'Preparando %s\n' "$release"
 
 (cd "$xadrez/web" && "$xadrez/node_modules/.bin/vite" build --configLoader runner --outDir "$release/web-xadrez")
-(cd "$jogo/web" && "$jogo/node_modules/.bin/vite" build --configLoader runner --base /shareholders-game/ --outDir "$release/web-jogo")
-node "$jogo/scripts/waifly/build-servidores.mjs" "$jogo" "$xadrez" "$release"
-cp -- "$jogo/scripts/waifly/iniciar.mjs" "$release/iniciar.mjs"
-cp -- "$jogo"/server/{titulos-geograficos,titulos-especiais,titulos-paises-legados,codigos-de-bandeiras}.json "$release/jogo/server/"
-cp -- "$jogo/server/src/lib/avancado/hibrido-pesos.bin" "$release/jogo/server/src/lib/"
-ln -s -- "$jogo/node_modules/express" "$temporario/node_modules/express"
+apk="$banco/android/dist/the-shareholders-game.apk"
+if [[ -s "$apk" ]]; then
+  export VITE_APK_BANCO=the-shareholders-game.apk
+fi
+(cd "$banco/web" && "$banco/node_modules/.bin/vite" build --configLoader runner --base /banco/ --outDir "$release/web-banco")
+if [[ -s "$apk" ]]; then
+  cp -- "$apk" "$release/web-banco/the-shareholders-game.apk"
+fi
+node "$banco/scripts/waifly/build-servidores.mjs" "$banco" "$xadrez" "$release"
+cp -- "$banco/scripts/waifly/iniciar.mjs" "$release/iniciar.mjs"
+cp -- "$banco"/server/{titulos-geograficos,titulos-especiais,titulos-paises-legados,codigos-de-bandeiras}.json "$release/banco/server/"
+cp -- "$banco/server/src/lib/avancado/hibrido-pesos.bin" "$release/banco/server/src/lib/"
+ln -s -- "$banco/node_modules/express" "$temporario/node_modules/express"
 ln -s -- "$xadrez/node_modules/cors" "$temporario/node_modules/cors"
 printf 'await import("./%s/iniciar.mjs");\n' "$nome" > "$temporario/prod-entry.mjs"
 if [[ "$modo" == --somente-build ]]; then
@@ -34,7 +41,7 @@ if [[ "$modo" == --somente-build ]]; then
   exit 0
 fi
 
-node "$jogo/scripts/waifly/verificar.mjs" "$temporario/prod-entry.mjs"
+node "$banco/scripts/waifly/verificar.mjs" "$temporario/prod-entry.mjs"
 
 # O wrapper do usuário fornece a conexão. Todos os comandos abaixo usam a mesma raiz do Xadrez.
 sftp_comandos() {

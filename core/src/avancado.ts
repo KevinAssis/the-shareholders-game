@@ -4,7 +4,7 @@ import type { MudancaRegra } from "./regras";
 import type { ImpostosConfigurados } from "./impostos";
 import type { CasasPorNivel, NivelCasa, QuantidadesPorNivel } from "./construcoes";
 import { preferenciasMalhaPadrao, type PreferenciasMalha } from "./malha";
-import type { CasaProposta, Jogada, Titulo, TituloBase } from "./types";
+import type { CasaProposta, Jogada, Movimento, Titulo, TituloBase } from "./types";
 
 export interface Distribuicao {
   minimo: number;
@@ -30,6 +30,7 @@ export interface RegrasMercado {
 export const regrasMercadoPadrao: RegrasMercado = { prioridade: "PRECO", preco: "ANTIGA" };
 
 export interface Configuracao {
+  segundosPorTurno?: number;
   quantidade: number;
   saldoInicialCentavos?: number;
   bonusInicioCentavos?: number;
@@ -87,6 +88,7 @@ export const saldoInicialPadraoCentavos = 150_000;
 export const bonusInicioPadraoCentavos = 20_000;
 
 export const configuracaoPadrao: Configuracao = {
+  segundosPorTurno: 0,
   quantidade: 60, gruposCidades: 5, propostas: 3, proporcao: 1.8, espacoExtra: 0,
   saldoInicialCentavos: saldoInicialPadraoCentavos,
   bonusInicioCentavos: bonusInicioPadraoCentavos,
@@ -189,6 +191,7 @@ export interface Economia {
 }
 
 export interface Turno {
+  expiraEm?: number;
   jogadorId: number;
   rodada: number;
   fase: "DADO" | "AJUSTE" | "CAMINHO" | "ENCERRAR";
@@ -388,5 +391,7 @@ export interface EstadoEspectador {
   totalTitulos: number;
   economia: Economia;
   olimpiadas?: Pick<Olimpiadas, "bonus" | "rodada"> & { posicao: number };
-  turno?: Pick<Turno, "jogadorId" | "rodada" | "fase">;
+  movimentos?: Movimento[];
+  agora?: number;
+  turno?: Pick<Turno, "expiraEm" | "jogadorId" | "rodada" | "fase">;
 }
