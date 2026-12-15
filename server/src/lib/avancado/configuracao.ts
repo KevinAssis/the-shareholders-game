@@ -135,6 +135,7 @@ export function validarConfiguracao(entrada: unknown, jogadores: number): Config
   const dados = { ...configuracaoPadrao, ...entrada as object };
   exigir(dados.aluguel === "EXPONENCIAL" || dados.aluguel === "LOGARITMICO", "fórmula de aluguel inválida");
   exigir(Object.hasOwn(periodosJuros, dados.periodicidadeJuros), "periodicidade de juros inválida");
+  exigir(typeof dados.sortearTurnos === "boolean", "opção de sorteio de turnos inválida");
   exigir(typeof dados.minimoPorCompanhia === "boolean", "seleção de companhias inválida");
   exigir(typeof dados.bloquearCasasDoBancoPorCompanhia === "boolean", "bloqueio de casas do banco inválido");
   const opcionais = ["direitosMovimento", "contratosOperacao", "acompanharTitulos", "liquidarObrasPorCusto",
@@ -166,6 +167,8 @@ export function validarConfiguracao(entrada: unknown, jogadores: number): Config
   exigir(especiaisNosBecos === "livre" || especiaisNosBecos === "priorizar" || especiaisNosBecos === "evitar", "preferência de casas especiais inválida");
   return {
     quantidade, gruposCidades, regraNiveisAtaque: dados.regraNiveisAtaque, fatorNiveisAtaque, ataqueSuperiorMultiplo: dados.ataqueSuperiorMultiplo,
+    sortearTurnos: dados.sortearTurnos,
+    cotasParaBalcao: numero(dados.cotasParaBalcao, 0, 1000, "cotas para acessar o balcão", true),
     segundosPorTurno: numero(dados.segundosPorTurno, 0, 604800, "tempo por turno em segundos", true),
     direitosMovimento: dados.direitosMovimento, contratosOperacao: dados.contratosOperacao,
     acompanharTitulos: dados.acompanharTitulos, liquidarObrasPorCusto: dados.liquidarObrasPorCusto,

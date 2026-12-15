@@ -1,4 +1,4 @@
-import { periodosJuros, precosMercado, prioridadesMercado, regrasDeTitulo, regrasMercadoPadrao, regrasNumericas,
+import { periodosJuros, precosMercado, prioridadesMercado, regrasDeTitulo, regrasMercadoPadrao, regrasNumericas, regrasBooleanas, modosNiveisAtaque,
   type ImpostosConfigurados, type MudancaRegra } from '@core'
 import { dinheiro, numeroDePainel } from './formatos.ts'
 import { diferencasImpostos } from './diferencasImpostos.ts'
@@ -37,6 +37,14 @@ export function ResumoVotoRegra({ regra, antes, nomeTitulo }: {
         `${numeroDePainel(Number(valor), 20)}${unidade === '%' ? '%' : ` ${unidade}`}`
       break
     }
+    case 'OPCAO':
+      nome = regrasBooleanas[regra.campo]
+      formatar = (valor) => valor ? 'Ativada' : 'Desativada'
+      break
+    case 'NIVEIS_ATAQUE':
+      nome = 'Comparação de níveis no combate'
+      formatar = (valor) => modosNiveisAtaque[valor as keyof typeof modosNiveisAtaque]
+      break
     case 'ALUGUEL':
       nome = 'Fórmula do aluguel'
       formatar = (valor) => valor === 'EXPONENCIAL' ? 'Exponencial' : 'Logarítmica'

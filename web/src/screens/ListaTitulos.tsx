@@ -18,7 +18,7 @@ interface DadosLista {
   cotacoes: Map<number, Cotacao>
   jogadores: JogadorDTO[]
   jogadorId: number
-  renderizar: (titulo: Titulo) => ReactNode
+  renderizar: (titulo: Titulo, detalhada: boolean) => ReactNode
   noTabuleiro: (titulo: Titulo) => void
 }
 
@@ -57,6 +57,9 @@ export function ListaTitulos({ casas, bases, cotacoes, jogadores, jogadorId, ren
   const [ordem, setOrdem] = useState<Ordem>(() => ['tabuleiro', 'casas-desc', 'casas-asc', 'aluguel-desc', 'aluguel-asc'].includes(String(salvas.ordem)) ? salvas.ordem as Ordem : 'tabuleiro')
   const [posicaoEspeciais, setPosicaoEspeciais] = useState<PosicaoEspeciais>(() => ['juntos', 'antes', 'depois'].includes(String(salvas.posicaoEspeciais)) ? salvas.posicaoEspeciais as PosicaoEspeciais : 'juntos')
   const [agrupamento, setAgrupamento] = useState<Agrupamento>(() => ['nenhum', 'jogador', 'cor'].includes(String(salvas.agrupamento)) ? salvas.agrupamento as Agrupamento : 'nenhum')
+  const detalhada = usePreferencias(({ dados }) => dados.titulosDetalhados)
+  const atualizarPreferencias = usePreferencias(({ atualizar }) => atualizar)
+  const porPagina = detalhada ? 60 : POR_PAGINA
   const [abertos, setAbertos] = useState(false)
   const [alteracaoAbertos, setAlteracaoAbertos] = useState(0)
   useEffect(() => {
@@ -104,15 +107,15 @@ export function ListaTitulos({ casas, bases, cotacoes, jogadores, jogadorId, ren
     return { grupos: [...mapa.values()], total: filtradas.length }
   }, [agrupamento, busca, bases, casas, cores, cotacoes, escopo, especiais, jogadorId, jogadores, ordem, posicaoEspeciais])
 
-  const totalPaginas = Math.max(1, Math.ceil(total / POR_PAGINA))
+  const totalPaginas = Math.max(1, Math.ceil(total / porPagina))
   const paginaAtual = Math.min(pagina, totalPaginas - 1)
-  const inicial = paginaAtual * POR_PAGINA
+  const inicial = paginaAtual * porPagina
   const visiveis: (Grupo & { trecho: Titulo[] })[] = []
   let acumulado = 0
   for (const grupo of grupos) {
-    if (acumulado >= inicial + POR_PAGINA) break
+    if (acumulado >= inicial + porPagina) break
     const de = Math.max(0, inicial - acumulado)
-    const ate = Math.min(grupo.casas.length, inicial + POR_PAGINA - acumulado)
+    const ate = Math.min(grupo.casas.length, inicial + porPagina - acumulado)
     if (de < ate) visiveis.push({ ...grupo, trecho: grupo.casas.slice(de, ate) })
     acumulado += grupo.casas.length
   }
@@ -137,7 +140,11 @@ export function ListaTitulos({ casas, bases, cotacoes, jogadores, jogadorId, ren
         <option value="nenhum">Sem agrupamento</option><option value="jogador">Jogador</option><option value="cor">Cor do grupo</option>
       </select></label>
     </div>
-    {total > 0 && <button type="button" onClick={() => { setAbertos(!abertos); setAlteracaoAbertos((n) => n + 1) }}>
+    <label className="check"><input type="checkbox" checked={detalhada} onChange={(e) => {
+      atualizarPreferencias({ titulosDetalhados: e.target.checked })
+      setPagina(0)
+    }} /> Mostrar detalhes dos títulos por padrão</label>
+    {!detalhada && total > 0 && <button type="button" onClick={() => { setAbertos(!abertos); setAlteracaoAbertos((n) => n + 1) }}>
       {abertos ? 'Fechar todos os cards' : 'Abrir todos os cards'}
     </button>}
     {!total && <p>Nenhum título encontrado.</p>}
@@ -152,11 +159,11 @@ export function ListaTitulos({ casas, bases, cotacoes, jogadores, jogadorId, ren
           return <article className="titulo-card" key={casa.id} style={cor ? {
             '--fundo-titulo-card': cor, '--texto-titulo-card': corDoTexto(cor),
           } as CSSProperties : undefined}>
-            <details key={alteracaoAbertos} open={abertos}>
+            <details key={`${detalhada}:${alteracaoAbertos}`} open={detalhada || abertos}>
               <summary><strong>{bandeira && <img className="bandeira-titulo" src={bandeira} alt="" />}
                 {ilustracao && <span className="ilustracao-resumo" aria-hidden="true" style={{ maskImage: `url("${ilustracao}")` }} />}
                 {nomeCasa(base, casa.nivel)}</strong><span className="melhorias-titulo"><ResumoCasas titulo={casa} /><ResumoDefesas titulo={casa} /></span></summary>
-              <div className="titulo-card-detalhes">{renderizar(casa)}</div>
+              <div className="titulo-card-detalhes">{renderizar(casa, detalhada)}</div>
             </details>
             <CotasTitulo titulo={casa} jogadores={jogadores} />
             <button onClick={() => noTabuleiro(casa)}>Ver no tabuleiro</button>
@@ -172,10 +179,10 @@ export function ListaTitulos({ casas, bases, cotacoes, jogadores, jogadorId, ren
   </div>
 }
 
-export function TitulosDoJogador(props: DadosLista) {
+export function TitulosDoJogador({ nome = "Títulos", ...props }: DadosLista & { nome?: string }) {
   const [aberto, setAberto] = useState(false)
   return <details onToggle={(event) => setAberto(event.currentTarget.open)}>
-    <summary>Títulos</summary>
+    <summary>{nome}</summary>
     {aberto && <ListaTitulos {...props} escopoInicial="meus" escopoFixo />}
   </details>
 }

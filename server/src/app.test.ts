@@ -322,7 +322,7 @@ it("migra jogadores e jogos antigos uma única vez e preserva o contador", async
 });
 
 it("aprova grades antes do início, mantém o cadastro aberto e permite recuperar versões perdidas", async () => {
-  const resposta = await jsonPost("/jogos?nome=Mercado", { configuracao: { quantidade: 22, propostas: 2 } });
+  const resposta = await jsonPost("/jogos?nome=Mercado", { configuracao: { quantidade: 22, propostas: 2, sortearTurnos: false } });
   expect(resposta.status).toBe(200);
   const id = await resposta.json() as number;
   const opcoes = await (await fetch(`${base}/api/jogos/${id}/propostas`)).json() as OpcoesTabuleiro;
@@ -348,11 +348,112 @@ it("aprova grades antes do início, mantém o cadastro aberto e permite recupera
     produto: "EMPRESTIMO", lado: "VENDA", quantidade: 1, precoCentavos: 100, adicional: 10000, jurosEmprestimoPercentual: 1,
   } }, bea.token);
   expect(publicada.status).toBe(200);
-  const estadoComOrdem = await publicada.json();
-  const ordemId = estadoComOrdem.ordens[0].id;
+  const estadoComOrdem = await publicada.json() as EstadoPartida;
+  const ordemId = estadoComOrdem.ordens![0].id;
   const negociada = await jsonPost(acaoUrl, { tipo: "NEGOCIAR", ordemId, versao: 1 }, ana.token);
   expect(negociada.status).toBe(200);
-  expect((await negociada.json()).ordens).toHaveLength(0);
+  expect((await negociada.json() as EstadoPartida).ordens).toHaveLength(0);
+});
+
+it("salva separadamente, reserva áreas por sessão e preserva propostas e títulos", async () => {
+  const id = await (await jsonPost("/jogos?nome=Edicao", {
+    usarPadrao: true, configuracao: { quantidade: 22, propostas: 2 },
+  })).json() as number;
+  await cadastrar(id, "Ana");
+  const url = `/jogos/${id}`;
+  const [a, b, c] = ["a", "b", "c"].map((letra) => letra.repeat(36));
+  const escrever = (method: "PUT" | "POST", rota: string, corpo: object, sessao: string) =>
+    fetch(base + "/api" + url + rota, { method, headers: { ...jsonHeaders, "X-Sessao-Edicao": sessao }, body: JSON.stringify(corpo) });
+  const ler = async (rota: string) => fetch(base + "/api" + url + rota);
+  const bloquear = (grupo: string, sessao: string, extras: object = {}) =>
+    escrever("PUT", "/edicao/" + grupo, { versao: 1, operacao: "assumir", ...extras }, sessao);
+
+  const antes = await (await ler("/propostas")).json() as OpcoesTabuleiro;
+  const proposta = antes.grades![0];
+  expect((await bloquear("configuracao", a)).status).toBe(204);
+  expect((await bloquear("configuracao", b)).status).toBe(409);
+  expect((await bloquear("propostas", b, { sujo: true, propostaId: proposta.id })).status).toBe(204);
+  const configuracao = { ...antes.configuracao, quantidade: 23, segundosPorTurno: 45 };
+  expect((await escrever("PUT", "/configuracao", { configuracao }, b)).status).toBe(409);
+  const salva = await escrever("PUT", "/configuracao", { configuracao }, a);
+  expect(salva.status).toBe(200);
+  expect((await salva.json() as OpcoesTabuleiro).grades).toEqual(antes.grades);
+  const gerada = await escrever("POST", "/configuracao", configuracao, a);
+  expect(gerada.status).toBe(200);
+  expect((await gerada.json() as OpcoesTabuleiro).grades).toContainEqual(proposta);
+  const padrao = await (await fetch(base + "/api/jogos/configuracao-padrao")).json();
+  expect(padrao).toMatchObject({ quantidade: 23, segundosPorTurno: 45 });
+
+  const aprovar = (propostaId: number) =>
+    escrever("POST", "/aprovar-proposta", { propostaId, substituirTitulos: true }, b);
+  const primeira = await aprovar(proposta.id);
+  expect(primeira.status).toBe(200);
+  const aprovada = await primeira.json() as Jogo;
+  expect((await jsonPost(url + "/iniciar", {})).status).toBe(409);
+  expect((await bloquear("titulos", c)).status).toBe(204);
+  const [primeiro, segundo] = aprovada.mapa!.titulos;
+  const revisar = { revisao: aprovada.revisaoMapa, primeiroId: primeiro.id, segundoId: segundo.id };
+  expect((await escrever("PUT", "/tabuleiro/trocar", revisar, b)).status).toBe(409);
+  const trocada = await escrever("PUT", "/tabuleiro/trocar", revisar, c);
+  expect(trocada.status).toBe(200);
+  const mapaEditado = (await trocada.json() as Jogo).mapa;
+  const atual = await (await ler("/propostas")).json() as OpcoesTabuleiro;
+  const outra = atual.grades!.find((item) => item.id !== proposta.id)!;
+  expect((await aprovar(outra.id)).status).toBe(409);
+  expect((await bloquear("titulos", c, { operacao: "liberar", versao: 2 })).status).toBe(204);
+  expect((await aprovar(outra.id)).status).toBe(200);
+  const recuperada = await aprovar(proposta.id);
+  expect((await recuperada.json() as Jogo).mapa).toEqual(mapaEditado);
+  expect((await bloquear("propostas", b, { operacao: "liberar", versao: 2 })).status).toBe(204);
+  const iniciada = await jsonPost(url + "/iniciar", {});
+  expect(iniciada.status).toBe(200);
+  expect((await iniciada.json() as Jogo).configuracao).toMatchObject({ quantidade: 22, segundosPorTurno: 45 });
+});
+
+it("mostra presença autenticada no pré-jogo e persiste a ordem de humanos e bots ao iniciar", async () => {
+  const id = await (await jsonPost("/jogos?nome=Presenca", { configuracao: { quantidade: 22 } })).json() as number;
+  const url = `/jogos/${id}`;
+  const ana = await cadastrar(id, "Ana");
+  const bea = await cadastrar(id, "Bea");
+  const bot = await (await jsonPost(`${url}/bots`, { nome: "Ada", bot: "BASICO" })).json() as { id: number };
+  const opcoes = await (await fetch(base + "/api" + url + "/propostas")).json() as OpcoesTabuleiro;
+  expect((await jsonPost(url + "/aprovar-proposta", { propostaId: opcoes.grades![0].id })).status).toBe(200);
+
+  const sala = base.replace("http", "ws") + `/api/ws?jogo=${id}&canal=presenca`;
+  const observador = new WebSocket(sala);
+  const jogador = new WebSocket(sala);
+  const ler = async (socket: WebSocket) => {
+    const [mensagem] = await once(socket, "message", { signal: AbortSignal.timeout(1_500) });
+    return JSON.parse(mensagem.toString());
+  };
+
+  try {
+    const inicial = await Promise.all([ler(observador), ler(jogador)]);
+    expect(inicial).toEqual([{ jogadores: [] }, { jogadores: [] }]);
+    const conectado = ler(observador);
+    jogador.send(JSON.stringify({ token: ana.token }));
+    expect(await conectado).toEqual({ jogadores: [ana.id] });
+    const saiu = ler(observador);
+    jogador.close();
+    expect(await saiu).toEqual({ jogadores: [] });
+  } finally {
+    observador.terminate();
+    jogador.terminate();
+  }
+
+  const preJogo = await (await fetch(base + "/api" + url)).json() as Jogo;
+  expect(preJogo.configuracao?.sortearTurnos).toBe(true);
+  expect(preJogo.jogadores?.map(({ id }) => id)).toEqual([ana.id, bea.id, bot.id]);
+  expect(state.jogos.get(id)!.turno).toBeUndefined();
+  expect((await jsonPost(url + "/iniciar", {})).status).toBe(200);
+  const { initStorage } = await import("./storage.ts");
+  const persistida = initStorage().jogos.get(id)!;
+  expect(new Set(persistida.jogadores.map(({ id }) => id))).toEqual(new Set([ana.id, bea.id, bot.id]));
+  expect(persistida.turno?.jogadorId).toBe(persistida.jogadores[0].id);
+  const estado = await (await fetch(base + "/api" + url + "/partida", {
+    headers: { authorization: `Bearer ${ana.token}` },
+  })).json() as EstadoPartida;
+  expect(estado.turnosAteFimDaRodada).toBe(3);
 });
 
 it("aplica o saldo inicial configurado, mantém o índice inicial em 1 e usa a média nas entradas tardias", async () => {
@@ -414,7 +515,11 @@ it("projeta o placar e o mapa sem login e economiza o mapa já carregado", async
   expect((await jsonPost(`/jogos/${id}/iniciar`, {})).status).toBe(200);
 
   const primeira = await (await fetch(url)).json() as EstadoEspectador;
-  expect(primeira).toMatchObject({ ativo: true, jogadores: [{ nome: "Ana", posicao: 0 }, { nome: "Bia", posicao: 0 }] });
+  expect(primeira.ativo).toBe(true);
+  expect(primeira.jogadores).toHaveLength(2);
+  expect(primeira.jogadores).toEqual(expect.arrayContaining([
+    expect.objectContaining({ nome: "Ana", posicao: 0 }), expect.objectContaining({ nome: "Bia", posicao: 0 }),
+  ]));
   expect(primeira.mapa?.titulos).toHaveLength(22);
   expect(JSON.stringify(primeira)).not.toMatch(/senhaHash|saldoReservado|credorId|carteira|token|ordens/);
   expect((await fetch(`${base}/api/jogos/${id}/partida`)).status).toBe(401);
@@ -424,7 +529,7 @@ it("projeta o placar e o mapa sem login e economiza o mapa já carregado", async
   const compacto = await (await fetch(`${url}?mapa=${primeira.mapaId}`)).json() as EstadoEspectador;
   expect(compacto).not.toHaveProperty("mapa");
   expect(compacto).not.toHaveProperty("bases");
-  expect(compacto.jogadores[1]).toMatchObject({ nome: "Bia", saldoCentavos: 151_000 });
+  expect(compacto.jogadores.find(({ jogadorId }) => jogadorId === bia.id)).toMatchObject({ nome: "Bia", saldoCentavos: 151_000 });
 });
 
 it("salva o peão do jogador autenticado e preserva seu nome com emojis", async () => {
@@ -575,7 +680,7 @@ it("cadastra bots sem credenciais, inicia com mais bots que cidades e executa tu
   const apagar = (idBot: number) => fetch(`${base}/api${url}/bots/${idBot}`, { method: "DELETE" });
   expect((await apagar(-13)).status).toBe(200);
   const humano = await cadastrar(id, "Humano");
-  const resposta = await jsonPost(`${url}/configuracao`, { quantidade: 8, minimoPorCompanhia: false });
+  const resposta = await jsonPost(`${url}/configuracao`, { quantidade: 8, minimoPorCompanhia: false, sortearTurnos: false });
   expect(resposta.status).toBe(200);
   const opcoes = await resposta.json() as OpcoesTabuleiro;
   expect((await jsonPost(`${url}/aprovar-proposta`, { propostaId: opcoes.grades![0].id })).status).toBe(200);
@@ -595,7 +700,7 @@ it("exige unanimidade humana para entrada e saída do bot e usa saldo médio e r
   const url = `/jogos/${id}`;
   const a = await cadastrar(id, "Ana");
   const b = await cadastrar(id, "Bea");
-  const configurada = await jsonPost(`${url}/configuracao`, { quantidade: 10, minimoPorCompanhia: false });
+  const configurada = await jsonPost(`${url}/configuracao`, { quantidade: 10, minimoPorCompanhia: false, sortearTurnos: false });
   expect(configurada.status).toBe(200);
   const opcoes = await configurada.json() as OpcoesTabuleiro;
   expect((await jsonPost(`${url}/aprovar-proposta`, { propostaId: opcoes.grades![0].id })).status).toBe(200);
@@ -707,7 +812,7 @@ it("entrega o passo a uma aba do responsável, troca a concessão na desconexão
 describe("chat, prazo, trilha e avisos de turno", () => {
   async function preparar(segundosPorTurno = 60) {
     const id = await (await jsonPost("/jogos?nome=Turnos", {
-      configuracao: { quantidade: 24, propostas: 2, segundosPorTurno },
+      configuracao: { quantidade: 24, propostas: 2, segundosPorTurno, sortearTurnos: false },
     })).json() as number;
     const url = `/jogos/${id}`;
     const ana = await cadastrar(id, "Ana");

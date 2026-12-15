@@ -1,7 +1,7 @@
 import { usePreferencias } from '../preferencias/store.ts'
 import { corExibida } from '../preferencias/cores.ts'
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { adicionalConstrucao, beneficioSocialDoTitulo, bloqueiaCasasDoBancoPorCompanhia, companhiasComCompraDireta, direitosMovimento, podeComprarDaCompanhia,
+import { adicionalConstrucao, beneficioSocialDoTitulo, bloqueiaCasasDoBancoPorCompanhia, companhiasComCompraDireta, direitosMovimento, podeAcessarBalcao, podeComprarDaCompanhia,
   niveisCasas, periodosJuros, servicosDeCompanhia, turnosDeDetencao, valorFianca,
   type AcaoPartida, type Configuracao, type EstadoPartida, type DireitoMovimento, type NivelCasa, type Titulo, type TituloBase } from '@core'
 import { BalcaoCompanhia, DefesasDoBanco } from './BalcaoCompanhia.tsx'
@@ -16,6 +16,7 @@ import { CameraJogada } from './CameraJogada.tsx'
 import { PeaoVisual } from './PeaoVisual.tsx'
 import { dinheiro, dinheiroCompleto, localCidade, nomeCasa, numeroDePainel } from './formatos.ts'
 import { ListaTitulos, TitulosDoJogador } from './ListaTitulos.tsx'
+import { Placar, coresPeoes, type EntradaPlacar } from './Placar.tsx'
 import { Mercado } from './Mercado.tsx'
 import { Informacoes } from './Informacoes.tsx'
 import { useDeslizeAbas } from './useDeslizeAbas.ts'
@@ -64,6 +65,8 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
   encerrandoAutomaticamente: boolean
 }) {
   const { coresTitulos, coresEspeciais, cameraJogada } = usePreferencias(({ dados }) => dados)
+  const placarCompleto = usePreferencias(({ dados }) => dados.placarCompleto)
+  const atualizarPreferencias = usePreferencias(({ atualizar }) => atualizar)
   const [aba, setAba] = useState<Aba>('Tabuleiro')
   const [deslize, setDeslize] = useState<-1 | 1>()
   const [recolhida, setRecolhida] = useState(false)
@@ -184,7 +187,7 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
     </small>
   }
 
-  function dadosTitulo(casa: Titulo, comNome = true) {
+  function dadosTitulo(casa: Titulo, comNome = true, detalhado = false) {
     const cotacao = cotacoes.get(casa.id)
     const base = bases.get(casa.tituloBaseId)
     const cor = corExibida(base, casa.cor, coresTitulos, coresEspeciais)
@@ -205,9 +208,26 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
       </p>}
       {geografico(casa) && <DetalhesMelhorias titulo={casa} />}
       {casa.operadorId !== undefined && <p>Operação contratada por {estado.jogadores.find(({ id }) => id === casa.operadorId)?.nome ?? casa.operadorId}.</p>}
-      {compravel(casa) && <RetornoTitulo titulo={casa} estado={estado} titulos={casas} bases={bases} meuId={jogadorId} />}
+      {compravel(casa) && <RetornoTitulo key={String(detalhado)} abertoInicial={detalhado} titulo={casa} estado={estado} titulos={casas} bases={bases} meuId={jogadorId} />}
     </>
   }
+
+  const ranking: EntradaPlacar[] = aba === 'Jogadores' ? (() => {
+    const controle = new Map<number, { titulos: number; defesas: number }>()
+    for (const titulo of casas) {
+      if (titulo.jogadorId === null) continue
+      const total = controle.get(titulo.jogadorId) ?? { titulos: 0, defesas: 0 }
+      total.titulos++
+      total.defesas += titulo.defesas
+      controle.set(titulo.jogadorId, total)
+    }
+    const patrimonios = new Map((estado.patrimonios ?? []).map((item) => [item.jogadorId, item]))
+    return estado.jogadores.map((item, indice) => ({
+      ...item, jogadorId: item.id, saldoCentavos: 0, dividasCentavos: 0, patrimonioCentavos: 0, casas: 0,
+      ...patrimonios.get(item.id), titulos: 0, defesas: 0, ...controle.get(item.id),
+      numero: indice + 1, cor: item.corPeao ?? coresPeoes[indice % coresPeoes.length], local: rotuloDaCasa(item.posicao),
+    })).sort((a, b) => b.patrimonioCentavos - a.patrimonioCentavos || a.jogadorId - b.jogadorId)
+  })() : []
 
   const entrada = deslize === 1 ? 'direita' : deslize === -1 ? 'esquerda' : undefined
   const fianca = turno?.fase === 'DADO' && estado.carteira.detido ? valorFianca(estado.carteira.detencao) : undefined
@@ -215,7 +235,7 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
   const indicePrecos = estado.economia?.indice ?? 1
   const casa = casas[selecionada ?? posicao]
   const dadosLista = { casas, bases, cotacoes, jogadores: estado.jogadores,
-    renderizar: (titulo: Titulo) => dadosTitulo(titulo, false), noTabuleiro: irAoTitulo }
+    renderizar: (titulo: Titulo, detalhado: boolean) => dadosTitulo(titulo, false, detalhado), noTabuleiro: irAoTitulo }
   const botao = (texto: string, acao: AcaoPartida) =>
     <button disabled={bloqueado} onClick={() => void executar(acao)}>{texto}</button>
 
@@ -223,7 +243,7 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
     if (!titulo || final) return null
     const visitaAqui = visita?.tituloId === titulo.id ? visita : undefined
     const tipo = subtipo(titulo)
-    const compraDireta = podeComprarDaCompanhia(titulo, jogadorId) && !!tipo && companhiasComCompraDireta.has(tipo)
+    const compraDireta = podeAcessarBalcao(titulo, jogadorId, configuracao) && !!tipo && companhiasComCompraDireta.has(tipo)
     const balcao = compraDireta ? tipo : visitaAqui?.balcao
     const preco = visitaAqui?.precoTituloCentavos
     if (preco === undefined && !balcao) return null
@@ -272,7 +292,7 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
       <ConstruirCasas key={casa.id} ocupado={bloqueado} precos={precosBanco}
         construir={(nivel, quantidade) => executar({ tipo: 'CONSTRUIR', tituloId: casa.id, nivel, quantidade })} />}
     {!final && casa.jogadorId === jogadorId && geografico(casa) && <DefesasDoBanco
-      agencias={casas.filter((item) => podeComprarDaCompanhia(item, jogadorId) && subtipo(item) === 'DEFESA')}
+      agencias={casas.filter((item) => podeAcessarBalcao(item, jogadorId, configuracao) && subtipo(item) === 'DEFESA')}
       propriedade={casa} bases={bases} indice={indicePrecos} travado={bloqueado} executar={executar} />}
     {casa.jogadorId !== null && casa.jogadorId !== jogadorId && (casa.casas > 0 || casa.defesas > 0) &&
       estado.carteira.ataques.length > 0 && <div className="botoes">
@@ -405,22 +425,18 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
         {aba === 'Mercado' && <Mercado estado={estado} margem={configuracao?.lucroJusto} bases={bases} jogadorId={jogadorId} travado={bloqueado} executar={executar} />}
         {aba === 'Informações' && <Informacoes menu={menu} estado={estado} configuracao={configuracao} bases={bases}
           meuId={jogadorId} travado={bloqueado} executar={executar} desistir={desistir} />}
-        {aba === 'Jogadores' && <section className="painel"><h2>Jogadores</h2>
-          {estado.jogadores.map((item) => {
-            const patrimonio = estado.patrimonios?.find((p) => p.jogadorId === item.id)
-            const local = casas[item.posicao]
-            return <article className="registro" key={item.id}><strong><PeaoVisual jogador={item} />{item.nome}{item.bot && ' · Bot'}</strong><p>Saldo {dinheiro(patrimonio?.saldoCentavos ?? 0)}
-              {' · '}Dívidas {dinheiro(patrimonio?.dividasCentavos ?? 0)} · {patrimonio?.casas ?? 0} casas
-              {' · '}Patrimônio {dinheiro(patrimonio?.patrimonioCentavos ?? 0)}</p>
-              {local && <button className="local-jogador" onClick={() => irAoTitulo(local)}>
-                {nomeCasa(bases.get(local.tituloBaseId), local.nivel)} · Casa {item.posicao + 1}
-              </button>}
-              <TitulosDoJogador {...dadosLista} jogadorId={item.id} />
-            </article>
-          })}</section>}
+        {aba === 'Jogadores' && <>
+          <Placar entradas={ranking} jogadorDaVez={turno?.jogadorId} completo={placarCompleto}
+            alternar={() => atualizarPreferencias({ placarCompleto: !placarCompleto })}
+            visitar={(indice) => { if (casas[indice]) irAoTitulo(casas[indice]) }} />
+          <section className="painel"><h2>Títulos por jogador</h2>
+            {ranking.map((item) => <TitulosDoJogador key={item.jogadorId} {...dadosLista}
+              jogadorId={item.jogadorId} nome={item.nome} />)}
+          </section>
+        </>}
         {(aba === 'Meus títulos' || aba === 'Disponíveis') && <section className="painel">
           <h2>Títulos da partida</h2>
-          <ListaTitulos {...dadosLista} jogadorId={jogadorId} escopoInicial={aba === 'Meus títulos' ? 'meus' : 'disponiveis'} />
+          <ListaTitulos {...dadosLista} jogadorId={jogadorId} escopoFixo escopoInicial={aba === 'Meus títulos' ? 'meus' : 'disponiveis'} />
         </section>}
       </div>
     </div>

@@ -30,7 +30,31 @@ export function adicionalPorIdadeDaDivida(config: Configuracao | undefined, roda
   return Math.min(config?.tetoJurosAntigos ?? 3, idade * (config?.adicionalJurosAntigos ?? 0)) / 100;
 }
 
+export const modosNiveisAtaque = {
+  IGNORAR: "Ignorar níveis", BLOQUEAR: "Bloquear ataque inferior", EQUIVALENCIA: "Somar força dos ataques",
+} as const;
+
+export const regrasBooleanas = {
+  direitosMovimento: "Direitos de movimento +1 e −1",
+  contratosOperacao: "Novos contratos de operação",
+  acompanharTitulos: "Registro do histórico de títulos",
+  liquidarObrasPorCusto: "Liquidação das obras pelo custo",
+  candidaturaOlimpiadas: "Candidaturas olímpicas",
+  beneficioComArrecadacao: "Financiar benefícios com o caixa social",
+  indiceComReservas: "Incluir reservas no índice de preços",
+  ataqueSuperiorMultiplo: "Permitir remover várias defesas com um ataque",
+} as const;
+export type CampoRegraBooleana = keyof typeof regrasBooleanas;
+
 export const regrasNumericas = {
+  segundosPorTurno: { nome: "Tempo por turno", minimo: 0, maximo: 604_800, unidade: "segundos" },
+  cotasParaBalcao: { nome: "Cotas para comprar no balcão à distância", minimo: 0, maximo: 1_000, unidade: "cotas" },
+  fatorNiveisAtaque: { nome: "Multiplicador entre níveis de combate", minimo: 2, maximo: 4, unidade: "vezes" },
+  percentualTesouroPorBeneficio: { nome: "Parcela do caixa por benefício", minimo: 0, maximo: 100, unidade: "%" },
+  janelaBonusInicio: { nome: "Janela de ajuste do bônus de Início", minimo: 0, maximo: 30, unidade: "rodadas" },
+  carenciaJurosAntigos: { nome: "Carência dos juros por idade da dívida", minimo: 0, maximo: 100_000, unidade: "rodadas" },
+  adicionalJurosAntigos: { nome: "Adicional por idade da dívida", minimo: 0, maximo: 20, unidade: "%" },
+  tetoJurosAntigos: { nome: "Teto do adicional por idade da dívida", minimo: 0, maximo: 20, unidade: "%" },
   metaInflacao: { nome: "Meta de inflação por rodada", minimo: -100, maximo: undefined, unidade: "%" },
   limiteInflacao: { nome: "Limite de inflação", minimo: 0, maximo: undefined, unidade: "%" },
   monopolio: { nome: "Limite antimonopólio por companhia", minimo: 0, maximo: 100, unidade: "%" },
@@ -58,6 +82,8 @@ export type CampoRegraNumerica = keyof typeof regrasNumericas;
 export type CampoRegraDeTitulo = keyof typeof regrasDeTitulo;
 export type MudancaRegra =
   | { tipo: "NUMERO"; campo: CampoRegraNumerica; valor: number }
+  | { tipo: "OPCAO"; campo: CampoRegraBooleana; valor: boolean }
+  | { tipo: "NIVEIS_ATAQUE"; valor: keyof typeof modosNiveisAtaque }
   | { tipo: "ALUGUEL"; valor: Configuracao["aluguel"] }
   | { tipo: "PERIODICIDADE"; valor: PeriodicidadeJuros }
   | { tipo: "MERCADO"; valor: RegrasMercado }

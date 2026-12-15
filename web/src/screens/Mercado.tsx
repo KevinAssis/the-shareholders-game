@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { categoriasPassagem, companhiasComCompraDireta, configuracaoPadrao, contagemCasas, cotacaoPorReferencia, desvioPrecoMercado, ehDireitoMovimento, quemOpera, podeComprarDaCompanhia, tarifaDireitoMovimento,
+import { categoriasPassagem, companhiasComCompraDireta, configuracaoPadrao, contagemCasas, cotacaoPorReferencia, desvioPrecoMercado, ehDireitoMovimento, quemOpera, podeAcessarBalcao, tarifaDireitoMovimento,
   limiteValorCentavos, niveisCasas, precoPassagem, precoPassagemMercado, precoReferenciaMercado, precoServicoCompanhia,
   tarifaPadraoAeroporto, tarifaReferenciaConstrucao,
   periodosJuros, precosMercado, prioridadesMercado, regrasMercadoPadrao, valorLoteMercado,
@@ -67,13 +67,13 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
   })
   const temOutroAeroporto = aeroportos.length > 1
   const categoria = categoriaEscolhida === 1 && !temOutroAeroporto ? 2 : categoriaEscolhida
-  const proprias = titulos.flatMap((companhia) => {
+  const balcoes = titulos.flatMap((companhia) => {
     const base = bases.get(companhia.tituloBaseId)
-    if (!podeComprarDaCompanhia(companhia, jogadorId) || base?.tipo !== 'COMPANHIA' ||
+    if (!podeAcessarBalcao(companhia, jogadorId, estado.configuracao) || base?.tipo !== 'COMPANHIA' ||
       !companhiasComCompraDireta.has(base.subtipo)) return []
     return [{ companhia, tipo: base.subtipo }]
   })
-  const compraBanco = proprias.find(({ companhia }) => companhia.id === companhiaBanco) ?? proprias[0]
+  const compraBanco = balcoes.find(({ companhia }) => companhia.id === companhiaBanco) ?? balcoes[0]
   const propriedade = produto === 'PROPRIEDADE'
   const emprestimo = produto === 'EMPRESTIMO'
   const precisaImovel = produto === 'COTA' || propriedade || (lado === 'COMPRA' && ['CASA', 'DEMOLICAO', 'DEFESA'].includes(produto))
@@ -155,11 +155,11 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
       <p>Ordens compatíveis são negociadas automaticamente se houver saldo para o valor e os impostos e se os bens ou serviços estiverem disponíveis. O restante fica em aberto.</p>
       <p>Prioridade · {prioridadesMercado[regras.prioridade]}<br />Preço-base · {precosMercado[regras.preco]}</p>
     </details>
-    {compraBanco && <details><summary>Comprar do banco</summary>
-      <p>Use as tarifas de balcão das suas companhias. O pagamento vai integralmente ao banco.</p>
-      {proprias.length > 1 && <label>Minha companhia<select value={compraBanco.companhia.id}
+    {compraBanco && <details><summary>Comprar no balcão à distância</summary>
+      <p>Use a tarifa de balcão das companhias que você controla, opera ou nas quais tem a quantidade exigida de cotas.</p>
+      {balcoes.length > 1 && <label>Companhia<select value={compraBanco.companhia.id}
         onChange={(e) => setCompanhiaBanco(Number(e.target.value))}>
-        {proprias.map(({ companhia }) => <option key={companhia.id} value={companhia.id}>
+        {balcoes.map(({ companhia }) => <option key={companhia.id} value={companhia.id}>
           {nomeTitulo(companhia.id)} · {companhia.posX + 1},{companhia.posY + 1}
         </option>)}
       </select></label>}

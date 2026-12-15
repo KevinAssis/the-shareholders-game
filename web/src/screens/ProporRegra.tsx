@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { bloqueiaCasasDoBancoPorCompanhia, camposDeTitulo, configuracaoPadrao, periodosJuros, regrasDeTitulo, regrasMercadoPadrao,
-  regrasNumericas, valorRegraDeTitulo, type AcaoPartida,
-  type CampoRegraDeTitulo, type CampoRegraNumerica, type Configuracao, type ImpostosConfigurados,
+  regrasNumericas, regrasBooleanas, modosNiveisAtaque, valorRegraDeTitulo, type AcaoPartida,
+  type CampoRegraBooleana, type CampoRegraDeTitulo, type CampoRegraNumerica, type Configuracao, type ImpostosConfigurados,
   type MudancaRegra, type PeriodicidadeJuros, type RegrasMercado, type Titulo, type TituloBase } from '@core'
 import { CamposRegrasMercado } from './CamposRegrasMercado.tsx'
 import { ConfigImpostos } from './ConfigImpostos.tsx'
@@ -10,7 +10,8 @@ import { DiferencasImpostos } from './ResumoVotoRegra.tsx'
 import { diferencasImpostos } from './diferencasImpostos.ts'
 
 const numeros = Object.keys(regrasNumericas) as CampoRegraNumerica[]
-type Opcao = CampoRegraNumerica | 'ALUGUEL' | 'PERIODICIDADE' | 'MERCADO' | 'CASAS_DO_BANCO' | 'IMPOSTOS' | 'TITULO' | 'BENEFICIO_SOCIAL'
+const booleanas = Object.keys(regrasBooleanas) as CampoRegraBooleana[]
+type Opcao = CampoRegraNumerica | CampoRegraBooleana | 'NIVEIS_ATAQUE' | 'ALUGUEL' | 'PERIODICIDADE' | 'MERCADO' | 'CASAS_DO_BANCO' | 'IMPOSTOS' | 'TITULO' | 'BENEFICIO_SOCIAL'
 
 export function ProporRegra({ config, titulos, bases, travado, executar }: {
   config: Configuracao
@@ -42,6 +43,7 @@ export function ProporRegra({ config, titulos, bases, travado, executar }: {
     (item.id === tituloId || rotuloTitulo(item).toLocaleLowerCase('pt-BR').includes(termo.trim().toLocaleLowerCase('pt-BR')))).slice(0, 60) : []
   if (porTitulo && titulo && camposDisponiveis(titulo).length && !opcoesTitulo.includes(titulo)) opcoesTitulo.unshift(titulo)
   const definicao = opcao in regrasNumericas ? regrasNumericas[opcao as CampoRegraNumerica] : undefined
+  const campoBooleano = booleanas.find((campo) => campo === opcao)
   const numero = Number(valor)
   const atualTitulo = titulo && valorRegraDeTitulo(titulo, campoTitulo, bases.get(titulo.tituloBaseId))
   const atualNumero = config[opcao as CampoRegraNumerica] ?? configuracaoPadrao[opcao as CampoRegraNumerica]
@@ -54,6 +56,7 @@ export function ProporRegra({ config, titulos, bases, travado, executar }: {
     e.preventDefault()
     let regra: MudancaRegra
     switch (opcao) {
+      case 'NIVEIS_ATAQUE': regra = { tipo: 'NIVEIS_ATAQUE', valor: valor as keyof typeof modosNiveisAtaque }; break
       case 'ALUGUEL': regra = { tipo: 'ALUGUEL', valor: valor as Configuracao['aluguel'] }; break
       case 'PERIODICIDADE': regra = { tipo: 'PERIODICIDADE', valor: valor as PeriodicidadeJuros }; break
       case 'CASAS_DO_BANCO':
@@ -73,7 +76,8 @@ export function ProporRegra({ config, titulos, bases, travado, executar }: {
         if (!titulo) return
         regra = { tipo: 'TITULO', tituloId: titulo.id, campo: campoTitulo, valor: numero }
         break
-      default: regra = { tipo: 'NUMERO', campo: opcao, valor: numero }
+      default: regra = campoBooleano ? { tipo: 'OPCAO', campo: campoBooleano, valor: valor === 'sim' } :
+        { tipo: 'NUMERO', campo: opcao as CampoRegraNumerica, valor: numero }
     }
     if (await executar({ tipo: 'VOTO', assunto: 'REGRA', regra })) {
       setValor('')
@@ -95,12 +99,29 @@ export function ProporRegra({ config, titulos, bases, travado, executar }: {
       <option value="MERCADO">Negociação automática no mercado</option>
       <option value="CASAS_DO_BANCO">Construção pelo banco nos níveis com dono</option>
       <option value="IMPOSTOS">Alíquotas de imposto</option>
+      <option value="NIVEIS_ATAQUE">Comparação de níveis no combate</option>
+      {booleanas.map((campo) => <option key={campo} value={campo}>{regrasBooleanas[campo]}</option>)}
       {numeros.map((campo) => <option key={campo} value={campo}>{regrasNumericas[campo].nome}</option>)}
       <option value="BENEFICIO_SOCIAL">Benefício social</option>
       <option value="TITULO">Valor-base, tarifa ou repasse de um título</option>
     </select></label>
+    {campoBooleano && <>
+      <p>Em vigor · {config[campoBooleano] ? 'Ativada' : 'Desativada'}</p>
+      <label>Nova opção<select required value={valor} onChange={(e) => setValor(e.target.value)}>
+        <option value="">Selecione</option>
+        <option value="sim" disabled={config[campoBooleano] === true}>Ativar</option>
+        <option value="nao" disabled={config[campoBooleano] !== true}>Desativar</option>
+      </select></label>
+    </>}
+    {opcao === 'NIVEIS_ATAQUE' && <label>Comparação de níveis<select required value={valor} onChange={(e) => setValor(e.target.value)}>
+      <option value="">Selecione</option>
+      {Object.entries(modosNiveisAtaque).map(([modo, nome]) =>
+        <option key={modo} value={modo} disabled={modo === (config.regraNiveisAtaque ?? 'IGNORAR')}>{nome}</option>)}
+    </select></label>}
     {definicao && <>
       <p>Em vigor · {definicao.unidade === 'centavos' ? dinheiro(atualNumero ?? 0) : `${numeroDePainel(atualNumero ?? 0)} ${definicao.unidade}`}</p>
+      {opcao === 'segundosPorTurno' && <p>Vale a partir do próximo turno. Zero desativa o relógio.</p>}
+      {opcao === 'cotasParaBalcao' && <p>Zero desativa o acesso por cotas.</p>}
       {opcao === 'intervaloOlimpiadas' && <p>Zero desativa as próximas edições. Mudanças nas Olimpíadas valem a partir da rodada seguinte.</p>}
       {opcao === 'bonusInicioCentavos' && <p>O novo valor-base vale para as próximas passagens pelo Início após a aprovação. Zero desativa o bônus.</p>}
       <label>Novo valor ({definicao.unidade})<input type="number" required value={valor} onChange={(e) => setValor(e.target.value)}

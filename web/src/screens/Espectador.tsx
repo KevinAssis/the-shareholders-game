@@ -1,81 +1,26 @@
 import { CAMINHO_BANCO } from '../repositories/backend.ts'
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { periodosJuros, type EstadoEspectador, type JogadorEspectador } from '@core'
+import { periodosJuros, type EstadoEspectador } from '@core'
 import { espectador } from '../repositories/jogo.ts'
 import { escutarJogo } from '../repositories/websocket.ts'
 import { mensagemErro } from '../repositories/http.ts'
-import { corDoTexto } from '../preferencias/cores.ts'
+import { Placar, coresPeoes, type EntradaPlacar } from './Placar.tsx'
+import { usePreferencias } from '../preferencias/store.ts'
 import { BotaoPreferencias } from '../preferencias/BotaoPreferencias.tsx'
 import { dinheiro, dinheiroCompleto, numeroDePainel, nomeCasa, rotuloCasas, rotuloDefesas } from './formatos.ts'
 import { numerarPassos, Relogio, useTrilha } from './Movimentos.tsx'
 import { Tabuleiro } from './Tabuleiro.tsx'
 import { LegendaIndicadores, ResumoCasas, ResumoDefesas } from './Construcoes.tsx'
 
-const coresPeoes = ['#4c38b1', '#a63352', '#087282', '#8a4807', '#276046', '#732382', '#175493', '#87412d']
 const fases = { DADO: 'Aguardando dados', AJUSTE: 'Decidindo o direito de movimento', CAMINHO: 'Escolhendo trajeto', ENCERRAR: 'Finalizando turno' }
 const larguraMinimaPlacar = 25
 const larguraMaximaPlacar = 65
 
-type EntradaPlacar = JogadorEspectador & { numero: number; cor: string; local: string }
-
-function Placar({ id, recolhido, entradas, jogadorDaVez }: {
-  id: string; recolhido: boolean; entradas: EntradaPlacar[]; jogadorDaVez?: number
-}) {
-  const [altura, setAltura] = useState(window.innerHeight)
-  const [pagina, setPagina] = useState(0)
-  const quantidade = Math.max(3, Math.min(12, Math.floor((altura - 265) / 53)))
-  const paginas = Math.max(1, Math.ceil(entradas.length / quantidade))
-  const exibida = pagina % paginas
-
-  useEffect(() => {
-    const redimensionar = () => setAltura(window.innerHeight)
-    window.addEventListener('resize', redimensionar)
-    return () => window.removeEventListener('resize', redimensionar)
-  }, [])
-
-  useEffect(() => {
-    if (recolhido || paginas <= 1) return
-    const intervalo = setInterval(() => setPagina((anterior) => (anterior + 1) % paginas), 12_000)
-    return () => clearInterval(intervalo)
-  }, [paginas, recolhido])
-
-  return <section id={id} className="painel espectador-placar" hidden={recolhido}>
-    <div className="cabecalho-painel"><h2>Placar</h2>
-      <span>{entradas.length} {entradas.length === 1 ? 'jogador' : 'jogadores'}</span>
-    </div>
-    {entradas.length === 0 ? <p>Aguardando jogadores.</p> : <div className="espectador-placar-rolagem">
-      <table>
-        <thead><tr><th scope="col">Jogador</th><th scope="col">Casas</th><th scope="col">Patrimônio</th>
-          <th scope="col">Saldo</th><th scope="col">Dívida total</th></tr></thead>
-        <tbody>{entradas.slice(exibida * quantidade, (exibida + 1) * quantidade).map((item, indice) =>
-          <tr key={item.jogadorId} className={jogadorDaVez === item.jogadorId ? 'jogador-da-vez' : undefined}>
-            <th scope="row"><div className="espectador-jogador">
-              <span className="espectador-peao" style={{ '--cor-marcador': item.cor,
-                '--texto-marcador': corDoTexto(item.cor) } as CSSProperties}>{item.numero}</span>
-              <div>
-                <strong>{exibida * quantidade + indice + 1}º · {item.nome}{item.bot && ' · Bot'}</strong>
-                <span className="espectador-local" title={item.local}>{item.local}</span>
-                <small>{item.titulos} tít. · {item.defesas} def. {item.jogada?.resultado !== undefined && <> · Dado {item.jogada.resultado}</>}</small>
-              </div>
-            </div></th>
-            <td>{item.casas}</td>
-            <td className="valor-patrimonio">{dinheiro(item.patrimonioCentavos)}</td>
-            <td>{dinheiro(item.saldoCentavos)}</td>
-            <td>{dinheiro(item.dividasCentavos)}</td>
-          </tr>)}</tbody>
-      </table>
-    </div>}
-    {paginas > 1 && <div className="botoes espectador-paginacao">
-      <button aria-label="Página anterior do placar" onClick={() => setPagina((exibida + paginas - 1) % paginas)}>‹</button>
-      <span>{exibida + 1} / {paginas}</span>
-      <button aria-label="Próxima página do placar" onClick={() => setPagina((exibida + 1) % paginas)}>›</button>
-    </div>}
-  </section>
-}
-
 function PaineisEspectador({ children, placarId, placarRecolhido, entradas, jogadorDaVez }: {
   children: ReactNode; placarId: string; placarRecolhido: boolean; entradas: EntradaPlacar[]; jogadorDaVez?: number
 }) {
+  const completo = usePreferencias(({ dados }) => dados.placarCompleto)
+  const atualizar = usePreferencias(({ atualizar }) => atualizar)
   const [largura, setLargura] = useState(41)
   const grade = useRef<HTMLDivElement>(null)
   const inicio = useRef<{ id: number; x: number; porcentagem: number; disponivel: number }>(null)
@@ -110,7 +55,8 @@ function PaineisEspectador({ children, placarId, placarRecolhido, entradas, joga
         inicio.current = { id: e.pointerId, x: e.clientX, porcentagem: largura, disponivel }
         e.currentTarget.setPointerCapture(e.pointerId)
       }} onLostPointerCapture={(e) => terminarArraste(e.pointerId)} />}
-    <Placar id={placarId} recolhido={placarRecolhido} entradas={entradas} jogadorDaVez={jogadorDaVez} />
+    <Placar id={placarId} recolhido={placarRecolhido} entradas={entradas} jogadorDaVez={jogadorDaVez}
+      completo={completo} alternar={() => atualizar({ placarCompleto: !completo })} />
   </div>
 }
 

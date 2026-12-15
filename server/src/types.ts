@@ -1,4 +1,4 @@
-import type { MensagemChat, Movimento, Admissao, Alteracao, CandidaturaOlimpica, Carteira, ContratoOperacao, GradeProposta, Jogada, JogadorDTO, Jogo, Leilao, OfertaSeguro, Olimpiadas, Ordem, Placar, Proposta, ResultadoLeilao, Titulo, Turno, Voto, VotoBot } from "@core";
+import type { MensagemChat, Movimento, Configuracao, Admissao, Alteracao, CandidaturaOlimpica, Carteira, ContratoOperacao, GradeProposta, GrupoEdicao, Jogada, JogadorDTO, Jogo, Leilao, OfertaSeguro, Olimpiadas, Ordem, Placar, Proposta, ResultadoLeilao, Titulo, Turno, Voto, VotoBot } from "@core";
 
 export interface JogadorRecord extends JogadorDTO {
   senhaHash: string;
@@ -19,6 +19,11 @@ export interface JogoRecord extends Omit<Jogo, "tabuleiro" | "mapa"> {
   seguros?: OfertaSeguro[];
   proximoSeguro?: number;
   grades?: GradeProposta[];
+  edicaoCoordenada?: boolean;
+  pendenciasEdicao?: Partial<Record<GrupoEdicao, string>>;
+  propostaAprovadaId?: number;
+  configuracaoDoMapa?: Configuracao;
+  mapasPorProposta?: Record<number, { titulos: Titulo[]; revisaoMapa?: number; configuracao: Configuracao }>;
   dimensoes?: { largura: number; altura: number };
   turno?: Turno;
   jogaramNaRodada?: number[];
@@ -26,6 +31,7 @@ export interface JogoRecord extends Omit<Jogo, "tabuleiro" | "mapa"> {
   mediasBonusInicio?: number[];
   inflacao?: number;
   olimpiadas?: Olimpiadas;
+  rodadaOlimpicaComprometida?: number;
   candidaturasOlimpicas?: CandidaturaOlimpica[];
   leilao?: Pick<Leilao, "tituloId" | "rodada" | "minimoCentavos"> & { lances: { jogadorId: number; valorCentavos: number }[] };
   resultadoLeilao?: ResultadoLeilao;

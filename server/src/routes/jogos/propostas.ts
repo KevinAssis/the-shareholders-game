@@ -22,7 +22,7 @@ export function propostasRouter(ctx: RouteContext): Router {
     }
     if (jogo.configuracao) {
       let grades = jogo.grades ?? [];
-      if (!grades.length || grades.some((grade) => !grade.editadaManualmente && temBlocoInvalido(grade.celulas))) {
+      if (!jogo.edicaoCoordenada && (!grades.length || grades.some((grade) => !grade.editadaManualmente && temBlocoInvalido(grade.celulas)))) {
         grades = renovarGrades(jogo.configuracao, grades);
         saveJogo(ctx.state, { ...jogo, grades });
       }

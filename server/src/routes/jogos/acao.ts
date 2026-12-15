@@ -11,27 +11,31 @@ export function acaoRouter(ctx: RouteContext): Router {
   const router = Router();
   router.post("/:id/acoes", (req, res) => {
     const id = Number(req.params.id);
-    const atual = ctx.state.jogos.get(id);
+    let atual = ctx.state.jogos.get(id);
     if (!atual) {
       res.status(404).json({ erro: "jogo não encontrado" });
       return;
     }
     const jogadorId = lerSessao(req.get("authorization"), id);
-    const jogo = structuredClone(atual);
-    const jogador = jogo.jogadores.find((j) => j.id === jogadorId);
-    if (!jogador) {
+    if (!atual.jogadores.some((j) => j.id === jogadorId)) {
       res.status(401).json({ erro: "entre no jogo novamente" });
       return;
     }
-    if (!jogo.ativo) {
+    if (!atual.ativo) {
       res.status(409).json({ erro: "aprove um tabuleiro primeiro" });
       return;
     }
+    const tipoAcao = req.body?.tipo;
+    const independenteDoTurno = ["ORDEM", "CANCELAR_ORDEM", "ACOMPANHAR_REFERENCIA", "NEGOCIAR", "COMPRAR_DO_BANCO"].includes(tipoAcao);
     if (expirarTurno(ctx, atual)) {
-      return void res.status(409).json({ erro: "tempo esgotado. A vez passou para o próximo jogador" });
+      if (!independenteDoTurno) {
+        return void res.status(409).json({ erro: "tempo esgotado. A vez passou para o próximo jogador" });
+      }
+      atual = ctx.state.jogos.get(id)!;
     }
-    if (req.body?.versao !== undefined && req.body.versao !== jogo.versao &&
-        !["ORDEM", "CANCELAR_ORDEM", "ACOMPANHAR_REFERENCIA", "NEGOCIAR"].includes(req.body.tipo)) {
+    const jogo = structuredClone(atual);
+    const jogador = jogo.jogadores.find((j) => j.id === jogadorId)!;
+    if (req.body?.versao !== undefined && req.body.versao !== jogo.versao && !independenteDoTurno) {
       return void res.status(409).json({ erro: "a partida mudou. Confira o estado atualizado e tente novamente" });
     }
     try {

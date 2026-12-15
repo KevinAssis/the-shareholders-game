@@ -4,16 +4,17 @@ import { adicionalConstrucao, bloqueiaCasasDoBancoPorCompanhia, contagemCasas, c
   type EstadoPartida, type NivelCasa, type Titulo, type TituloBase } from '@core'
 import { dinheiro, numeroDePainel } from './formatos.ts'
 
-export function RetornoTitulo({ titulo, estado, titulos, bases, meuId }: {
+export function RetornoTitulo({ titulo, estado, titulos, bases, meuId, abertoInicial = false }: {
   titulo: Titulo
   estado: EstadoPartida
   titulos: Titulo[]
   bases: Map<number, TituloBase>
   meuId: number
+  abertoInicial?: boolean
 }) {
   const [nivel, setNivel] = useState<NivelCasa>(1)
   const [quantidade, setQuantidade] = useState(1)
-  const [aberto, setAberto] = useState(false)
+  const [aberto, setAberto] = useState(abertoInicial)
   const indice = estado.economia?.indice ?? 1
   const configuracao = estado.configuracao
   const historico = titulo.historico
@@ -60,7 +61,7 @@ export function RetornoTitulo({ titulo, estado, titulos, bases, meuId }: {
 
   if (!configuracao?.acompanharTitulos && recuperacao === undefined) return null
 
-  return <details className="retorno-titulo" onToggle={(event) => setAberto(event.currentTarget.open)}>
+  return <details className="retorno-titulo" open={aberto} onToggle={(event) => setAberto(event.currentTarget.open)}>
     <summary>Histórico e retorno</summary>
     {aberto && <>
       {configuracao?.acompanharTitulos && <>
@@ -71,7 +72,7 @@ export function RetornoTitulo({ titulo, estado, titulos, bases, meuId }: {
           {investimento && <> · Seu investimento {dinheiro(investimento.investimentosCentavos)}
             {' · '}Seu retorno registrado {dinheiro(investimento.receitasCentavos + investimento.vendasCentavos)}</>}
         </p>
-        {participantes.size > 0 && <details><summary>Exibir por jogador</summary>
+        {participantes.size > 0 && <details open={abertoInicial}><summary>Exibir por jogador</summary>
           <ul>{[...participantes].map((id) => {
             const dados = historico?.porJogador[+id]
             return <li key={id}><strong>{estado.jogadores.find((pessoa) => pessoa.id === +id)?.nome ?? `Jogador #${id}`}</strong>

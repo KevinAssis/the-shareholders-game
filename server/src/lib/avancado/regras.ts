@@ -1,10 +1,11 @@
-import { bloqueiaCasasDoBancoPorCompanhia, camposDeTitulo, configuracaoPadrao, periodosJuros, regrasDeTitulo, regrasMercadoPadrao, regrasNumericas, valorRegraDeTitulo,
+import { bloqueiaCasasDoBancoPorCompanhia, camposDeTitulo, configuracaoPadrao, periodosJuros, regrasDeTitulo, regrasMercadoPadrao, regrasNumericas, regrasBooleanas, modosNiveisAtaque, valorRegraDeTitulo,
   type Configuracao, type MudancaRegra } from "@core";
 import type { JogoRecord } from "../../types.ts";
 import { catalogo } from "../catalogo.ts";
 import { jurosPorMinuto } from "../partida/carteira.ts";
 import { exigir, tituloPorId, type ContextoPartida } from "../partida/estado.ts";
 import { validarImpostos, validarRegrasMercado } from "./configuracao.ts";
+import { rodadaParaCandidatura } from "./olimpiadas.ts";
 import { economia } from "./economia.ts";
 
 function conferirNumero(valor: number, minimo: number, maximo: number, inteiro: boolean): void {
@@ -25,6 +26,12 @@ export function validarRegra(jogo: JogoRecord, regra?: MudancaRegra): MudancaReg
       conferirNumero(regra.valor, minimo, maximo, definicao.unidade !== "%");
       return { tipo: "NUMERO", campo: regra.campo, valor: regra.valor };
     }
+    case "OPCAO":
+      exigir(Object.hasOwn(regrasBooleanas, regra.campo) && typeof regra.valor === "boolean", "opção inválida");
+      return { tipo: "OPCAO", campo: regra.campo, valor: regra.valor };
+    case "NIVEIS_ATAQUE":
+      exigir(Object.hasOwn(modosNiveisAtaque, regra.valor), "regra de níveis de ataque inválida");
+      return { tipo: "NIVEIS_ATAQUE", valor: regra.valor };
     case "ALUGUEL":
       exigir(regra.valor === "LOGARITMICO" || regra.valor === "EXPONENCIAL", "fórmula de aluguel inválida");
       return { tipo: "ALUGUEL", valor: regra.valor };
@@ -54,6 +61,7 @@ export function validarRegra(jogo: JogoRecord, regra?: MudancaRegra): MudancaReg
 
 export function chaveRegra(regra: MudancaRegra): string {
   if (regra.tipo === "TITULO") return `${regra.tipo}:${regra.tituloId}:${regra.campo}`;
+  if (regra.tipo === "OPCAO") return regra.campo;
   if (regra.tipo !== "NUMERO") return regra.tipo;
   return regra.campo === "metaInflacao" || regra.campo === "limiteInflacao" ? "INFLACAO" : regra.campo;
 }
@@ -63,6 +71,8 @@ export function regraAnterior(jogo: JogoRecord, regra: MudancaRegra): MudancaReg
   switch (regra.tipo) {
     case "NUMERO":
       return { ...regra, valor: config[regra.campo] ?? configuracaoPadrao[regra.campo] ?? 0 };
+    case "OPCAO": return { ...regra, valor: config[regra.campo] ?? false };
+    case "NIVEIS_ATAQUE": return { ...regra, valor: config.regraNiveisAtaque ?? "IGNORAR" };
     case "ALUGUEL": return { ...regra, valor: config.aluguel };
     case "PERIODICIDADE": return { ...regra, valor: config.periodicidadeJuros ?? configuracaoPadrao.periodicidadeJuros };
     case "MERCADO": return { ...regra, valor: config.mercado ?? regrasMercadoPadrao };
@@ -85,7 +95,10 @@ export function aplicarRegra(ctx: ContextoPartida, regra: MudancaRegra): void {
   }
 
   const config: Configuracao = { ...configuracaoPadrao, ...jogo.configuracao };
-  if (regra.tipo === "PERIODICIDADE" || (regra.tipo === "NUMERO" && (chaveRegra(regra) === "INFLACAO" || regra.campo === "intervaloJurosSazonais" || regra.campo === "adicionalJurosSazonais"))) {
+  const camposDeJuros = ["intervaloJurosSazonais", "adicionalJurosSazonais", "carenciaJurosAntigos",
+    "adicionalJurosAntigos", "tetoJurosAntigos"];
+  if (regra.tipo === "PERIODICIDADE" || (regra.tipo === "NUMERO" &&
+      (chaveRegra(regra) === "INFLACAO" || camposDeJuros.includes(regra.campo)))) {
     const { juros } = economia(jogo);
     for (const { partida } of jogo.jogadores) {
       if (!partida) continue;
@@ -95,8 +108,24 @@ export function aplicarRegra(ctx: ContextoPartida, regra: MudancaRegra): void {
       }
     }
   }
+  if ((regra.tipo === "OPCAO" && regra.campo === "candidaturaOlimpiadas") ||
+      (regra.tipo === "NUMERO" && regra.campo === "intervaloOlimpiadas")) {
+    jogo.rodadaOlimpicaComprometida = rodadaParaCandidatura(jogo);
+  }
   switch (regra.tipo) {
-    case "NUMERO": config[regra.campo] = regra.valor; break;
+    case "NUMERO":
+      config[regra.campo] = regra.valor;
+      if (regra.campo === "janelaBonusInicio" && jogo.mediasBonusInicio) {
+        jogo.mediasBonusInicio = regra.valor > 0 ? jogo.mediasBonusInicio.slice(-regra.valor) : undefined;
+      }
+      break;
+    case "OPCAO":
+      config[regra.campo] = regra.valor;
+      if (regra.campo === "beneficioComArrecadacao" && regra.valor) {
+        jogo.tesouroSocial ??= config.saldoInicialTesouroSocialCentavos ?? 0;
+      }
+      break;
+    case "NIVEIS_ATAQUE": config.regraNiveisAtaque = regra.valor; break;
     case "ALUGUEL": config.aluguel = regra.valor; break;
     case "PERIODICIDADE": config.periodicidadeJuros = regra.valor; break;
     case "MERCADO": config.mercado = regra.valor; break;
@@ -104,4 +133,9 @@ export function aplicarRegra(ctx: ContextoPartida, regra: MudancaRegra): void {
     case "IMPOSTOS": config.impostos = regra.valor; break;
   }
   jogo.configuracao = config;
+  if (regra.tipo === "OPCAO" && regra.campo === "indiceComReservas") {
+    const medidas = economia(jogo);
+    jogo.mediaAnterior = medidas.mediaMonetariaCentavos ?? medidas.mediaCentavos;
+    jogo.mediasBonusInicio = undefined;
+  }
 }

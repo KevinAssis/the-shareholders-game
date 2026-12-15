@@ -28,6 +28,32 @@ export function escutarJogo(id: number, atualizar: () => void, canal: 'partida' 
   }
 }
 
+export function escutarPresenca(id: number, token: string | undefined, atualizar: (ids: number[]) => void): () => void {
+  const url = `${ORIGIN.replace(/^http/, 'ws')}${BASE_URL}/ws?jogo=${id}&canal=presenca`
+  let socket: WebSocket
+  let reconectar: ReturnType<typeof setTimeout>
+  let parado = false
+
+  function conectar() {
+    socket = new WebSocket(url)
+    socket.onopen = () => { if (token && !parado) socket.send(JSON.stringify({ token })) }
+    socket.onmessage = ({ data }) => { if (!parado) atualizar(JSON.parse(data).jogadores) }
+    socket.onerror = () => socket.close()
+    socket.onclose = () => {
+      if (parado) return
+      atualizar([])
+      reconectar = setTimeout(conectar, 1800)
+    }
+  }
+
+  conectar()
+  return () => {
+    parado = true
+    clearTimeout(reconectar)
+    socket.close()
+  }
+}
+
 export function executarBotsNoNavegador(id: number, token: string): () => void {
   const url = `${ORIGIN.replace(/^http/, 'ws')}${BASE_URL}/ws?jogo=${id}&executarBots=1`
   let socket: WebSocket

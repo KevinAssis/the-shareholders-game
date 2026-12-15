@@ -7,7 +7,7 @@ export function RegrasDaPartida({ configuracao }: { configuracao?: Configuracao 
   return <details className="regras-partida">
     <summary>Regras e configurações da partida</summary>
     {config ? <>
-      <p>Consulte os cálculos e a configuração em vigor. As opções de montagem mostram como o tabuleiro foi gerado. Abra os botões de ajuda para ver o efeito de cada opção.</p>
+      <p>Consulte os cálculos e a configuração em vigor. O sorteio inicial, os saldos de partida e as opções de geração do tabuleiro são definidos na preparação. Durante a partida, use as votações para propor mudanças nas regras em vigor.</p>
       <AjudaCalculos config={config} />
       <details><summary>Configuração usada</summary>
         <CamposConfiguracaoPartida config={config} />

@@ -19,6 +19,7 @@ interface PedidoServico {
   tarifaAtual: number;
   mercado: Economia;
   balcao: boolean;
+  aVista?: boolean;
 }
 
 function validarServico(ctx: ContextoPartida, pedido: PedidoServico) {
@@ -51,7 +52,7 @@ export function prestarServico(ctx: ContextoPartida, pedido: PedidoServico, simu
   const banco = balcao && podeComprarDaCompanhia(companhia, ctx.jogador.id);
   const motivo = `${banco ? "Banco" : balcao ? "Balcão" : "Mercado"} · ${produto}`;
   const transacao = balcao && produto === "CASA" ? "CONSTRUCAO_BALCAO" : transacoes[produto];
-  const opcoes = { exigirSaldo: !balcao, simular };
+  const opcoes = { exigirSaldo: !balcao || pedido.aVista, simular };
   if (banco) cobrarBanco(ctx, companhia, valor, motivo, transacao, simular);
   else if (produto === "DEMOLICAO") receita(ctx, companhia, valor, motivo, transacao, opcoes);
   else pagarFornecedor(ctx, companhia, valor, motivo, transacao, opcoes);

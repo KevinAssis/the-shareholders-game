@@ -21,10 +21,10 @@ function capacidade(largura: number, altura: number): number {
   return largura * altura - Math.floor(largura / 2) * Math.floor(altura / 2);
 }
 
-export function renovarGrades(config: Configuracao, anteriores: readonly GradeProposta[]): GradeProposta[] {
+export function renovarGrades(config: Configuracao, anteriores: readonly GradeProposta[], preservar: readonly (number | undefined)[] = [], guardarConfiguracao = false): GradeProposta[] {
   const ultimoId = anteriores.reduce((maior, grade) => Math.max(maior, grade.id), 0);
-  return [...anteriores.filter((grade) => grade.editadaManualmente),
-    ...gerarGrades(config).map((grade) => ({ ...grade, id: grade.id + ultimoId }))];
+  return [...anteriores.filter((grade) => grade.editadaManualmente || preservar.includes(grade.id)),
+    ...gerarGrades(config).map((grade) => ({ ...grade, id: grade.id + ultimoId, configuracaoDaProposta: guardarConfiguracao ? config : undefined }))];
 }
 
 export function gerarGrades(config: Configuracao): GradeProposta[] {

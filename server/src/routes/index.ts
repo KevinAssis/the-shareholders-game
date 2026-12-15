@@ -26,6 +26,7 @@ import { acaoRouter } from "./jogos/acao.ts";
 
 import { configuracaoRouter } from "./jogos/configuracao.ts";
 import { botsRouter } from "./jogos/bots.ts";
+import { edicaoRouter } from "./jogos/edicao.ts";
 import { iniciarRouter } from "./jogos/iniciar.ts";
 
 // Monta todos os endpoints sob /api. Cada arquivo em routes/ é um endpoint
@@ -42,6 +43,7 @@ export function registerRoutes(app: Express, ctx: RouteContext): void {
     acaoRouter(ctx),
     propostasRouter(ctx),
     configuracaoRouter(ctx),
+    edicaoRouter(ctx),
     iniciarRouter(ctx),
     aprovarPropostaRouter(ctx),
     editarTabuleiroRouter(ctx),

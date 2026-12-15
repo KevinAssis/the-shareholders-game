@@ -79,9 +79,10 @@ export function cobrarBanco(ctx: ContextoPartida, companhia: Titulo, valor: numb
   if (!simular) cobrar(ctx, null, valor, motivo, transacao, companhia);
 }
 
-export function cobrarNoBalcao(ctx: ContextoPartida, companhia: Titulo, valor: number, motivo: string, transacao: TransacaoTributavel): void {
+export function cobrarNoBalcao(ctx: ContextoPartida, companhia: Titulo, valor: number, motivo: string, transacao: TransacaoTributavel,
+  exigirSaldo = false): void {
   if (podeComprarDaCompanhia(companhia, ctx.jogador.id)) cobrarBanco(ctx, companhia, valor, `${motivo} · Banco`, transacao);
-  else receita(ctx, companhia, valor, motivo, transacao);
+  else receita(ctx, companhia, valor, motivo, transacao, { exigirSaldo });
 }
 
 export function aluguelComCobertura(ctx: ContextoPartida, titulo: Titulo, seguradora: Titulo | undefined, valor: number, cobertura: number): void {

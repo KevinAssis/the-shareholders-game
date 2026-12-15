@@ -6,6 +6,7 @@ import { validarRegra } from "../../lib/avancado/regras.ts";
 import { AcaoInvalida, subtipo } from "../../lib/partida/estado.ts";
 import { toPublicJogo } from "../../lib/public.ts";
 import { saveJogo } from "../../storage.ts";
+import { exigirEdicao } from "./edicao.ts";
 import type { RouteContext } from "../context.ts";
 
 export function editarTabuleiroRouter(ctx: RouteContext): Router {
@@ -14,6 +15,7 @@ export function editarTabuleiroRouter(ctx: RouteContext): Router {
     const jogo = ctx.state.jogos.get(Number(req.params.id));
     if (!jogo) return void res.status(404).json({ erro: "jogo não encontrado" });
     if (jogo.ativo || jogo.encerrado) return void res.status(409).json({ erro: "a partida já começou" });
+    if (!exigirEdicao(ctx, jogo, req, res, "propostas")) return;
     const grades = jogo.grades ?? [];
     const origemId = Number(req.params.propostaId);
     const origem = grades.find(({ id }) => id === origemId);
@@ -34,7 +36,7 @@ export function editarTabuleiroRouter(ctx: RouteContext): Router {
     if (existente) return void res.json(existente);
     if (!origem) return void res.status(409).json({ erro: "a proposta de origem foi substituída" });
     try {
-      configuracaoDaGrade(jogo.configuracao, celulas.length, jogo.jogadores.filter(({ bot }) => !bot).length);
+      configuracaoDaGrade(grade.configuracaoDaProposta ?? jogo.configuracao, celulas.length, jogo.jogadores.filter(({ bot }) => !bot).length);
     } catch (error) {
       if (!(error instanceof AcaoInvalida)) throw error;
       return void res.status(400).json({ erro: error.message });
@@ -46,7 +48,7 @@ export function editarTabuleiroRouter(ctx: RouteContext): Router {
       return void res.status(400).json({ erro: "todas as casas precisam estar conectadas pelos lados" });
     }
     const id = 1 + grades.reduce((maior, item) => Math.max(maior, item.id), 0);
-    const editada = { ...origem, id, celulas, editadaManualmente: true, propostaOrigemId: origemId };
+    const editada = { ...origem, configuracaoDaProposta: origem.configuracaoDaProposta ?? jogo.configuracao, id, celulas, editadaManualmente: true, propostaOrigemId: origemId };
     saveJogo(ctx.state, { ...jogo, grades: [...grades, editada] });
     ctx.broadcast({ tipo: "proposta-editada", idJogo: jogo.id });
     res.json(editada);
@@ -58,6 +60,7 @@ export function editarTabuleiroRouter(ctx: RouteContext): Router {
     if (!jogo.preparado || jogo.ativo || jogo.encerrado || !jogo.dimensoes) {
       return void res.status(409).json({ erro: "a troca vale para tabuleiros aprovados antes do início da partida" });
     }
+    if (!exigirEdicao(ctx, jogo, req, res, "titulos")) return;
     const { primeiroId, segundoId, revisao } = req.body ?? {};
     if (revisao !== (jogo.revisaoMapa ?? jogo.titulos[0]?.id)) {
       return void res.status(409).json({ erro: "o tabuleiro mudou. Recarregue e selecione os títulos novamente" });
@@ -81,6 +84,7 @@ export function editarTabuleiroRouter(ctx: RouteContext): Router {
     if (!jogo.preparado || jogo.ativo || jogo.encerrado) {
       return void res.status(409).json({ erro: "edite o benefício no tabuleiro aprovado antes de iniciar a partida" });
     }
+    if (!exigirEdicao(ctx, jogo, req, res, "titulos")) return;
     const { revisao, valorCentavos, repasse } = req.body ?? {};
     if (revisao !== (jogo.revisaoMapa ?? jogo.titulos[0]?.id)) {
       return void res.status(409).json({ erro: "o tabuleiro mudou. Recarregue antes de editar o benefício" });

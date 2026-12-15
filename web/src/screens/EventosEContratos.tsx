@@ -18,6 +18,9 @@ export function EventosEContratos({ estado, bases, jogadorId, travado, executar 
   const [preco, setPreco] = useState('0')
   const [comissao, setComissao] = useState(20)
   const leilao = estado.leilao
+  const turnos = estado.turnosAteFimDaRodada
+  const prazo = turnos === undefined ? '' : turnos === 1 ? 'Falta terminar o turno atual.' :
+    `Faltam ${turnos} turnos, incluindo o atual.`
   const resultado = estado.resultadoLeilao
   const config = estado.configuracao
   const titulos = estado.titulos ?? []
@@ -46,7 +49,7 @@ export function EventosEContratos({ estado, bases, jogadorId, travado, executar 
         ? `${pessoa(resultado.vencedorId)} comprou por ${dinheiro(resultado.valorCentavos ?? 0)}` : 'Sem lance válido'}</p>}
       {leilao && <>
         <p><strong>{nomeTitulo(leilao.tituloId)}</strong> · Lance mínimo {dinheiro(leilao.minimoCentavos)} · {leilao.participantes} participantes</p>
-        <p>Os lances são fechados. No fim da rodada, vence o maior lance com saldo para o preço e o imposto. Em caso de empate, vale o enviado primeiro.</p>
+        <p><strong>{prazo}</strong> Os lances são fechados. No fim da rodada, vence o maior lance com saldo para o preço e o imposto. Em caso de empate, vale o enviado primeiro.</p>
         {leilao.seuLanceCentavos !== undefined && <p>Seu lance · {dinheiro(leilao.seuLanceCentavos)}</p>}
         <form onSubmit={(evento) => submeter({ tipo: 'LANCE_LEILAO', tituloId: leilao.tituloId, valorCentavos: centavos(lance) }, evento)}>
           <label>Seu lance em R$<input required inputMode="decimal" value={lance} onChange={(e) => setLance(e.target.value)} /></label>
@@ -60,7 +63,7 @@ export function EventosEContratos({ estado, bases, jogadorId, travado, executar 
     </section>}
     {estado.candidaturasOlimpicas !== undefined && <section className="registro painel-evento">
       <h3>Candidaturas às Olimpíadas</h3>
-      <p>Candidate uma cidade para a próxima rodada. Vence o maior patrocínio que puder ser pago. O desempate favorece a cidade com mais defesas e depois a candidatura mais antiga. Só a sede paga.</p>
+      <p><strong>{prazo}</strong> Candidate uma cidade para a próxima rodada. Vence o maior patrocínio que puder ser pago. O desempate favorece a cidade com mais defesas e depois a candidatura mais antiga. Só a sede paga.</p>
       {estado.candidaturasOlimpicas.map(({ jogadorId: id, tituloId, lanceCentavos }) => (
         <p key={id}>{pessoa(id)} · {nomeTitulo(tituloId)} · {dinheiro(lanceCentavos)}</p>
       ))}

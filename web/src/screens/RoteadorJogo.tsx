@@ -2,7 +2,7 @@ import { usePreferencias } from '../preferencias/store.ts'
 import { BotaoPreferencias } from '../preferencias/BotaoPreferencias.tsx'
 import { useEffect, useState } from 'react'
 import type { Jogo as DadosJogo } from '@core'
-import { escutarJogo } from '../repositories/websocket.ts'
+import { escutarJogo, escutarPresenca } from '../repositories/websocket.ts'
 import { enderecoEspectador, getById } from '../repositories/jogo.ts'
 import { consultarPeao } from '../repositories/jogador.ts'
 import { HttpError, mensagemErro } from '../repositories/http.ts'
@@ -23,6 +23,11 @@ export function RoteadorJogo({ jogo }: { jogo: DadosJogo }) {
   const [erro, setErro] = useState('')
   const [peao, setPeao] = useState<{ token: string; dados: Awaited<ReturnType<typeof consultarPeao>> }>()
   const token = jogador?.token
+  const [conectados, setConectados] = useState<number[]>([])
+
+  useEffect(() => {
+    if (!jogo.ativo) return escutarPresenca(jogo.id, token, setConectados)
+  }, [jogo.id, jogo.ativo, token])
 
   useEffect(() => {
     if (!token) return
@@ -39,11 +44,16 @@ export function RoteadorJogo({ jogo }: { jogo: DadosJogo }) {
   useEffect(() => {
     if (jogo.ativo) return
     let ativo = true
+    let ultimaLeitura = 0
     const parar = escutarJogo(jogo.id, () => {
+      const leitura = ++ultimaLeitura
       getById(jogo.id).then((atualizado) => {
-        if (ativo) useJogo.getState().selecionar(atualizado)
+        const atual = useJogo.getState().jogo
+        if (ativo && atual?.id === jogo.id && (atualizado.ativo || (!atual.ativo && leitura === ultimaLeitura))) {
+          useJogo.getState().selecionar(atualizado)
+        }
       }).catch((error) => {
-        if (!ativo) return
+        if (!ativo || leitura !== ultimaLeitura) return
         if (error instanceof HttpError && error.status === 404) {
           useJogador.getState().logoff()
           useJogo.getState().sair()
@@ -83,6 +93,13 @@ export function RoteadorJogo({ jogo }: { jogo: DadosJogo }) {
     {erro && <p role="alert" className="erro">{erro}</p>}
     {!jogador && <Login idJogo={jogo.id} cadastroAberto={!jogo.encerrado} emAndamento={jogo.ativo} />}
     {jogo.ativo && !jogador && <section className="painel"><RegrasDaPartida configuracao={jogo.configuracao} /></section>}
+    {!jogo.ativo && <section className="painel">
+      <h2>Jogadores conectados</h2>
+      {conectados.length ? <ul>{(jogo.jogadores ?? []).filter(({ id }) => conectados.includes(id))
+        .sort((a, b) => a.nome.localeCompare(b.nome)).map((pessoa) =>
+          <li key={pessoa.id}><PeaoVisual jogador={pessoa} /> {pessoa.nome}</li>)}</ul>
+        : <p>Nenhum jogador conectado.</p>}
+    </section>}
     {!jogo.ativo && <Configuracao key={jogo.id} jogo={jogo} />}
     {jogo.ativo && jogador && <Jogo key={jogador.id} jogo={jogo} jogador={jogador} sessaoExpirada={encerrarSessao}
       menu={<><h2>{titulo}</h2><div className="botoes">{comandos}</div></>} />}

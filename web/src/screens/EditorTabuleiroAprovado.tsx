@@ -5,8 +5,8 @@ import { mensagemErro } from '../repositories/http.ts'
 import { Tabuleiro } from './Tabuleiro.tsx'
 import { nomeCasa } from './formatos.ts'
 
-export function EditorTabuleiroAprovado({ jogo, ocupado, trocar, salvarBeneficio }: {
-  jogo: Jogo; ocupado: boolean; trocar: (revisao: number, primeiro: number, segundo: number) => Promise<void>;
+export function EditorTabuleiroAprovado({ jogo, ocupado, trocar, salvarBeneficio, marcar }: {
+  jogo: Jogo; ocupado: boolean; marcar: (sujo: boolean) => void; trocar: (revisao: number, primeiro: number, segundo: number) => Promise<void>;
   salvarBeneficio: (revisao: number, tituloId: number, valorCentavos: number, repasse: number) => Promise<void>;
 }) {
   const [aberto, setAberto] = useState(false)
@@ -50,6 +50,7 @@ export function EditorTabuleiroAprovado({ jogo, ocupado, trocar, salvarBeneficio
       <Tabuleiro grade={mapa} casas={mapa.titulos} bases={bases} selecionada={null} destinos={destacados}
         clicar={(titulo) => {
           if (ocupado) return
+          marcar(true)
           setSelecao((atual) => {
             if (!atual || atual.revisao !== revisao || atual.segundo) return { revisao, primeiro: titulo }
             return titulo.id !== atual.primeiro.id ? { ...atual, segundo: titulo } : atual
@@ -60,7 +61,7 @@ export function EditorTabuleiroAprovado({ jogo, ocupado, trocar, salvarBeneficio
         {ativa.segundo && <button className="primario" disabled={ocupado} onClick={() => {
           if (ativa.segundo) void trocar(revisao, ativa.primeiro.id, ativa.segundo.id)
         }}>Confirmar troca</button>}
-        <button disabled={ocupado} onClick={() => setSelecao(undefined)}>Limpar seleção</button>
+        <button disabled={ocupado} onClick={() => { setSelecao(undefined); marcar(false) }}>Limpar seleção</button>
       </div>}
     </>}
   </details>
@@ -75,15 +76,15 @@ export function EditorTabuleiroAprovado({ jogo, ocupado, trocar, salvarBeneficio
                 {nome(titulo)} · Casa {mapa.titulos.indexOf(titulo) + 1}
               </option>)}
             </select></label>
-            <form key={`${escolhido.id}:${escolhido.taxaCentavos}:${escolhido.repasse}`} onSubmit={(e) => {
+            <form key={`${escolhido.id}:${escolhido.taxaCentavos}:${escolhido.repasse}`} onChange={() => marcar(true)} onSubmit={(e) => {
               e.preventDefault()
               const dados = new FormData(e.currentTarget)
               void salvarBeneficio(revisao, escolhido.id, Math.round(Number(dados.get('valor')) * 100), Number(dados.get('repasse')))
             }}>
               <div className="campos">
-                <label>Valor-base do benefício (R$)<input name="valor" type="number" min="0" max={regrasDeTitulo.taxaCentavos.maximo / 100}
+                <label>Valor-base do benefício (R$)<input disabled={ocupado} name="valor" type="number" min="0" max={regrasDeTitulo.taxaCentavos.maximo / 100}
                   step=".01" required defaultValue={(escolhido.taxaCentavos ?? beneficioSocialPadrao.valorCentavos) / 100} /></label>
-                <label>Participação dos cotistas (%)<input name="repasse" type="number" min="0" max="100" step="any" required
+                <label>Participação dos cotistas (%)<input disabled={ocupado} name="repasse" type="number" min="0" max="100" step="any" required
                   defaultValue={Number(((escolhido.repasse ?? beneficioSocialPadrao.repasse) * 100).toPrecision(14))} /></label>
               </div>
               <button disabled={ocupado}>Salvar benefício social</button>

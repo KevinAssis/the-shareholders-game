@@ -2,7 +2,7 @@ import { BotaoPreferencias } from '../preferencias/BotaoPreferencias.tsx'
 import { useEffect, useState, type FormEvent } from 'react'
 import { niveisBot, type Jogo } from '@core'
 import { faixasDeForca } from '../forcaBots.ts'
-import { criar, enderecoEspectador, excluir, getById, listarTodos } from '../repositories/jogo.ts'
+import { configuracaoPadraoServidor, criar, enderecoEspectador, excluir, getById, listarTodos } from '../repositories/jogo.ts'
 import { HttpError, mensagemErro } from '../repositories/http.ts'
 import { CHAVE_JOGO, useJogo } from '../stores/jogo.ts'
 
@@ -10,7 +10,7 @@ export default function ListaJogos() {
   const selecionar = useJogo((state) => state.selecionar)
   const [jogos, setJogos] = useState<Jogo[]>([])
   const [nome, setNome] = useState('')
-  const [quantidade, setQuantidade] = useState(60)
+  const [quantidade, setQuantidade] = useState<number>()
   const [carregando, setCarregando] = useState(true)
   const [criando, setCriando] = useState(false)
   const [excluindo, setExcluindo] = useState<number>()
@@ -37,7 +37,8 @@ export default function ListaJogos() {
           if (ativo && destino === null && error instanceof HttpError && error.status === 404) localStorage.removeItem(CHAVE_JOGO)
         }
       }
-      const lista = await listarTodos()
+      const [lista, preferencias] = await Promise.all([listarTodos(), configuracaoPadraoServidor().catch(() => undefined)])
+      if (ativo) setQuantidade((atual) => atual ?? preferencias?.quantidade ?? 60)
       if (ativo) setJogos(lista)
     }
     abrir().catch((error) => { if (ativo) setErro(mensagemErro(error)) })
@@ -106,7 +107,7 @@ export default function ListaJogos() {
         <h2>Nova partida</h2>
         <form onSubmit={criarJogo}>
           <label>Nome da partida<input autoComplete="off" required value={nome} onChange={(event) => setNome(event.target.value)} /></label>
-          <label>Número de títulos<input type="number" min="18" max="50011" required value={quantidade} onChange={(event) => setQuantidade(event.target.valueAsNumber || 0)} /></label>
+          <label>Número de títulos<input type="number" min="1" max="50011" required value={quantidade ?? ""} onChange={(event) => setQuantidade(event.target.valueAsNumber || 0)} /></label>
           <button className="primario" disabled={criando || carregando || !nome.trim()}>{criando ? 'Criando…' : 'Criar partida'}</button>
         </form>
         <aside className="forca-bots" aria-labelledby="forca-bots-titulo">

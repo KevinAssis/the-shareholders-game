@@ -46,7 +46,7 @@ function Servicos({ companhia: companhiaInicial, indice, travado, executar, comp
   }
 
   return <details className="balcao-companhia">
-    <summary>{resumo ?? `${compraDireta ? 'Banco' : 'Balcão'} · ${nomeCasa(bases.get(companhia.tituloBaseId), nivel)}`}</summary>
+    <summary>{resumo ?? `${compraDireta ? 'Balcão à distância' : 'Balcão'} · ${nomeCasa(bases.get(companhia.tituloBaseId), nivel)}`}</summary>
     <form onSubmit={comprar}>
       <div className="campos">
         {agencias && agencias.length > 1 && <label>Agência de Defesa<select value={companhia.id}
@@ -73,7 +73,7 @@ function Servicos({ companhia: companhiaInicial, indice, travado, executar, comp
       </div>
       {(!precisaImovel || imovel) && <p>Preço por unidade antes do imposto · {dinheiro(preco.precoUnitario)}
         {produto === 'DEMOLICAO' && <> · Revenda por casa {dinheiro(preco.revendaUnitaria)}</>}</p>}
-      <button disabled={travado || (precisaImovel && !imovel)}>{compraDireta ? 'Contratar pelo banco' : 'Contratar no balcão'}</button>
+      <button disabled={travado || (precisaImovel && !imovel)}>{compraDireta ? 'Contratar à distância' : 'Contratar no balcão'}</button>
     </form>
   </details>
 }
@@ -96,7 +96,7 @@ function Passagem({ companhia, travado, executar, compraDireta, temOutroAeroport
   const categoria = escolhida === 1 && !temOutroAeroporto ? 2 : escolhida
   const tarifa = tarifas?.[categoria]
   return <details className="balcao-companhia">
-    <summary>{compraDireta ? 'Banco' : 'Balcão'} · comprar passagem</summary>
+    <summary>{compraDireta ? 'Balcão à distância' : 'Balcão'} · comprar passagem</summary>
     <form onSubmit={(event) => {
       event.preventDefault()
       void executar(compraDireta ? { tipo: 'COMPRAR_DO_BANCO', produto: 'VOO', companhiaId: companhia.id, categoria } :
@@ -136,7 +136,7 @@ export function BalcaoCompanhia(dados: DadosBalcao & {
     return <>
       {(!dados.ofertaUsada || compraDireta) && <button disabled={travado} onClick={() => void executar(compraDireta
       ? { tipo: 'COMPRAR_DO_BANCO', produto: 'DADO', companhiaId: companhia.id } : { tipo: 'ALUGAR_DADO', companhiaId: companhia.id })}>
-      {compraDireta ? 'Alugar dois dados pelo banco' : 'Alugar dois dados aqui'} · {dinheiro(tarifa)}
+      {compraDireta ? 'Alugar dois dados à distância' : 'Alugar dois dados aqui'} · {dinheiro(tarifa)}
     </button>}
       {dados.configuracao?.direitosMovimento && <div className="botoes">
         {(Object.keys(direitosMovimento) as DireitoMovimento[]).map((produto) => <button key={produto} disabled={travado}

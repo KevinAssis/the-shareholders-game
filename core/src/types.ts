@@ -26,6 +26,7 @@ export interface Jogo {
   revisaoMapa?: number;
   configuracao?: Configuracao;
   preparado?: boolean;
+  jogadores?: JogadorDTO[];
   encerrado?: boolean;
 }
 
@@ -192,6 +193,7 @@ export interface Movimento {
 }
 
 export interface EstadoPartida {
+  turnosAteFimDaRodada?: number;
   movimentos?: Movimento[];
   agora?: number;
   jogadores: (JogadorDTO & { posicao: number; jogada?: Jogada })[];

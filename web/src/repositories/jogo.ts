@@ -1,6 +1,6 @@
 import { CAMINHO_BANCO } from './backend.ts';
-import { get, post, put, del, request } from './http.ts';
-import { empacotarCelulas, type AcaoPartida, type Configuracao, type EstadoEspectador, type EstadoPartida, type GradeProposta, type Jogo, type JogadorDTO, type NivelBot, type OpcoesTabuleiro, type Titulo, type TituloBase } from '@core';
+import { get, post, del, request } from './http.ts';
+import { empacotarCelulas, type AcaoPartida, type Configuracao, type EstadoEdicao, type GrupoEdicao, type EstadoEspectador, type EstadoPartida, type GradeProposta, type Jogo, type JogadorDTO, type NivelBot, type OpcoesTabuleiro, type Titulo, type TituloBase } from '@core';
 
 /**
  * GET /api/jogos
@@ -16,7 +16,7 @@ export function listarTodos(): Promise<Jogo[]> {
  * Retorna o id do jogo criado.
  */
 export function criar(nome: string, configuracao?: Partial<Configuracao>): Promise<number> {
-  return post<number>('/jogos', configuracao ? { configuracao } : undefined, { nome });
+  return post<number>('/jogos', { usarPadrao: true, configuracao }, { nome });
 }
 
 /**
@@ -41,22 +41,22 @@ export function propostas(idJogo: number): Promise<OpcoesTabuleiro> {
 }
 
 export function aprovar(idJogo: number, propostaId: number, ordem: number[], substituirTitulos = false,
-  especiaisNosBecos?: Configuracao['especiaisNosBecos']): Promise<Jogo> {
-  return post(`/jogos/${idJogo}/aprovar-proposta`, { propostaId, ordem, substituirTitulos, especiaisNosBecos })
+  sessaoEdicao: string = ''): Promise<Jogo> {
+  return request({ method: "POST", path: `/jogos/${idJogo}/aprovar-proposta`, body: { propostaId, ordem, substituirTitulos }, sessaoEdicao })
 }
 
-export function editarProposta(idJogo: number, grade: GradeProposta): Promise<GradeProposta> {
+export function editarProposta(idJogo: number, grade: GradeProposta, sessaoEdicao: string): Promise<GradeProposta> {
   const bytes = empacotarCelulas(grade.largura, grade.altura, grade.celulas);
   const ocupacao = btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''));
-  return put(`/jogos/${idJogo}/propostas/${grade.id}`, { ocupacao });
+  return request({ method: "PUT", path: `/jogos/${idJogo}/propostas/${grade.id}`, body: { ocupacao }, sessaoEdicao });
 }
 
-export function trocarTitulos(idJogo: number, revisao: number, primeiroId: number, segundoId: number): Promise<Jogo> {
-  return put(`/jogos/${idJogo}/tabuleiro/trocar`, { revisao, primeiroId, segundoId });
+export function trocarTitulos(idJogo: number, revisao: number, primeiroId: number, segundoId: number, sessaoEdicao: string): Promise<Jogo> {
+  return request({ method: "PUT", path: `/jogos/${idJogo}/tabuleiro/trocar`, body: { revisao, primeiroId, segundoId }, sessaoEdicao });
 }
 
-export function editarBeneficioSocial(idJogo: number, tituloId: number, revisao: number, valorCentavos: number, repasse: number): Promise<Jogo> {
-  return put(`/jogos/${idJogo}/tabuleiro/beneficio-social/${tituloId}`, { revisao, valorCentavos, repasse });
+export function editarBeneficioSocial(idJogo: number, tituloId: number, revisao: number, valorCentavos: number, repasse: number, sessaoEdicao: string): Promise<Jogo> {
+  return request({ method: "PUT", path: `/jogos/${idJogo}/tabuleiro/beneficio-social/${tituloId}`, body: { revisao, valorCentavos, repasse }, sessaoEdicao });
 }
 
 export function titulos(jogoId: number): Promise<Titulo[]> {
@@ -75,8 +75,23 @@ export function acao(idJogo: number, token: string, dados: AcaoPartida, versao?:
   return request({ method: 'POST', path: `/jogos/${idJogo}/acoes`, body: { ...dados, versao }, token })
 }
 
-export function configurar(idJogo: number, dados: Configuracao): Promise<OpcoesTabuleiro> {
-  return post(`/jogos/${idJogo}/configuracao`, { ...dados })
+export function configuracaoPadraoServidor(): Promise<Configuracao> {
+  return get('/jogos/configuracao-padrao')
+}
+
+export function configurar(idJogo: number, configuracao: Configuracao, sessaoEdicao: string,
+  modo: 'auto' | 'manual' | 'gerar'): Promise<OpcoesTabuleiro> {
+  return request({ method: modo === 'gerar' ? 'POST' : 'PUT', path: `/jogos/${idJogo}/configuracao`,
+    body: modo === 'gerar' ? { ...configuracao } : { configuracao, salvarPadrao: modo === 'manual' }, sessaoEdicao })
+}
+
+export function consultarEdicao(id: number, sessaoEdicao: string): Promise<EstadoEdicao> {
+  return request({ method: 'GET', path: `/jogos/${id}/edicao`, sessaoEdicao })
+}
+
+export function reservarEdicao(id: number, grupo: GrupoEdicao, sessaoEdicao: string, token: string | undefined,
+  body: { operacao: 'assumir' | 'renovar' | 'liberar'; sujo?: boolean; propostaId?: number; versao: number }): Promise<void> {
+  return request({ method: 'PUT', path: `/jogos/${id}/edicao/${grupo}`, sessaoEdicao, token, body })
 }
 
 export function listarBots(idJogo: number): Promise<JogadorDTO[]> {

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Jogo } from "@core";
+import type { Configuracao, Jogo } from "@core";
 import type { JogoRecord, JogadorRecord, MetaRecord } from "./types.ts";
 
 export interface DataState {
@@ -77,6 +77,14 @@ export function saveJogo(state: DataState, jogo: JogoRecord, nextId = state.next
   }
   writeAtomic(jogoFile(state.dir, jogo.id), jogo);
   state.jogos.set(jogo.id, jogo);
+}
+
+export function configuracaoPadraoDoServidor(state: DataState): Configuracao | undefined {
+  return loadJson<Configuracao | undefined>(path.join(state.dir, "preferencias-jogos.json"), undefined);
+}
+
+export function salvarPadraoDoServidor(state: DataState, configuracao: Configuracao): void {
+  writeAtomic(path.join(state.dir, "preferencias-jogos.json"), configuracao);
 }
 
 export function deleteJogo(state: DataState, id: number): void {

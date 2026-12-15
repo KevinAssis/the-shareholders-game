@@ -7,6 +7,7 @@ import { percurso } from "@core";
 import { catalogo } from "../../lib/catalogo.ts";
 import { montarGrade } from "../../lib/tabuleiro.ts";
 import { saveJogo } from "../../storage.ts";
+import { exigirEdicao, protegerEdicoes } from "./edicao.ts";
 import type { RouteContext } from "../context.ts";
 
 export function aprovarPropostaRouter(ctx: RouteContext): Router {
@@ -22,6 +23,7 @@ export function aprovarPropostaRouter(ctx: RouteContext): Router {
       res.status(409).json({ erro: "o tabuleiro já foi aprovado" });
       return;
     }
+    if (!exigirEdicao(ctx, jogo, req, res, "propostas") || !protegerEdicoes(ctx, id, res, true)) return;
     const { propostaId, ordem } = req.body ?? {};
     if (jogo.configuracao) {
       const grade = jogo.grades?.find((item) => item.id === propostaId);
@@ -32,19 +34,28 @@ export function aprovarPropostaRouter(ctx: RouteContext): Router {
       if (!grade.editadaManualmente && temBlocoInvalido(grade.celulas)) {
         return void res.status(409).json({ erro: "recarregue as propostas para obter uma grade com quarteirões e vizinhança pelos lados" });
       }
+      if (jogo.edicaoCoordenada && jogo.propostaAprovadaId === grade.id) return void res.json(toPublicJogo(jogo, true));
+      const recuperado = jogo.mapasPorProposta?.[grade.id];
       const totalHumanos = jogo.jogadores.filter(({ bot }) => !bot).length;
       let configuracao;
       try {
-        const especiaisNosBecos = req.body.especiaisNosBecos ?? jogo.configuracao.especiaisNosBecos ?? "livre";
-        configuracao = configuracaoDaGrade({ ...jogo.configuracao, especiaisNosBecos }, grade.celulas.length, totalHumanos);
+        const especiaisNosBecos = req.body.especiaisNosBecos ?? grade.configuracaoDaProposta?.especiaisNosBecos ?? jogo.configuracao.especiaisNosBecos ?? "livre";
+        configuracao = recuperado?.configuracao ?? configuracaoDaGrade({ ...(grade.configuracaoDaProposta ?? jogo.configuracao), especiaisNosBecos }, grade.celulas.length, totalHumanos);
       } catch (error) {
         if (!(error instanceof AcaoInvalida)) throw error;
         return void res.status(400).json({ erro: error.message });
       }
-      const titulos = selecionarTitulos(configuracao, grade, id, ctx.state.nextId, totalHumanos);
-      const preparado = { ...jogo, preparado: true, configuracao, titulos, revisaoMapa: undefined,
-        dimensoes: { largura: grade.largura, altura: grade.altura } };
-      saveJogo(ctx.state, preparado, ctx.state.nextId + titulos.length);
+      const titulos = recuperado?.titulos ?? selecionarTitulos(configuracao, grade, id, ctx.state.nextId, totalHumanos);
+      const mapasPorProposta = { ...jogo.mapasPorProposta };
+      if (jogo.propostaAprovadaId !== undefined && jogo.configuracaoDoMapa) {
+        mapasPorProposta[jogo.propostaAprovadaId] = { titulos: jogo.titulos,
+          revisaoMapa: jogo.revisaoMapa, configuracao: jogo.configuracaoDoMapa };
+      }
+      delete mapasPorProposta[grade.id];
+      const preparado = { ...jogo, preparado: true, configuracao: jogo.edicaoCoordenada ? jogo.configuracao : configuracao,
+        propostaAprovadaId: grade.id, configuracaoDoMapa: configuracao, mapasPorProposta,
+        titulos, revisaoMapa: recuperado?.revisaoMapa, dimensoes: { largura: grade.largura, altura: grade.altura } };
+      saveJogo(ctx.state, preparado, ctx.state.nextId + (recuperado ? 0 : titulos.length));
       ctx.broadcast({ tipo: "tabuleiro-aprovado", idJogo: id });
       return void res.json(toPublicJogo(preparado, true));
     }

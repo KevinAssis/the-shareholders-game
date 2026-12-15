@@ -5,6 +5,8 @@ import { mensagemErro } from '../repositories/http.ts'
 import { useJogo } from '../stores/jogo.ts'
 import { CamposConfiguracaoPartida } from './CamposConfiguracaoPartida.tsx'
 import { PrepararBots } from './Bots.tsx'
+import { useEdicaoPreJogo } from './useEdicaoPreJogo.ts'
+import type { GrupoEdicao } from '@core'
 import { EditorProposta } from './EditorProposta.tsx'
 import { EditorTabuleiroAprovado } from './EditorTabuleiroAprovado.tsx'
 
@@ -13,11 +15,22 @@ export function Configuracao({ jogo }: { jogo: Jogo }) {
     return { ...dados, gruposCidades: Math.min(dados.gruposCidades,
       limiteGruposDeCidades(dados.quantidade, dados.reservasCompanhias, 0, dados.quantidadesCompanhias)) }
   }
-  const [config, setConfig] = useState(() => ajustarGrupos({ ...configuracaoPadrao, ...jogo.configuracao }))
+  const chaveRascunho = `banco:rascunho-config:${jogo.id}`
+  const lerRascunho = (): Dados | undefined => {
+    try { return JSON.parse(localStorage.getItem(chaveRascunho) ?? 'null') ?? undefined } catch { return undefined }
+  }
+  const [config, setConfig] = useState(() => ajustarGrupos(lerRascunho() ?? { ...configuracaoPadrao, ...jogo.configuracao }))
+  const [pendente, setPendente] = useState(() => !!lerRascunho())
+  const [situacao, setSituacao] = useState('')
+  const [reiniciarEditor, setReiniciarEditor] = useState(0)
   const [opcoes, setOpcoes] = useState<OpcoesTabuleiro>()
   const [selecionada, setSelecionada] = useState<number>()
   const [ocupado, setOcupado] = useState(false)
   const [erro, setErro] = useState('')
+  const edicao = useEdicaoPreJogo(jogo.id, setErro)
+  const possoConfigurar = edicao.estado.configuracao?.minha === true
+  const possoEditarPropostas = edicao.estado.propostas?.minha === true
+  const possoEditarTitulos = edicao.estado.titulos?.minha === true
   const [salvaId, setSalvaId] = useState<number>()
   const mutacaoOpcoes = useRef(0)
   const operando = useRef(false)
@@ -31,16 +44,78 @@ export function Configuracao({ jogo }: { jogo: Jogo }) {
     return () => { ativo = false }
   }, [jogo.id, jogo.configuracao])
 
-  async function operar(trabalho: () => Promise<void>) {
+  async function operar(trabalho: () => Promise<void>, automatico = false) {
     if (operando.current) return
     operando.current = true
     setOcupado(true)
     setErro('')
-    setSalvaId(undefined)
+    if (!automatico) setSalvaId(undefined)
     try { await trabalho() } catch (error) { setErro(mensagemErro(error)) } finally {
       operando.current = false
       setOcupado(false)
     }
+  }
+
+  function mudarConfig(dados: Dados) {
+    const novo = ajustarGrupos(dados)
+    setConfig(novo)
+    setPendente(true)
+    setSituacao('Alterações ainda não salvas no servidor')
+    try { localStorage.setItem(chaveRascunho, JSON.stringify(novo)) } catch { /* armazenamento indisponível */ }
+    if (!edicao.mudancas.current.configuracao?.sujo) void edicao.marcar('configuracao', true)
+  }
+
+  function limparRascunho() {
+    setPendente(false)
+    try { localStorage.removeItem(chaveRascunho) } catch { /* armazenamento indisponível */ }
+  }
+
+  async function salvarConfig(modo: 'auto' | 'manual' | 'gerar') {
+    setSituacao('Salvando…')
+    try {
+      const resultado = await configurar(jogo.id, config, edicao.sessao, modo)
+      mutacaoOpcoes.current++
+      setOpcoes(resultado)
+      setConfig(resultado.configuracao ?? config)
+      limparRascunho()
+      await edicao.marcar('configuracao', false)
+      setSituacao(modo === 'auto' ? 'Configuração salva nesta partida' : 'Configuração salva nesta partida e como padrão do servidor')
+    } catch (erro) {
+      setSituacao('Não foi possível salvar no servidor. O rascunho permanece neste navegador.')
+      throw erro
+    }
+  }
+
+  useEffect(() => {
+    if (!pendente && !possoConfigurar && jogo.configuracao) setConfig(jogo.configuracao)
+  }, [pendente, possoConfigurar, jogo.configuracao])
+
+  const salvarAutomaticamente = useRef<() => void>(() => {})
+  useEffect(() => { salvarAutomaticamente.current = () => void operar(() => salvarConfig('auto'), true) })
+  useEffect(() => {
+    if (!pendente || !possoConfigurar || ocupado) return
+    const timer = setTimeout(() => salvarAutomaticamente.current(), 3500)
+    return () => clearTimeout(timer)
+  }, [pendente, possoConfigurar, ocupado])
+
+  function controle(grupo: GrupoEdicao) {
+    const reserva = edicao.estado[grupo]
+    return <p className="botoes">
+      <button type="button" disabled={ocupado || !!reserva && !reserva.minha && !reserva.livre} onClick={() => void operar(async () => {
+        if (!await edicao.alternar(grupo)) return
+        if (reserva?.minha) {
+          if (grupo === 'configuracao') {
+            limparRascunho()
+            setConfig(jogo.configuracao ?? configuracaoPadrao)
+            setSituacao('')
+          } else setReiniciarEditor((n) => n + 1)
+        } else if (grupo === 'configuracao' && pendente) {
+          await edicao.marcar(grupo, true)
+        }
+      })}>{reserva?.minha ? 'Liberar edição' : 'Assumir edição'}</button>
+      {reserva && <span>{reserva.livre ? 'Edição disponível para retomar' : reserva.minha ? 'Você está editando' : `${reserva.nome} está editando`}
+        {reserva.sujo && ' · alterações pendentes'}</span>}
+    </p>
   }
 
   const grades = [...(opcoes?.grades ?? [])].sort((a, b) =>
@@ -53,42 +128,61 @@ export function Configuracao({ jogo }: { jogo: Jogo }) {
     <div className="cabecalho-painel"><div><h2>Preparar partida</h2>
       <p>Gere as propostas, escolha a grade e cadastre os jogadores antes de iniciar.</p></div>
       {jogo.preparado && <button className="primario" disabled={ocupado} onClick={() => void operar(async () => {
+        if (edicao.mudancas.current.propostas?.sujo || edicao.mudancas.current.titulos?.sujo) {
+          setErro('Salve ou descarte as alterações antes de iniciar.')
+          return
+        }
+        if (pendente && possoConfigurar) await salvarConfig('manual')
         const iniciado = await iniciar(jogo.id)
         if (useJogo.getState().jogo?.id === jogo.id) useJogo.getState().selecionar(iniciado)
       })}>Iniciar partida</button>}
     </div>
     <PrepararBots key={jogo.id} jogoId={jogo.id} />
-    <form onSubmit={(event) => {
-      event.preventDefault()
-      void operar(async () => {
-        const resultado = await configurar(jogo.id, config)
-        mutacaoOpcoes.current++
-        setOpcoes(resultado)
-        setSelecionada(resultado.grades?.find((item) => !item.editadaManualmente)?.id)
-        if (useJogo.getState().jogo?.id === jogo.id) useJogo.getState().selecionar({ ...jogo, preparado: false,
-          configuracao: resultado.configuracao })
-      })
-    }}>
-      <CamposConfiguracaoPartida config={config} alterar={(dados) => setConfig(ajustarGrupos(dados))}
-        maximoTitulos={opcoes?.maximo} />
-      <button disabled={ocupado}>Gerar propostas</button>
-    </form>
+    <section>
+      <h3>Configuração da partida</h3>
+      {controle('configuracao')}
+      <form onSubmit={(event) => {
+        event.preventDefault()
+        const botao = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement
+        void operar(() => salvarConfig(botao.value === 'gerar' ? 'gerar' : 'manual'))
+      }}>
+        <CamposConfiguracaoPartida config={config} alterar={possoConfigurar && !ocupado ? mudarConfig : undefined}
+          maximoTitulos={opcoes?.maximo} />
+        <div className="botoes">
+          <button disabled={!possoConfigurar || ocupado} value="salvar">Salvar configurações</button>
+          <button disabled={!possoConfigurar || ocupado} value="gerar">Gerar propostas</button>
+          {situacao && <span role="status">{situacao}</span>}
+        </div>
+      </form>
+    </section>
+    <h3>Propostas de tabuleiro</h3>
+    {controle('propostas')}
     {erro && <p role="alert" className="erro">{erro}</p>}
     {salvaId !== undefined && <p role="status">Edição salva como proposta #{salvaId}.</p>}
     {grade && <>
       <div className="botoes" aria-label="Propostas">
-        {primeira > 0 && <button disabled={ocupado} onClick={() => setSelecionada(grades[primeira - 1].id)}>Propostas anteriores</button>}
+        {primeira > 0 && <button disabled={ocupado || edicao.mudancas.current.propostas?.sujo} onClick={() => setSelecionada(grades[primeira - 1].id)}>Propostas anteriores</button>}
         {grades.slice(primeira, primeira + 12).map((item, i) => <button key={item.id}
-          disabled={ocupado} aria-pressed={indice === primeira + i} onClick={() => setSelecionada(item.id)}>
+          disabled={ocupado || edicao.mudancas.current.propostas?.sujo} aria-pressed={indice === primeira + i} onClick={() => setSelecionada(item.id)}>
           {item.largura} × {item.altura} · {item.id}{item.editadaManualmente && ' · Editada'}
         </button>)}
-        {grades.length > primeira + 12 && <button disabled={ocupado} onClick={() => setSelecionada(grades[primeira + 12].id)}>
+        {grades.length > primeira + 12 && <button disabled={ocupado || edicao.mudancas.current.propostas?.sujo} onClick={() => setSelecionada(grades[primeira + 12].id)}>
           Próximas propostas
         </button>}
       </div>
-      <EditorProposta key={grade.id} grade={grade} ocupado={ocupado} preparado={jogo.preparado}
+      <EditorProposta key={`${grade.id}:${reiniciarEditor}`} grade={grade} ocupado={ocupado || !possoEditarPropostas} preparado={jogo.preparado}
+        iniciarEdicao={async () => {
+          if (!await edicao.marcar('propostas', true, grade.id)) {
+            await edicao.marcar('propostas', false)
+            return false
+          }
+          setSelecionada(grade.id)
+          return true
+        }}
+        cancelar={() => { void edicao.marcar('propostas', false) }}
         salvar={(rascunho) => void operar(async () => {
-          const alterada = await editarProposta(jogo.id, rascunho)
+          const alterada = await editarProposta(jogo.id, rascunho, edicao.sessao)
+          await edicao.marcar('propostas', false)
           mutacaoOpcoes.current++
           setOpcoes((atual) => atual && { ...atual,
             grades: [...(atual.grades ?? []).filter((item) => item.id !== alterada.id), alterada] })
@@ -96,20 +190,23 @@ export function Configuracao({ jogo }: { jogo: Jogo }) {
           setSalvaId(alterada.id)
         })}
         aprovar={() => void operar(async () => {
-          const preparado = await aprovar(jogo.id, grade.id, [], true, config.especiaisNosBecos)
-          if (preparado.configuracao) setConfig(ajustarGrupos(preparado.configuracao))
+          const preparado = await aprovar(jogo.id, grade.id, [], true, edicao.sessao)
           if (useJogo.getState().jogo?.id === jogo.id) useJogo.getState().selecionar(preparado)
         })} />
     </>}
     {jogo.preparado && <>
       <p role="status">Tabuleiro aprovado com {jogo.mapa?.titulos.length ?? jogo.configuracao?.quantidade} títulos. Quem se cadastrar após o início recebe o saldo médio da partida.</p>
-      <EditorTabuleiroAprovado jogo={jogo} ocupado={ocupado}
+      {controle('titulos')}
+      <EditorTabuleiroAprovado key={reiniciarEditor} jogo={jogo} ocupado={ocupado || !possoEditarTitulos}
+        marcar={(sujo) => { void edicao.marcar('titulos', sujo) }}
         trocar={(revisao, primeiro, segundo) => operar(async () => {
-          const atualizado = await trocarTitulos(jogo.id, revisao, primeiro, segundo)
+          const atualizado = await trocarTitulos(jogo.id, revisao, primeiro, segundo, edicao.sessao)
+          await edicao.marcar('titulos', false)
           if (useJogo.getState().jogo?.id === jogo.id) useJogo.getState().selecionar(atualizado)
         })}
         salvarBeneficio={(revisao, tituloId, valorCentavos, repasse) => operar(async () => {
-          const atualizado = await editarBeneficioSocial(jogo.id, tituloId, revisao, valorCentavos, repasse)
+          const atualizado = await editarBeneficioSocial(jogo.id, tituloId, revisao, valorCentavos, repasse, edicao.sessao)
+          await edicao.marcar('titulos', false)
           if (useJogo.getState().jogo?.id === jogo.id) useJogo.getState().selecionar(atualizado)
         })} />
     </>}

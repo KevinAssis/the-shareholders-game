@@ -9,7 +9,8 @@ export function createApp(state: DataState) {
   const app = express();
   app.use(express.json());
 
-  const broadcaster = createBroadcaster();
+  const broadcaster = createBroadcaster((jogoId, jogadorId) =>
+    state.jogos.get(jogoId)?.jogadores.some(({ id, bot }) => id === jogadorId && !bot) ?? false);
   const delegacao = criarDelegacaoBots(state, broadcaster.broadcast);
   registerRoutes(app, { state, broadcast: broadcaster.broadcast });
 

@@ -1,4 +1,4 @@
-import { direitosMovimento, podeComprarDaCompanhia, ehDireitoMovimento, tarifaDireitoMovimento, type DireitoMovimento, precoPassagem, seguroDoBanco, servicosDeCompanhia, tarifaPadraoAeroporto, tarifaPadraoDados,
+import { direitosMovimento, podeAcessarBalcao, podeComprarDaCompanhia, ehDireitoMovimento, tarifaDireitoMovimento, type DireitoMovimento, precoPassagem, seguroDoBanco, servicosDeCompanhia, tarifaPadraoAeroporto, tarifaPadraoDados,
   type AcaoPartida, type Bilhete, type Titulo } from "@core";
 import { comJurosPendentes, saldoDisponivel, valorValido } from "../partida/carteira.ts";
 import { exigir, subtipo, tituloPorId, type ContextoPartida } from "../partida/estado.ts";
@@ -19,14 +19,15 @@ export function comprarServicoNoBalcao(ctx: ContextoPartida, acao: Extract<AcaoP
 }
 
 function contratarServico(ctx: ContextoPartida, companhia: Titulo,
-  acao: Pick<Extract<AcaoPartida, { tipo: "COMPRAR_SERVICO_BALCAO" }>, "produto" | "tituloId" | "quantidade">): void {
+  acao: Pick<Extract<AcaoPartida, { tipo: "COMPRAR_SERVICO_BALCAO" }>, "produto" | "tituloId" | "quantidade">,
+  aVista = false): void {
   exigir(Object.hasOwn(servicosDeCompanhia, acao.produto), "serviço de balcão inválido");
   const servico = servicosDeCompanhia[acao.produto];
   exigir(subtipo(companhia) === servico.companhia, "serviço indisponível nesta companhia");
   const imovel = acao.produto !== "ATAQUE" && acao.tituloId !== undefined ? tituloPorId(ctx.jogo, acao.tituloId) : undefined;
   const mercado = economia(comJurosPendentes(ctx.jogo, ctx.agora));
   prestarServico(ctx, { produto: acao.produto, companhia, imovel, quantidade: acao.quantidade,
-    tarifaAtual: corrigir(companhia.taxaCentavos ?? servico.tarifaPadrao, mercado), mercado, balcao: true });
+    tarifaAtual: corrigir(companhia.taxaCentavos ?? servico.tarifaPadrao, mercado), mercado, balcao: true, aVista });
 }
 
 export function comprarPassagemNoBalcao(ctx: ContextoPartida, acao: Extract<AcaoPartida, { tipo: "COMPRAR_PASSAGEM_BALCAO" }>): void {
@@ -67,12 +68,12 @@ export function alugarDadosNoBalcao(ctx: ContextoPartida, companhiaId?: number):
   ctx.carteira.ofertasUsadas = true;
 }
 
-function guardarDados(ctx: ContextoPartida, companhia: Titulo): void {
+function guardarDados(ctx: ContextoPartida, companhia: Titulo, aVista = false): void {
   exigir(subtipo(companhia) === "COMBUSTIVEL", "selecione uma distribuidora de combustível");
   const mercado = economia(comJurosPendentes(ctx.jogo, ctx.agora));
   const valor = corrigir(companhia.taxaCentavos ?? tarifaPadraoDados, mercado);
   exigir(ctx.carteira.saldoCentavos >= valor, "saldo insuficiente");
-  cobrarNoBalcao(ctx, companhia, valor, "Aluguel direto de dois dados", "DADOS_BALCAO");
+  cobrarNoBalcao(ctx, companhia, valor, "Aluguel direto de dois dados", "DADOS_BALCAO", aVista);
   (ctx.carteira.dadosAlugados ??= []).push(companhia.faces ?? 8);
 }
 
@@ -107,12 +108,12 @@ function guardarDireito(ctx: ContextoPartida, companhia: Titulo, produto: Direit
 
 export function comprarDoBanco(ctx: ContextoPartida, acao: Extract<AcaoPartida, { tipo: "COMPRAR_DO_BANCO" }>): void {
   const companhia = tituloPorId(ctx.jogo, acao.companhiaId);
-  exigir(podeComprarDaCompanhia(companhia, ctx.jogador.id), "controle a companhia para comprar diretamente do banco");
+  exigir(podeAcessarBalcao(companhia, ctx.jogador.id, ctx.jogo.configuracao), "você precisa controlar, operar ou ter cotas suficientes desta companhia");
   switch (acao.produto) {
     case "MAIS_UM": case "MENOS_UM": return guardarDireito(ctx, companhia, acao.produto);
-    case "DADO": return guardarDados(ctx, companhia);
+    case "DADO": return guardarDados(ctx, companhia, true);
     case "SEGURO": return comprarSeguroDoBanco(ctx, companhia);
     case "VOO": return guardarPassagem(ctx, companhia, acao.categoria);
-    default: return contratarServico(ctx, companhia, acao);
+    default: return contratarServico(ctx, companhia, acao, true);
   }
 }

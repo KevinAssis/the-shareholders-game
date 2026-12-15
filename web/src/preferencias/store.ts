@@ -31,6 +31,8 @@ interface LayoutTabuleiro {
 
 interface Preferencias {
   animacoes: Animacoes
+  placarCompleto: boolean
+  titulosDetalhados: boolean
   seguirPeao: boolean
   cameraJogada: boolean
   maoDominante: "destro" | "canhoto"
@@ -50,6 +52,7 @@ interface Preferencias {
 }
 
 const padrao: Preferencias = {
+  placarCompleto: false, titulosDetalhados: false,
   animacoes: animacoesPadrao, seguirPeao: true, cameraJogada: false, maoDominante: "destro", dadosAutomaticos: false, roletaAutomatica: false, encerrarTurnoAutomaticamente: false,
   aparenciaTabuleiro: { bandeiras: true, ruas: true, parques: true, ilustracoes: true, peaoGrande: false, limiteNomeCidade: 14 },
   layoutTabuleiro: { controlesPaisagem: 'direita', controlesEmpilhados: 'acima', larguraPaisagem: larguraPadraoTabuleiro,
@@ -108,6 +111,7 @@ function carregar(): Preferencias {
       roleta: numero(animacoes.roleta, 0, LIMITE, padrao.animacoes.roleta),
       passo: numero(animacoes.passo, 0, LIMITE, padrao.animacoes.passo),
     },
+    placarCompleto: dados.placarCompleto === true, titulosDetalhados: dados.titulosDetalhados === true,
     seguirPeao: dados.seguirPeao !== false,
     cameraJogada: dados.cameraJogada === true,
     maoDominante: dados.maoDominante === "canhoto" ? "canhoto" : "destro",

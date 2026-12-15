@@ -31,6 +31,8 @@ export const regrasMercadoPadrao: RegrasMercado = { prioridade: "PRECO", preco: 
 
 export interface Configuracao {
   segundosPorTurno?: number;
+  sortearTurnos?: boolean;
+  cotasParaBalcao?: number;
   quantidade: number;
   saldoInicialCentavos?: number;
   bonusInicioCentavos?: number;
@@ -91,7 +93,7 @@ export const saldoInicialPadraoCentavos = 150_000;
 export const bonusInicioPadraoCentavos = 20_000;
 
 export const configuracaoPadrao: Configuracao = {
-  segundosPorTurno: 0,
+  segundosPorTurno: 0, sortearTurnos: true, cotasParaBalcao: 100,
   quantidade: 60, gruposCidades: 5, propostas: 3, proporcao: 1.8, espacoExtra: 0,
   saldoInicialCentavos: saldoInicialPadraoCentavos,
   bonusInicioCentavos: bonusInicioPadraoCentavos,
@@ -125,6 +127,9 @@ export function limitePropostas(titulos: number): number {
 }
 
 export interface Celula { posX: number; posY: number }
+export type GrupoEdicao = "configuracao" | "propostas" | "titulos";
+export type EstadoEdicao = Partial<Record<GrupoEdicao, { nome: string; minha: boolean; sujo: boolean; livre?: boolean }>>;
+
 export interface GradeProposta {
   id: number;
   largura: number;
@@ -132,6 +137,7 @@ export interface GradeProposta {
   celulas: Celula[];
   editadaManualmente?: boolean;
   propostaOrigemId?: number;
+  configuracaoDaProposta?: Configuracao;
 }
 
 export interface Cotacao {
@@ -234,6 +240,12 @@ export interface Caminhos {
 
 export type Produto = "COTA" | "PROPRIEDADE" | "DADO" | "CASA" | "DEMOLICAO" | "DEFESA" | "ATAQUE" | "VOO" | "SEGURO" | "EMPRESTIMO" | DireitoMovimento;
 export const cotasPorTitulo = 1_000;
+
+export function podeAcessarBalcao(titulo: Titulo, jogadorId: number, config?: Configuracao): boolean {
+  const minimo = config?.cotasParaBalcao ?? 100;
+  return titulo.jogadorId === jogadorId || titulo.operadorId === jogadorId ||
+    (minimo > 0 && (cotasDoTitulo(titulo)[jogadorId] ?? 0) >= minimo);
+}
 
 export function cotasDoTitulo(titulo: Pick<Titulo, "cotas" | "jogadorId">): Record<number, number> {
   return titulo.cotas ?? (titulo.jogadorId === null ? {} : { [titulo.jogadorId]: cotasPorTitulo });

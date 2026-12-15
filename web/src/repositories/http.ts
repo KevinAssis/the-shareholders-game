@@ -19,6 +19,7 @@ export interface RequestOptions {
   query?: QueryParams;
   body?: RequestBody;
   token?: string;
+  sessaoEdicao?: string;
 }
 
 // Erro customizado para respostas não-2xx
@@ -63,12 +64,13 @@ function buildUrl(path: string, query?: QueryParams): string {
 export async function request<TResponse = unknown>(
   options: RequestOptions,
 ): Promise<TResponse> {
-  const { method, path, query, body, token } = options;
+  const { method, path, query, body, token, sessaoEdicao } = options;
 
   const headers: Record<string, string> = {
     Accept: 'application/json',
   };
 
+  if (sessaoEdicao) headers["X-Sessao-Edicao"] = sessaoEdicao;
   if (token) headers.Authorization = `Bearer ${token}`;
 
   let payload: string | undefined;

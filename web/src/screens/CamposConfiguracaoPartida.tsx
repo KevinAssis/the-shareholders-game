@@ -23,6 +23,7 @@ const distribuicoes = [
 ] as const
 
 const camposNumericos: Partial<Record<keyof Configuracao, string>> = {
+  cotasParaBalcao: "Número mínimo de cotas na própria companhia para usar seu balcão em qualquer turno. Zero desativa o acesso por cotas.",
   segundosPorTurno: 'Zero desativa o relógio. O tempo vale para todo o turno, inclusive duplas. Ao esgotar, o jogo conclui o trajeto já iniciado por sorteio e passa a vez.',
   quantidade: 'Total de títulos do tabuleiro, incluindo cidades, companhias e casas especiais. O mínimo depende das reservas e do número de jogadores.',
   gruposCidades: 'Cada grupo tem sua própria cor. As cidades são divididas de maneira equilibrada e embaralhadas no tabuleiro. Ter mais de uma cidade do mesmo grupo aumenta o aluguel. O padrão é cinco grupos.',
@@ -73,6 +74,11 @@ export function CamposConfiguracaoPartida({ config, alterar, maximoTitulos = 500
 
   return <>
     <fieldset className="campos-configuracao-partida" disabled={!alterar}>
+      <CampoConfiguracao nome="Sortear a ordem dos turnos" ajuda="Humanos e bots entram no mesmo sorteio quando a partida começa.">
+        <input type="checkbox" checked={config.sortearTurnos !== false}
+          onChange={(e) => atualizar({ ...config, sortearTurnos: e.target.checked })} />
+      </CampoConfiguracao>
+      {numero('cotasParaBalcao', 'Cotas para comprar no balcão à distância', 0, 1000)}
       <div className="campos">
         {numero('quantidade', 'Número de títulos', minimoDeTitulos(config.minimoPorCompanhia, config.reservasCompanhias, 0, config.quantidadesCompanhias), maximoTitulos)}
         {numero('segundosPorTurno', 'Tempo por turno (segundos, 0 sem limite)', 0, 604800)}

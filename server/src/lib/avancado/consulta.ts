@@ -1,4 +1,4 @@
-import { podeComprarDaCompanhia, contagemCasas, contagemDefesas, saldoInicialDaPartida, type EstadoPartida, type Titulo } from "@core";
+import { podeAcessarBalcao, contagemCasas, contagemDefesas, saldoInicialDaPartida, type EstadoPartida, type Titulo } from "@core";
 import type { JogoRecord, JogadorRecord } from "../../types.ts";
 import { comJurosPendentes } from "../partida/carteira.ts";
 import { geografico, jogoDoJogador, subtipo } from "../partida/estado.ts";
@@ -19,7 +19,7 @@ export function negocios(jogo: JogoRecord, jogador: JogadorRecord, desde?: numbe
   const posicao = jogador.partida?.posicao ?? 0;
   for (const titulo of jogo.titulos) {
     titulos.set(titulo.id, titulo);
-    if ((podeComprarDaCompanhia(titulo, jogador.id) || titulo === jogo.titulos[posicao]) && subtipo(titulo) === "AVIACAO") aeroportos.push(titulo);
+    if ((podeAcessarBalcao(titulo, jogador.id, jogo.configuracao) || titulo === jogo.titulos[posicao]) && subtipo(titulo) === "AVIACAO") aeroportos.push(titulo);
     if (titulo.jogadorId === jogador.id && geografico(titulo)) propriedades.push(titulo);
     if (!titulo.cor || titulo.jogadorId === null) continue;
     const chave = `${titulo.jogadorId}:${titulo.cor}`;
@@ -31,7 +31,9 @@ export function negocios(jogo: JogoRecord, jogador: JogadorRecord, desde?: numbe
   const mercado = economia(atualizado);
   const contexto = { jogo: atualizado, jogador, carteira, agora };
   const leilao = jogo.leilao;
+  const indiceDaVez = jogo.jogadores.findIndex(({ id }) => id === jogo.turno?.jogadorId);
   return {
+    turnosAteFimDaRodada: indiceDaVez >= 0 && !jogo.encerrado ? jogo.jogadores.length - indiceDaVez : undefined,
     leilao: leilao && { tituloId: leilao.tituloId, rodada: leilao.rodada, minimoCentavos: leilao.minimoCentavos,
       participantes: leilao.lances.length, seuLanceCentavos: leilao.lances.find(({ jogadorId }) => jogadorId === jogador.id)?.valorCentavos },
     resultadoLeilao: jogo.resultadoLeilao,

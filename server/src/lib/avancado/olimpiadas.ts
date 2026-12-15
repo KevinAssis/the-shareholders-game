@@ -8,6 +8,7 @@ import { contextoPara } from "./transacoes.ts";
 export function rodadaParaCandidatura(jogo: JogoRecord): number | undefined {
   const intervalo = jogo.configuracao?.intervaloOlimpiadas ?? 0;
   const rodada = (jogo.turno?.rodada ?? 0) + 1;
+  if (jogo.rodadaOlimpicaComprometida === rodada) return rodada;
   return jogo.configuracao?.candidaturaOlimpiadas && intervalo > 0 && rodada % intervalo === 0 ? rodada : undefined;
 }
 
@@ -26,11 +27,13 @@ export function abrirOlimpiadas(jogo: JogoRecord, rodada: number, ctx?: Contexto
   jogo.olimpiadas = undefined;
   const candidaturas = jogo.candidaturasOlimpicas ?? [];
   jogo.candidaturasOlimpicas = undefined;
-  if (!intervalo || rodada % intervalo !== 0) return;
+  const comprometida = jogo.rodadaOlimpicaComprometida === rodada;
+  delete jogo.rodadaOlimpicaComprometida;
+  if (!comprometida && (!intervalo || rodada % intervalo)) return;
   const cidades = jogo.titulos.filter((titulo) => catalogo.get(titulo.tituloBaseId)?.tipo === "CIDADE");
   if (!cidades.length) return;
   let sede;
-  if (ctx && jogo.configuracao?.candidaturaOlimpiadas) {
+  if (ctx && (comprometida || jogo.configuracao?.candidaturaOlimpiadas)) {
     const porId = new Map(cidades.map((titulo) => [titulo.id, titulo]));
     const validas = candidaturas.flatMap((candidatura) => {
       const titulo = porId.get(candidatura.tituloId);

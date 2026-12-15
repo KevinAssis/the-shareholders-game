@@ -2,8 +2,9 @@ import { medirMalha, type Celula, type GradeProposta } from '@core'
 import { useMemo, useState } from 'react'
 import { Tabuleiro } from './Tabuleiro.tsx'
 
-export function EditorProposta({ grade, ocupado, salvar, aprovar, preparado }: {
+export function EditorProposta({ grade, ocupado, salvar, aprovar, preparado, iniciarEdicao, cancelar }: {
   grade: GradeProposta; ocupado: boolean; preparado?: boolean;
+  iniciarEdicao: () => Promise<boolean>; cancelar: () => void;
   salvar: (grade: GradeProposta) => void; aprovar: () => void;
 }) {
   const [edicao, setEdicao] = useState<Celula[]>()
@@ -43,10 +44,10 @@ export function EditorProposta({ grade, ocupado, salvar, aprovar, preparado }: {
     <div className="botoes">
       {edicao ? <>
         <button className="primario" disabled={ocupado} onClick={() => salvar({ ...grade, celulas: edicao })}>Salvar edição como nova proposta</button>
-        <button disabled={ocupado} onClick={() => setEdicao(undefined)}>Cancelar edição</button>
+        <button disabled={ocupado} onClick={() => { setEdicao(undefined); cancelar() }}>Cancelar edição</button>
       </> : <>
         <button className="primario" disabled={ocupado} onClick={aprovar}>{preparado ? 'Substituir tabuleiro' : 'Aprovar tabuleiro'}</button>
-        <button disabled={ocupado} onClick={() => setEdicao(grade.celulas)}>Editar proposta</button>
+        <button disabled={ocupado} onClick={async () => { if (await iniciarEdicao()) setEdicao(grade.celulas) }}>Editar proposta</button>
       </>}
     </div>
   </>
