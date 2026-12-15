@@ -5,7 +5,8 @@ import { companhiaPermitida, companhiasPorNivel, companhiasReservadas, configura
 import { gerarCoresDeGrupos } from "../coresTitulos.ts";
 import { cidades, especiais } from "../catalogo.ts";
 import { sortear } from "./configuracao.ts";
-import { escolherMalha, sortearMalha } from "./malha.ts";
+import { espacarTitulos } from "./distribuicaoTitulos.ts";
+import { escolherMalha, sortearContorno, sortearMalha } from "./malha.ts";
 
 export function amostra<T>(lista: readonly T[], n: number): T[] {
   const trocas = new Map<number, number>();
@@ -29,7 +30,10 @@ export function renovarGrades(config: Configuracao, anteriores: readonly GradePr
 
 export function gerarGrades(config: Configuracao): GradeProposta[] {
   const candidatas: { largura: number; altura: number; vagas: number }[] = [];
-  const percentualArea = 100 + (config.espacoExtra ?? configuracaoPadrao.espacoExtra);
+  const malha = config.malha ?? preferenciasMalhaPadrao;
+  const contorno = malha.modelo === "contorno";
+  const tamanhoPerfil = contorno ? 170 : 100;
+  const percentualArea = tamanhoPerfil + (config.espacoExtra ?? configuracaoPadrao.espacoExtra);
   const ladoMinimo = Math.max(Math.ceil(Math.sqrt(config.quantidade / 0.7)), Math.ceil(1 / (config.proporcao - 1)));
   const limite = Math.ceil((ladoMinimo + 1) * Math.sqrt(percentualArea / 100)) + 2;
   for (let altura = 3; altura <= limite; altura++) {
@@ -48,8 +52,7 @@ export function gerarGrades(config: Configuracao): GradeProposta[] {
   const quadrada = comEspaco.find((item) => item.altura === item.largura)!;
   const retangular = comEspaco.find((item) => item.altura !== item.largura)!;
   const opcoes = [quadrada, retangular, ...comEspaco.filter((item) => item !== quadrada && item !== retangular)];
-  const malha = config.malha ?? preferenciasMalhaPadrao;
-  const orientar = malha.bordas === "livre" || malha.quarteiroes || malha.semSaida || malha.comprimentoRuas || malha.cruzamentos || malha.orientacao;
+  const orientar = contorno || malha.metaQuarteiroes !== undefined || malha.metaBecos !== undefined || malha.bordas === "livre" || malha.quarteiroes || malha.semSaida || malha.comprimentoRuas || malha.cruzamentos || malha.orientacao;
   const tentativas = Math.min(14, Math.max(3, Math.floor(1_800_000 / (config.quantidade * config.propostas))));
   return Array.from({ length: config.propostas }, (_, i) => {
     const { largura, altura } = opcoes[i % opcoes.length];
@@ -58,7 +61,10 @@ export function gerarGrades(config: Configuracao): GradeProposta[] {
     const alternativas = [base];
     if (orientar) {
       for (let j = 1; j < tentativas; j++) {
-        if (malha.bordas !== "preservar" && j % 3 !== 0) {
+        if (contorno) {
+          const livre = sortearContorno(largura, altura, quantidade, malha);
+          if (livre.length === quantidade) alternativas.push(livre);
+        } else if (malha.bordas !== "preservar" && j % 3 !== 0) {
           const livre = sortearMalha(largura, altura, quantidade, malha);
           if (livre.length === quantidade) alternativas.push(livre);
         } else if (j % 2 === 1) {
@@ -253,6 +259,9 @@ export function selecionarTitulos(config: Configuracao, grade: GradeProposta, jo
     const ordenados = [vagas[0], ...indices.filter((i) => i !== vagas[0])];
     posicoes = ordenados.map((i) => grade.celulas[i]);
     modelos = ordenados.map((i) => distribuidos.get(i)!);
+  }
+  if (config.distribuicaoTitulos) {
+    espacarTitulos(modelos, adjacencias(posicoes), config.distribuicaoTitulos);
   }
   const titulos = posicoes.map((pos, i): Titulo => {
     const { base, nivel, faces, cor } = modelos[i] as Empresa & { cor?: string };

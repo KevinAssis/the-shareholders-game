@@ -17,6 +17,7 @@ import { aluguel, corrigir, economia, patrimonioTitulo, taxaImposto } from "./ec
 import { catalogo, cidades } from "../catalogo.ts";
 import { gerarPropostas } from "../tabuleiro.ts";
 import { adjacencias, gerarGrades, selecionarTitulos, temBlocoInvalido } from "./grade.ts";
+import { espacarTitulos } from "./distribuicaoTitulos.ts";
 import { escolherMalha } from "./malha.ts";
 import { avancarTurno, encerrarTurno, proporVoto, votar } from "./governo.ts";
 import { candidatarOlimpiadas, rodadaParaCandidatura } from "./olimpiadas.ts";
@@ -27,6 +28,37 @@ import { avaliarObras } from "./retornoBot.ts";
 import { rotaPorValorEsperado } from "./rotaBot.ts";
 import { taticasDoBot } from "./taticaBot.ts";
 import { pontuarAcoesHibrido } from "./hibridoBot.ts";
+
+it("gera um contorno conectado com poucos circuitos e ruas que atravessam o mapa", () => {
+  const config = validarConfiguracao({ quantidade: 166, propostas: 2, malha: { modelo: "contorno", metaQuarteiroes: 4, metaBecos: 13 } }, 2);
+  for (const grade of gerarGrades(config)) {
+    const { celulas, largura, altura } = grade;
+    expect(celulas).toHaveLength(166);
+    expect(temBlocoInvalido(celulas)).toBe(false);
+    const vizinhas = adjacencias(celulas);
+    const alcancadas = new Set([0]);
+    for (const casa of alcancadas) for (const vizinha of vizinhas[casa]) alcancadas.add(vizinha);
+    expect(alcancadas.size).toBe(166);
+    const medidas = medirMalha(grade);
+    expect(medidas.titulosNaBorda).toBe(2 * (largura + altura - 2));
+    expect(medidas.quarteiroes).toBeLessThanOrEqual(8);
+    expect(medidas.semSaida).toBeGreaterThanOrEqual(5);
+    expect(medidas.ruaMaisLonga).toBe(Math.max(largura, altura));
+  }
+});
+
+it("coloca o aeroporto mais longe do Início pelas ruas, preservando os títulos", () => {
+  const inicio = catalogo.get(11)!;
+  const aeroporto = catalogo.get(8)!;
+  const cidade = catalogo.get(1001)!;
+  const modelos = [{ base: inicio }, { base: aeroporto }, ...Array.from({ length: 7 }, () => ({ base: cidade }))];
+  const celulas = modelos.map((_, posX) => ({ posX, posY: 0 }));
+  expect(aeroporto).toMatchObject({ subtipo: "AVIACAO" });
+  espacarTitulos(modelos, adjacencias(celulas), { separarCompanhias: false, separarCores: false, aeroportosLonge: true });
+  expect(modelos[0].base).toBe(inicio);
+  expect(modelos.at(-1)?.base).toBe(aeroporto);
+  expect(modelos.filter(({ base }) => base === cidade)).toHaveLength(7);
+});
 
 function cenario() {
   const jogadores: JogadorRecord[] = ["Ana", "Bea", "Caio"].map((nome, i) => ({

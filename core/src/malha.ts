@@ -1,6 +1,9 @@
 import type { Celula } from "./avancado";
 
 export interface PreferenciasMalha {
+  modelo?: "sorteio" | "contorno";
+  metaQuarteiroes?: number;
+  metaBecos?: number;
   quarteiroes: number;
   semSaida: number;
   comprimentoRuas: number;

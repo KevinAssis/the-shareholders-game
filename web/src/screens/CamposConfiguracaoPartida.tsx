@@ -116,6 +116,21 @@ export function CamposConfiguracaoPartida({ config, alterar, maximoTitulos = 500
         alterar={(malha) => atualizar({ ...config, malha })}
         alterarEspeciais={(especiaisNosBecos) => atualizar({ ...config, especiaisNosBecos })} />
       <ReservasDoTabuleiro config={config} alterar={atualizar} />
+      <details><summary>Posição dos títulos</summary>
+        <p>As escolhas orientam a distribuição ao aprovar uma proposta. As distâncias são medidas pelo caminho mais curto pelas ruas.</p>
+        <div className="campos">
+          {([
+            ['separarCompanhias', 'Separar companhias do mesmo tipo', 'Afasta, por exemplo, duas construtoras mesmo que tenham níveis diferentes.'],
+            ['separarCores', 'Separar cidades do mesmo grupo de cor', 'Dá prioridade a reduzir a concentração de cidades da mesma cor nas mesmas ruas.'],
+            ['aeroportosLonge', 'Afastar aeroportos do Início', 'Prioriza casas que exigem mais passos a partir do Início. Combine com a separação de companhias para espalhar os aeroportos também entre si.'],
+          ] as const).map(([campo, nome, ajuda]) => <CampoConfiguracao key={campo} nome={nome} ajuda={ajuda}>
+            <input type="checkbox" checked={config.distribuicaoTitulos?.[campo] ?? false} onChange={(e) => atualizar({
+              ...config, distribuicaoTitulos: { separarCompanhias: false, separarCores: false, aeroportosLonge: false,
+                ...config.distribuicaoTitulos, [campo]: e.target.checked },
+            })} />
+          </CampoConfiguracao>)}
+        </div>
+      </details>
       <details><summary>Ataques e defesas</summary>
         <div className="campos">
           <CampoConfiguracao nome="Comparação de níveis" ajuda="Ignorar mantém a regra tradicional. Bloquear exige ao menos um ataque de nível igual ou maior. Equivalência soma a força dos ataques do lote; cada nível vale o fator escolhido vezes o anterior.">

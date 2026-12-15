@@ -41,6 +41,11 @@ export interface Configuracao {
   proporcao: number;
   espacoExtra: number;
   malha: PreferenciasMalha;
+  distribuicaoTitulos?: {
+    separarCompanhias: boolean;
+    separarCores: boolean;
+    aeroportosLonge: boolean;
+  };
   especiaisNosBecos: "livre" | "priorizar" | "evitar";
   valor: Distribuicao;
   taxa: Distribuicao;
