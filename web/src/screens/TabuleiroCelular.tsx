@@ -54,6 +54,9 @@ export function TabuleiroCelular({ casas, catalogo, grade, indice, seguindoPeao,
         <option value="4">4×4</option>
       </select></label>
     </div>
+    <Tabuleiro grade={grade} casas={casas} bases={bases} jogadores={jogadores} meuId={catalogo.jogadorId}
+      recorte={{ x: casa.posX - centro, y: casa.posY - centro, largura: tamanho, altura: tamanho }}
+      selecionada={indice} clicar={(_, posicao) => selecionar(posicao)} caminho={caminho} posicaoOlimpiadas={posicaoOlimpiadas} />
     <nav className="tabuleiro-celular-ruas" aria-label="Casas vizinhas">
       {direcoes.map(({ nome, area, seta, dx, dy }) => {
         const posicao = posicoes.get(`${casa.posX + dx},${casa.posY + dy}`)
@@ -71,9 +74,6 @@ export function TabuleiroCelular({ casas, catalogo, grade, indice, seguindoPeao,
         <strong>{nomeCasa(bases.get(casa.tituloBaseId), casa.nivel)}</strong>
       </div>
     </nav>
-    <Tabuleiro grade={grade} casas={casas} bases={bases} jogadores={jogadores} meuId={catalogo.jogadorId}
-      recorte={{ x: casa.posX - centro, y: casa.posY - centro, largura: tamanho, altura: tamanho }}
-      selecionada={indice} clicar={(_, posicao) => selecionar(posicao)} caminho={caminho} posicaoOlimpiadas={posicaoOlimpiadas} />
     {proprietario}
     {ocupantes.length > 0 && <ul className="tabuleiro-celular-peoes" aria-label="Peões nesta casa">
       {ocupantes.map((jogador) => <li key={jogador.id}><PeaoVisual jogador={jogador} />{jogador.nome}</li>)}
