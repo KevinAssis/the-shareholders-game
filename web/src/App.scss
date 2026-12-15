@@ -685,6 +685,8 @@ details > summary { cursor: pointer; font-weight: 650; }
   gap: clamp(.55rem, 1.2vw, 1rem);
   background: #16132b;
   color: #fff6e9;
+}
+.espectador :is(.espectador-cabecalho, .espectador-tabuleiro, .espectador-divisor) {
   --cor-painel: #251f3b;
   --papel: #251f3b;
   --campo: #312748;
@@ -725,7 +727,8 @@ details > summary { cursor: pointer; font-weight: 650; }
 .espectador-tabuleiro, .espectador-placar { display: flex; flex-direction: column; padding: .75rem; min-height: 0; }
 .espectador-placar[hidden] { display: none; }
 .espectador-divisor { display: none; }
-.espectador-tabuleiro .cabecalho-painel span, .espectador-placar .cabecalho-painel span { font-size: .82rem; color: #d8c8e5; }
+.espectador-placar .cabecalho-painel span { font-size: .82rem; }
+.espectador-tabuleiro .cabecalho-painel span { font-size: .82rem; color: #d8c8e5; }
 .espectador-tabuleiro > .mapa-tabuleiro { flex: 1; display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
 .espectador-tabuleiro :is(.rolo-tabuleiro, .visao-geral) { height: 100%; max-height: none; min-height: 0; }
 .espectador-tabuleiro .visao-geral { background-color: #44385f; }
@@ -734,14 +737,14 @@ details > summary { cursor: pointer; font-weight: 650; }
 .espectador-placar-rolagem { overflow-x: auto; }
 .espectador-placar table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .espectador-placar :is(td, th) { border-bottom: 1px solid var(--borda); text-align: right; padding: .38rem .28rem; }
-.espectador-placar thead { color: #e3caff; font-size: clamp(.62rem, .85vw, .87rem); }
+.espectador-placar thead { font-size: clamp(.62rem, .85vw, .87rem); }
 .espectador-placar tbody { font-size: clamp(.68rem, .95vw, 1.04rem); }
 .espectador-placar tbody td { white-space: nowrap; }
 .espectador-placar :is(td, th):first-child { text-align: left; }
 .espectador-jogador { display: flex; align-items: center; min-width: 0; gap: .38rem; }
 .espectador-jogador div { display: grid; gap: .12rem; min-width: 0; }
 .espectador-jogador :is(strong, .espectador-local, small) { overflow: hidden; text-overflow: ellipsis; max-width: clamp(6rem, 13vw, 16rem); white-space: nowrap; }
-.espectador-local, .espectador-jogador small { color: #d8c8e5; font-weight: 500; }
+.espectador-local, .espectador-jogador small { color: inherit; font-weight: 500; }
 .espectador-jogador small { font-size: clamp(.65rem, .8vw, .9rem); }
 .espectador-peao {
   display: grid;
@@ -749,14 +752,14 @@ details > summary { cursor: pointer; font-weight: 650; }
   height: 1.65rem;
   min-width: 1.65rem;
   border-radius: 50%;
-  border: 2px solid #fffaf0;
+  border: 2px solid var(--borda);
   background: var(--cor-marcador);
   color: var(--texto-marcador);
   font-weight: 800;
 }
-.espectador-placar .jogador-da-vez { background: #38294e; }
-.espectador-placar .jogador-da-vez .espectador-peao { border-color: #ffe26b; }
-.valor-patrimonio { color: #efc9ff; font-weight: 800; }
+.espectador-placar .jogador-da-vez { background: var(--campo-ativo); }
+.espectador-placar .jogador-da-vez .espectador-peao { border-color: var(--cor-destaque); }
+.valor-patrimonio { font-weight: 800; }
 .espectador-paginacao { justify-content: center; font-size: .8rem; }
 .espectador-paginacao button { min-height: 1.7rem; padding: 0 .55rem; }
 @media (min-width: 64rem) {
@@ -956,14 +959,5 @@ details > summary { cursor: pointer; font-weight: 650; }
 }
 .tabuleiro-celular-peoes { display: flex; flex-wrap: wrap; gap: .35rem .75rem; list-style: none; padding: 0; margin: 0; }
 .tabuleiro-celular-peoes li { display: flex; align-items: center; gap: .2rem; }
-.tabuleiro-celular-grade { display: grid; gap: .2rem; grid-auto-rows: 3.6rem; width: 100%; max-width: 30rem; }
-.tabuleiro-celular-grade > :is(span, button) { border-radius: .4rem; }
-.tabuleiro-celular-grade > span { background: var(--cor-tabuleiro); }
-.tabuleiro-celular-grade > button {
-  display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center; min-width: 0;
-  padding: .12rem .15rem; line-height: 1; border-bottom-width: 3px;
-}
-.tabuleiro-celular-grade > button[aria-pressed='true'] { background: var(--campo-ativo); box-shadow: inset 0 0 0 2px var(--cor-destaque); }
-.tabuleiro-celular-grade strong { height: fit-content; max-height: 2.1em; max-width: 100%; overflow: hidden; overflow-wrap: anywhere; font-size: .71rem; }
-.tabuleiro-celular-grade-peoes { display: flex; align-items: center; gap: .1rem; max-width: 100%; overflow: hidden; }
-.tabuleiro-celular-grade-peoes .icone-peao-jogador { width: .75rem; height: .75rem; }
+.recorte-tabuleiro { width: min(100%, 30rem); overflow: clip; border-radius: .65rem; }
+.recorte-tabuleiro > .grade { margin-inline: auto; }

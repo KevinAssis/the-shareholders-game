@@ -441,9 +441,10 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
               escolher={(titulo) => abrirTitulo(posicoes.get(titulo.id)!)} travado={bloqueado} />}
           </div>
           <LegendaCamada marcas={legenda} />
-          {visaoTabuleiro !== 'celular' && trilha.controle}
+          {trilha.controle}
           {visaoTabuleiro === 'celular'
-            ? <TabuleiroCelular casas={casas} catalogo={catalogo} indice={selecionada ?? posicao} seguindoPeao={selecionada === null}
+            ? <TabuleiroCelular casas={casas} catalogo={catalogo} grade={grade} indice={selecionada ?? posicao} seguindoPeao={selecionada === null}
+              caminho={trilha.caminho} posicaoOlimpiadas={posicaoOlimpiadas}
               selecionar={setSelecionada} seguirPeao={() => setSelecionada(null)}
               proprietario={referenciaDoDestino(selecionada ?? posicao)} detalhe={!inspecao && detalhe} />
             : visaoTabuleiro === 'lista'
@@ -466,13 +467,11 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
               jogadorId={item.jogadorId} nome={item.nome} />)}
           </section>
         </>}
-        {aba === 'Meus títulos' && <>
-          <BalcoesDisponiveis estado={estado} catalogo={catalogo} travado={bloqueado} executar={executar} />
-          {!final && meusImoveis.length > 0 && <SelecionarTitulo rotulo="Onde construir ou instalar defesas"
-            catalogo={catalogo} opcoes={meusImoveis} escolher={(titulo) => abrirTitulo(posicoes.get(titulo.id)!)} travado={bloqueado} />}
-        </>}
+        {aba === 'Meus títulos' && <BalcoesDisponiveis estado={estado} catalogo={catalogo} travado={bloqueado} executar={executar} />}
         {(aba === 'Meus títulos' || aba === 'Disponíveis') && <section className="painel">
           <h2>Títulos da partida</h2>
+          {aba === 'Meus títulos' && !final && meusImoveis.length > 0 && <SelecionarTitulo rotulo="Onde construir ou instalar defesas"
+            catalogo={catalogo} opcoes={meusImoveis} escolher={(titulo) => abrirTitulo(posicoes.get(titulo.id)!)} travado={bloqueado} />}
           <ListaTitulos {...dadosLista} jogadorId={jogadorId} escopoFixo escopoInicial={aba === 'Meus títulos' ? 'meus' : 'disponiveis'} />
         </section>}
       </div>

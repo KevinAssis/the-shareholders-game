@@ -11,7 +11,7 @@ import { figuraPeao } from './imagemPeao.ts'
 import { PeaoVisual } from './PeaoVisual.tsx'
 import { ResumoCasas, ResumoDefesas } from './Construcoes.tsx'
 import { bandeiraTitulo, ilustracaoTitulo } from './arteTabuleiro.ts'
-import { PaisagemTabuleiro } from './PaisagemTabuleiro.tsx'
+import { PaisagemTabuleiro, type JanelaTabuleiro } from './PaisagemTabuleiro.tsx'
 import { criarTerreno } from './terrenoTabuleiro.ts'
 
 export interface MarcaTabuleiro { cor: string; rotulo: string }
@@ -21,7 +21,8 @@ const TAMANHO_LOTE = 32
 const ESPACO = 6
 
 export function Tabuleiro<T extends CasaProposta>({ casas, bases, selecionada, jogadores = [], meuId, clicar, grade, destinos, caminho,
-  modelo, editarCelulas, seguirPeao = true, focoNaSelecao, ajustarTela, visivel = true, comecarComMapaCompleto = false, posicaoOlimpiadas, camera, camada }: {
+  modelo, editarCelulas, seguirPeao = true, focoNaSelecao, ajustarTela, visivel = true, comecarComMapaCompleto = false, posicaoOlimpiadas, camera, camada,
+  recorte }: {
   casas: T[]
   bases: Map<number, TituloBase>
   selecionada: number | null
@@ -40,9 +41,11 @@ export function Tabuleiro<T extends CasaProposta>({ casas, bases, selecionada, j
   posicaoOlimpiadas?: number
   camera?: ReactNode
   camada?: ReadonlyMap<number, MarcaTabuleiro>
+  recorte?: JanelaTabuleiro
   clicar: (casa: T, indice: number) => void
 }) {
   const rolo = useRef<HTMLDivElement>(null)
+  const gradeFixa = useRef<HTMLDivElement>(null)
   const centroPedido = useRef<{ x: number; y: number } | null>(null)
   const arrasteEdicao = useRef<{ id: number; x: number; y: number; visitadas: Set<number> } | null>(null)
   const ignorarClique = useRef(false)
@@ -50,7 +53,8 @@ export function Tabuleiro<T extends CasaProposta>({ casas, bases, selecionada, j
   const paleta = preferencias.tema === 'customizado' ? preferencias.paleta : temas[preferencias.tema].paleta
   const [foco, setFoco] = useState(meuId)
   const [zoom, setZoom] = useState(1)
-  const [geral, setGeral] = useState(() => comecarComMapaCompleto || !!ajustarTela && preferencias.layoutTabuleiro.abrirMapaCompleto)
+  const [mapaCompleto, setGeral] = useState(() => comecarComMapaCompleto || !!ajustarTela && preferencias.layoutTabuleiro.abrirMapaCompleto)
+  const geral = !recorte && mapaCompleto
   const [janela, setJanela] = useState({ x: 0, y: 0, largura: 12, altura: 12 })
   const largura = grade?.largura ?? COLUNAS
   const altura = grade?.altura ?? LINHAS
@@ -73,7 +77,9 @@ export function Tabuleiro<T extends CasaProposta>({ casas, bases, selecionada, j
   const alvo = focoNaSelecao ? selecionadaCasa : preferencias.seguirPeao && seguirPeao ? focado?.casa : undefined
   const alvoX = alvo?.posX
   const alvoY = alvo?.posY
-  const virtual = !!grade && casas.length > 800
+  const virtual = !recorte && !!grade && casas.length > 800
+  const limite = recorte ?? (virtual ? janela : undefined)
+  const fixo = !!recorte
 
   const atualizarJanela = useCallback((area: HTMLDivElement) => {
     if (!virtual) return
@@ -95,7 +101,7 @@ export function Tabuleiro<T extends CasaProposta>({ casas, bases, selecionada, j
 
   useLayoutEffect(() => {
     const area = rolo.current
-    if (!area || geral || !visivel || camera) return
+    if (!area || fixo || geral || !visivel || camera) return
     const centro = centroPedido.current
     if (centro) {
       centroPedido.current = null
@@ -107,7 +113,7 @@ export function Tabuleiro<T extends CasaProposta>({ casas, bases, selecionada, j
           y < area.scrollTop || y + passo > area.scrollTop + area.clientHeight) centralizar(alvoX, alvoY)
     }
     atualizarJanela(area)
-  }, [geral, alvoX, alvoY, passo, centralizar, atualizarJanela, visivel, camera])
+  }, [fixo, geral, alvoX, alvoY, passo, centralizar, atualizarJanela, visivel, camera])
 
   useLayoutEffect(() => {
     const area = rolo.current
@@ -116,6 +122,19 @@ export function Tabuleiro<T extends CasaProposta>({ casas, bases, selecionada, j
     observer.observe(area)
     return () => observer.disconnect()
   }, [virtual, geral, atualizarJanela])
+
+  useLayoutEffect(() => {
+    const area = rolo.current
+    const conteudo = gradeFixa.current
+    if (!area || !conteudo) return
+    const ajustarZoom = () => {
+      if (area.clientWidth && conteudo.offsetWidth) setZoom(Math.min(1.25, (area.clientWidth - 1) / conteudo.offsetWidth))
+    }
+    ajustarZoom()
+    const observador = new ResizeObserver(ajustarZoom)
+    observador.observe(area)
+    return () => observador.disconnect()
+  }, [fixo, recorte?.largura, tamanho, espaco])
 
   function irPara(x: number, y: number) {
     if (geral) {
@@ -205,34 +224,36 @@ export function Tabuleiro<T extends CasaProposta>({ casas, bases, selecionada, j
 
   return <div className={`mapa-tabuleiro${ajustarTela ? ' mapa-ajustado' : ''}`} data-camera={camera ? true : undefined}
     style={ajustarTela ? { '--altura-tabuleiro': preferencias.layoutTabuleiro.alturaPaisagem / 100 } as CSSProperties : undefined}>
-    <ControlesTabuleiro jogadores={jogadores} meuId={meuId} emFoco={foco} zoom={zoom} geral={geral}
+    {!recorte && <ControlesTabuleiro jogadores={jogadores} meuId={meuId} emFoco={foco} zoom={zoom} geral={geral}
       mover={(x, y) => rolo.current?.scrollBy({ left: x * passo, top: y * passo, behavior: 'instant' })}
       mudarZoom={mudarZoom} alternarGeral={alternarGeral} focar={(id) => {
         setFoco(id)
         const casa = peoes.find((p) => p.id === id)?.casa
         if (casa) irPara(casa.posX, casa.posY)
-      }} />
+      }} />}
     {geral ? <VisaoGeral sedeOlimpiadas={posicaoOlimpiadas === undefined ? undefined : casas[posicaoOlimpiadas]} casas={casas} colunas={largura} linhas={altura} selecionada={selecionadaCasa} caminho={caminho}
       peoes={peoes} meuId={meuId} paleta={paleta} cores={preferencias.coresTitulos}
       bases={bases} rotular={comecarComMapaCompleto || !!camada} camada={camada} coresEspeciais={preferencias.coresEspeciais}
       terrenoMapa={terreno} ruas={ruas} sementeParques={sementeParques} ilustracoes={aparencia.ilustracoes && !camada}
       peaoGrande={aparencia.peaoGrande} limiteNomeCidade={aparencia.limiteNomeCidade} focar={irPara} /> :
-    <div ref={rolo} className="rolo-tabuleiro" onScroll={virtual ? (e) => atualizarJanela(e.currentTarget) : undefined}
-      tabIndex={0} aria-label="Tabuleiro rolável">
-    <div className={`grade${editarCelulas ? ' grade-editavel' : ''}`}
+    <div ref={rolo} className={recorte ? 'recorte-tabuleiro' : 'rolo-tabuleiro'}
+      onScroll={virtual ? (e) => atualizarJanela(e.currentTarget) : undefined} tabIndex={recorte ? undefined : 0}
+      role={recorte ? 'group' : undefined}
+      aria-label={recorte ? `Tabuleiro, grade ${recorte.largura} por ${recorte.altura}` : 'Tabuleiro rolável'}>
+    <div ref={recorte ? gradeFixa : undefined} className={`grade${editarCelulas ? ' grade-editavel' : ''}`}
       onClick={editarCelulas ? clicarNaGrade : undefined}
       onPointerDown={editarCelulas ? iniciarEdicao : undefined} onPointerMove={editarCelulas ? moverEdicao : undefined}
       onPointerUp={editarCelulas ? (event) => { moverEdicao(event); cancelarEdicao(event) } : undefined}
       onPointerCancel={editarCelulas ? cancelarEdicao : undefined}
       onLostPointerCapture={editarCelulas ? cancelarEdicao : undefined} style={{
-      '--colunas': largura, '--linhas': altura,
+      '--colunas': recorte?.largura ?? largura, '--linhas': recorte?.altura ?? altura,
       '--tamanho-casa': `${tamanho}px`, '--espaco-casas': `${espaco}px`, zoom,
     } as CSSProperties}>
       {terreno && <PaisagemTabuleiro mapa={terreno} largura={largura} altura={altura} ruas={ruas}
-        semente={sementeParques} janela={virtual ? janela : undefined} />}
+        semente={sementeParques} janela={limite} origem={recorte} />}
       {casas.map((casa, ordem) => {
-        if (virtual && (casa.posX < janela.x || casa.posX >= janela.x + janela.largura ||
-          casa.posY < janela.y || casa.posY >= janela.y + janela.altura)) return null
+        if (limite && (casa.posX < limite.x || casa.posX >= limite.x + limite.largura ||
+          casa.posY < limite.y || casa.posY >= limite.y + limite.altura)) return null
         const base = bases.get(casa.tituloBaseId)
         const bandeira = aparencia.bandeiras && !camada ? bandeiraTitulo(base) : undefined
         const ilustracao = aparencia.ilustracoes && !camada ? ilustracaoTitulo(base) : undefined
@@ -262,8 +283,8 @@ export function Tabuleiro<T extends CasaProposta>({ casas, bases, selecionada, j
             defesas > 0 && `Defesas: ${rotuloDefesas(casa)}`, destino && 'destino possível', noCaminho && `passo ${noCaminho} do trajeto`,
             dono && `proprietário: ${dono.nome}`, peoes.length > 0 && peoes.map((peao) => peao.nome).join(', ')]
             .filter(Boolean).join(', ')}
-          style={{ '--cor-casa': cor, '--texto-casa': cor ? corDoTexto(cor) : undefined, gridColumn: casa.posX + 1,
-            gridRow: casa.posY + 1 } as CSSProperties}
+          style={{ '--cor-casa': cor, '--texto-casa': cor ? corDoTexto(cor) : undefined, gridColumn: casa.posX - (recorte?.x ?? 0) + 1,
+            gridRow: casa.posY - (recorte?.y ?? 0) + 1 } as CSSProperties}
           onClick={() => clicar(casa, ordem)}>
           {noCaminho && <span className="passo-trilha" aria-hidden="true">{noCaminho}</span>}
           {ilustracao && <span className="ilustracao-titulo" aria-hidden="true" style={{ maskImage: `url("${ilustracao}")` }} />}
