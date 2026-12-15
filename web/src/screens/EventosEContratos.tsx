@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { companhiasComCompraDireta, type AcaoPartida, type EstadoPartida, type TituloBase } from '@core'
+import { SelecionarTitulo } from './SelecionarTitulo.tsx'
 import { centavos, dinheiro, nomeCasa, numeroDePainel } from './formatos.ts'
 
 export function EventosEContratos({ estado, bases, jogadorId, travado, executar }: {
@@ -24,6 +25,8 @@ export function EventosEContratos({ estado, bases, jogadorId, travado, executar 
   const resultado = estado.resultadoLeilao
   const config = estado.configuracao
   const titulos = estado.titulos ?? []
+  const catalogo = { bases, jogadores: estado.jogadores, jogadorId,
+    cotacoes: new Map(estado.cotacoes?.map((cotacao) => [cotacao.tituloId, cotacao])) }
   const nomeTitulo = (id: number) => {
     const titulo = titulos.find((item) => item.id === id)
     return nomeCasa(titulo && bases.get(titulo.tituloBaseId), titulo?.nivel)
@@ -70,13 +73,11 @@ export function EventosEContratos({ estado, bases, jogadorId, travado, executar 
       {cidades.length > 0 && <form onSubmit={(evento) => submeter(
         { tipo: 'CANDIDATAR_OLIMPIADAS', tituloId: Number(sede), lanceCentavos: centavos(patrocinio) }, evento)}>
         <div className="campos">
-          <label>Sua cidade<select required value={sede} onChange={(e) => setSede(e.target.value)}>
-            <option value="">Selecione</option>
-            {cidades.map((titulo) => <option key={titulo.id} value={titulo.id}>{nomeTitulo(titulo.id)} · {titulo.defesas} defesas</option>)}
-          </select></label>
+          <SelecionarTitulo rotulo="Cidade candidata" catalogo={catalogo} opcoes={cidades}
+            selecionado={Number(sede)} escolher={(item) => setSede(String(item.id))} travado={travado} />
           <label>Patrocínio em R$<input required inputMode="decimal" value={patrocinio} onChange={(e) => setPatrocinio(e.target.value)} /></label>
         </div>
-        <button disabled={travado || !sede || !valorValido(patrocinio)}>Enviar candidatura</button>
+        <button disabled={travado || !cidades.some(({ id }) => id === Number(sede)) || !valorValido(patrocinio)}>Enviar candidatura</button>
       </form>}
     </section>}
     {config?.contratosOperacao && <details className="registro">
@@ -99,10 +100,8 @@ export function EventosEContratos({ estado, bases, jogadorId, travado, executar 
         { tipo: 'PROPOR_OPERACAO', tituloId: Number(companhia), operadorId: Number(operador), rodadas: duracao,
           valorCentavos: centavos(preco), comissao }, evento)}>
         <div className="campos">
-          <label>Companhia<select required value={companhia} onChange={(e) => setCompanhia(e.target.value)}>
-            <option value="">Selecione</option>
-            {contrataveis.map((titulo) => <option key={titulo.id} value={titulo.id}>{nomeTitulo(titulo.id)}</option>)}
-          </select></label>
+          <SelecionarTitulo rotulo="Companhia para o contrato" catalogo={catalogo} opcoes={contrataveis}
+            selecionado={Number(companhia)} escolher={(item) => setCompanhia(String(item.id))} travado={travado} />
           <label>Operador<select required value={operador} onChange={(e) => setOperador(e.target.value)}>
             <option value="">Selecione</option>
             {estado.jogadores.filter(({ id }) => id !== jogadorId).map(({ id, nome }) => <option key={id} value={id}>{nome}</option>)}
@@ -112,7 +111,7 @@ export function EventosEContratos({ estado, bases, jogadorId, travado, executar 
           <label>Comissão do operador (%)<input required type="number" min="0" max="100" step="any" value={comissao}
             onChange={(e) => setComissao(e.target.valueAsNumber)} /></label>
         </div>
-        <button disabled={travado || !companhia || !operador || !valorValido(preco)}>Propor contrato</button>
+        <button disabled={travado || !contrataveis.some(({ id }) => id === Number(companhia)) || !operador || !valorValido(preco)}>Propor contrato</button>
       </form>}
     </details>}
   </>

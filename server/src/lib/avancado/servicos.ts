@@ -5,7 +5,7 @@ import { creditar, valorValido } from "../partida/carteira.ts";
 import { exigir, geografico, type ContextoPartida } from "../partida/estado.ts";
 import { ajustarCustoDasObras, registrarInvestimento, registrarObra, registrarVenda } from "./historicoTitulos.ts";
 import { FRACOES } from "./economia.ts";
-import { cobrarBanco, pagarFornecedor, receita } from "./transacoes.ts";
+import { cobrarBanco, compraPropriaVaiAoBanco, pagarFornecedor, receita } from "./transacoes.ts";
 
 const transacoes = {
   CASA: "CONSTRUCAO_MERCADO", DEMOLICAO: "DEMOLICAO", DEFESA: "DEFESA", ATAQUE: "ATAQUE",
@@ -19,7 +19,6 @@ interface PedidoServico {
   tarifaAtual: number;
   mercado: Economia;
   balcao: boolean;
-  aVista?: boolean;
 }
 
 function validarServico(ctx: ContextoPartida, pedido: PedidoServico) {
@@ -42,17 +41,17 @@ function validarServico(ctx: ContextoPartida, pedido: PedidoServico) {
   if (produto === "DEMOLICAO") {
     exigir(valorValido(revenda) && valor <= Math.floor(revenda * .2), "a tarifa de demolição pode consumir até 20% da revenda");
   }
-  exigir((valorValido(valor) || (balcao && valor === 0)) && (!balcao || valor <= ctx.carteira.saldoCentavos), "saldo insuficiente ou valor inválido");
+  exigir(valorValido(valor) || (balcao && valor === 0), "valor inválido");
   return { nivel, valor, revenda };
 }
 
 export function prestarServico(ctx: ContextoPartida, pedido: PedidoServico, simular = false): void {
   const { produto, companhia, imovel, quantidade, balcao } = pedido;
   const { nivel, valor, revenda } = validarServico(ctx, pedido);
-  const banco = balcao && podeComprarDaCompanhia(companhia, ctx.jogador.id);
+  const banco = balcao && compraPropriaVaiAoBanco(companhia, ctx.jogador.id);
   const motivo = `${banco ? "Banco" : balcao ? "Balcão" : "Mercado"} · ${produto}`;
   const transacao = balcao && produto === "CASA" ? "CONSTRUCAO_BALCAO" : transacoes[produto];
-  const opcoes = { exigirSaldo: !balcao || pedido.aVista, simular };
+  const opcoes = { exigirSaldo: true, simular };
   if (banco) cobrarBanco(ctx, companhia, valor, motivo, transacao, simular);
   else if (produto === "DEMOLICAO") receita(ctx, companhia, valor, motivo, transacao, opcoes);
   else pagarFornecedor(ctx, companhia, valor, motivo, transacao, opcoes);
@@ -77,7 +76,7 @@ export function prestarServico(ctx: ContextoPartida, pedido: PedidoServico, simu
       registrarInvestimento(ctx, imovel!, valor);
       break;
     case "ATAQUE":
-      (ctx.carteira.ataques ??= []).push(...Array.from({ length: quantidade }, () => ({ vendedorId: banco ? null : quemOpera(companhia), nivel })));
+      (ctx.carteira.ataques ??= []).push(...Array.from({ length: quantidade }, () => ({ vendedorId: balcao && podeComprarDaCompanhia(companhia, ctx.jogador.id) ? null : quemOpera(companhia), nivel })));
       break;
   }
 }

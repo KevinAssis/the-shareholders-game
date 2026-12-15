@@ -1,4 +1,5 @@
-import { beneficioSocialDoTitulo, cotasDoTitulo, cotasPorTitulo, saldoInicialDaPartida, ordenarRotas, valorDoTrajeto, type RotaBot, type AcaoPartida } from "@core";
+import { beneficioSocialDoTitulo, cotasDoTitulo, cotasPorTitulo, saldoInicialDaPartida, ordenarRotas, valorDoTrajeto,
+  valorCobertoPeloSeguro, type RotaBot, type AcaoPartida } from "@core";
 import { aluguel, corrigir, economia, saldoDoTesouroSocial, taxaImposto } from "./economia.ts";
 import { direcoes, grafo } from "./movimento.ts";
 import { geografico, subtipo, type ContextoPartida } from "../partida/estado.ts";
@@ -9,7 +10,7 @@ function modeloTrajeto(ctx: ContextoPartida, disponivel: number) {
   const { jogo, jogador } = ctx;
   const mercado = economia(jogo);
   const base = saldoInicialDaPartida(jogo.configuracao);
-  const seguro = jogo.seguros?.find(({ seguradoId, aceita }) => aceita && seguradoId === jogador.id)?.coberturaCentavos ?? 0;
+  const seguro = jogo.seguros?.find(({ seguradoId, aceita }) => aceita && seguradoId === jogador.id);
   const tesouro = saldoDoTesouroSocial(jogo);
   const passagem: number[] = [];
   const chegada: number[] = [];
@@ -31,7 +32,7 @@ function modeloTrajeto(ctx: ContextoPartida, disponivel: number) {
     if (tipo === "DETENCAO") chegada[posicao] = -base * .15;
     else if (geografico(titulo) && titulo.jogadorId !== null) {
       const renda = aluguel(jogo, titulo, mercado);
-      const cobertura = titulo.jogadorId === jogador.id ? 0 : seguro;
+      const cobertura = titulo.jogadorId === jogador.id ? 0 : valorCobertoPeloSeguro(renda, seguro);
       chegada[posicao] = -Math.max(0, renda - cobertura) * (1 - partes);
     } else if (titulo.jogadorId === null && tipo !== "INICIO" && titulo.id !== jogo.leilao?.tituloId &&
       valor * (1 + taxaImposto(jogo, "COMPRA_TITULO", titulo)) <= disponivel) {

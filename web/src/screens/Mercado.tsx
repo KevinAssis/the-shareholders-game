@@ -1,11 +1,13 @@
 import { useState, type FormEvent } from 'react'
-import { categoriasPassagem, companhiasComCompraDireta, configuracaoPadrao, contagemCasas, cotacaoPorReferencia, desvioPrecoMercado, ehDireitoMovimento, quemOpera, podeAcessarBalcao, tarifaDireitoMovimento,
+import { categoriasPassagem, configuracaoPadrao, contagemCasas, cotacaoPorReferencia, desvioPrecoMercado, ehDireitoMovimento, quemOpera, tarifaDireitoMovimento,
   limiteValorCentavos, niveisCasas, precoPassagem, precoPassagemMercado, precoReferenciaMercado, precoServicoCompanhia,
   tarifaPadraoAeroporto, tarifaReferenciaConstrucao,
   periodosJuros, precosMercado, prioridadesMercado, regrasMercadoPadrao, valorLoteMercado,
-  type AcaoPartida, type EstadoPartida, type NivelCasa, type Ordem, type Produto, type TituloBase } from '@core'
+  type AcaoPartida, type EstadoPartida, type ModalidadeSeguro, type NivelCasa, type Ordem, type Produto, type TituloBase } from '@core'
 import { centavos, centavosUnitarios, dinheiro, dinheiroUnitario, nomeCasa, numeroDePainel, precoParaCampo } from './formatos.ts'
-import { BalcaoCompanhia } from './BalcaoCompanhia.tsx'
+import { BalcoesDisponiveis } from './BalcoesDisponiveis.tsx'
+import { SelecionarTitulo } from './SelecionarTitulo.tsx'
+import { EscolherModalidadeSeguro } from './ModalidadeSeguro.tsx'
 
 const produtos: Record<Produto, string> = {
   COTA: 'Cotas', PROPRIEDADE: 'Propriedade do título', DADO: 'Dados', CASA: 'Construção', DEMOLICAO: 'Demolição', DEFESA: 'Defesas',
@@ -38,6 +40,7 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
   margem?: number
   executar: (acao: AcaoPartida) => Promise<boolean>
 }) {
+  const [balcoesAbertos, abrirBalcoes] = useState(false)
   const [produto, setProduto] = useState<Produto>('COTA')
   const [ladoCotas, setLadoCotas] = useState<'COMPRA' | 'VENDA'>('VENDA')
   const [ladoOutros, setLadoOutros] = useState<'COMPRA' | 'VENDA'>('COMPRA')
@@ -50,6 +53,7 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
   const [empresa, setEmpresa] = useState('')
   const [destinatarios, setDestinatarios] = useState<number[]>([])
   const [adicional, setAdicional] = useState('')
+  const [modalidadeSeguro, setModalidadeSeguro] = useState<ModalidadeSeguro>('LIMITE')
   const [jurosEmprestimo, setJurosEmprestimo] = useState('')
   const [jurosNaNegociacao, setJurosNaNegociacao] = useState('')
   const [categoriaEscolhida, setCategoria] = useState<1 | 2 | 3>(1)
@@ -57,7 +61,6 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
   const [escolhida, setEscolhida] = useState<number | null>(null)
   const [lote, setLote] = useState(1)
   const [alvo, setAlvo] = useState('')
-  const [companhiaBanco, setCompanhiaBanco] = useState<number>()
   const regras = estado.configuracao?.mercado ?? regrasMercadoPadrao
   const periodoJuros = periodosJuros[estado.economia?.periodicidadeJuros ?? estado.configuracao?.periodicidadeJuros ?? 'RODADA'].toLowerCase()
   const titulos = estado.titulos ?? []
@@ -67,13 +70,8 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
   })
   const temOutroAeroporto = aeroportos.length > 1
   const categoria = categoriaEscolhida === 1 && !temOutroAeroporto ? 2 : categoriaEscolhida
-  const balcoes = titulos.flatMap((companhia) => {
-    const base = bases.get(companhia.tituloBaseId)
-    if (!podeAcessarBalcao(companhia, jogadorId, estado.configuracao) || base?.tipo !== 'COMPANHIA' ||
-      !companhiasComCompraDireta.has(base.subtipo)) return []
-    return [{ companhia, tipo: base.subtipo }]
-  })
-  const compraBanco = balcoes.find(({ companhia }) => companhia.id === companhiaBanco) ?? balcoes[0]
+  const catalogo = { bases, jogadores: estado.jogadores, jogadorId,
+    cotacoes: new Map(estado.cotacoes?.map((cotacao) => [cotacao.tituloId, cotacao])) }
   const propriedade = produto === 'PROPRIEDADE'
   const emprestimo = produto === 'EMPRESTIMO'
   const precisaImovel = produto === 'COTA' || propriedade || (lado === 'COMPRA' && ['CASA', 'DEMOLICAO', 'DEFESA'].includes(produto))
@@ -135,13 +133,17 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
     return item ? nomeCasa(bases.get(item.tituloBaseId), item.nivel) : ''
   }
 
+  const escolhaValida = (!precisaImovel || tituloOpcoes.some(({ id }) => id === Number(titulo))) &&
+    (!fornecedor || (empresa ? !!selecionada : lado === 'COMPRA'))
+
   function enviar(event: FormEvent) {
     event.preventDefault()
-    if (!precoValido) return
+    if (!precoValido || !escolhaValida) return
     void executar({ tipo: 'ORDEM', oferta: {
       produto, lado, quantidade: loteUnitario ? 1 : quantidade, precoCentavos: precoUnitario,
       tituloId: precisaImovel ? Number(titulo) : undefined, companhiaId: fornecedor && empresa ? Number(empresa) : undefined,
       adicional: produto === 'SEGURO' || emprestimo ? centavos(adicional) : undefined,
+      modalidadeSeguro: produto === 'SEGURO' ? modalidadeSeguro : undefined,
       jurosEmprestimoPercentual: emprestimo ? Number(jurosEmprestimo) : undefined,
       categoriaVoo: produto === 'VOO' ? categoria : undefined, destinatarios,
       nivelCasa: comNivel && lado === 'COMPRA' ? nivelCasa : undefined,
@@ -155,19 +157,9 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
       <p>Ordens compatíveis são negociadas automaticamente se houver saldo para o valor e os impostos e se os bens ou serviços estiverem disponíveis. O restante fica em aberto.</p>
       <p>Prioridade · {prioridadesMercado[regras.prioridade]}<br />Preço-base · {precosMercado[regras.preco]}</p>
     </details>
-    {compraBanco && <details><summary>Comprar no balcão à distância</summary>
-      <p>Use a tarifa de balcão das companhias que você controla, opera ou nas quais tem a quantidade exigida de cotas.</p>
-      {balcoes.length > 1 && <label>Companhia<select value={compraBanco.companhia.id}
-        onChange={(e) => setCompanhiaBanco(Number(e.target.value))}>
-        {balcoes.map(({ companhia }) => <option key={companhia.id} value={companhia.id}>
-          {nomeTitulo(companhia.id)} · {companhia.posX + 1},{companhia.posY + 1}
-        </option>)}
-      </select></label>}
-      <BalcaoCompanhia key={compraBanco.companhia.id} {...compraBanco} compraDireta propriedades={imoveis} bases={bases}
-        indice={indice} travado={travado} executar={executar} ofertaUsada={false} temOutroAeroporto={temOutroAeroporto}
-        seguroAtivo={estado.seguros.some((seguro) => seguro.seguradoId === jogadorId && seguro.aceita)}
-        tarifas={estado.tarifasPassagem?.[compraBanco.companhia.id]} configuracao={estado.configuracao} />
-    </details>}
+    <details onToggle={(e) => { if (e.currentTarget.open) abrirBalcoes(true) }}><summary>Comprar no balcão</summary>
+      {balcoesAbertos && <BalcoesDisponiveis estado={estado} catalogo={catalogo} travado={travado} executar={executar} />}
+    </details>
     <form onSubmit={enviar}>
       <div className="campos">
         <label>Produto<select value={produto} onChange={(e) => {
@@ -191,15 +183,12 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
       {comNivel && lado === 'COMPRA' && <label>Nível da casa<select value={nivelCasa} onChange={(event) => {
         setNivelCasa(Number(event.target.value) as NivelCasa); setEmpresa(''); if (produto === 'DEMOLICAO') setTitulo('')
       }}>{niveisCasas.map((nivel) => <option key={nivel} value={nivel}>N{nivel}</option>)}</select></label>}
-      {precisaImovel && <label>Título<select value={titulo} required onChange={(e) => setTitulo(e.target.value)}>
-        <option value="">Selecione</option>
-        {tituloOpcoes.map((item) => <option key={item.id} value={item.id}>{nomeCasa(bases.get(item.tituloBaseId), item.nivel)}
-          {' · '}{item.posX + 1},{item.posY + 1}</option>)}
-      </select></label>}
-      {fornecedor && <label>Companhia<select value={empresa} required={lado === 'VENDA'} onChange={(e) => setEmpresa(e.target.value)}>
-        <option value="">{lado === 'VENDA' ? 'Selecione sua companhia' : 'Qualquer fornecedor'}</option>
-        {empresas.map((item) => <option key={item.id} value={item.id}>{nomeCasa(bases.get(item.tituloBaseId), item.nivel)} · {nome(item.jogadorId ?? undefined)}</option>)}
-      </select></label>}
+      {precisaImovel && <SelecionarTitulo rotulo="Título da ordem" catalogo={catalogo} opcoes={tituloOpcoes}
+        selecionado={Number(titulo)} escolher={(item) => setTitulo(String(item.id))} travado={travado} />}
+      {fornecedor && <SelecionarTitulo rotulo="Companhia fornecedora" catalogo={catalogo} opcoes={empresas}
+        selecionado={Number(empresa)} escolher={(item) => setEmpresa(String(item.id))} travado={travado}
+        vazio={lado === 'VENDA' ? 'Selecione sua companhia' : 'Qualquer fornecedor'}
+        aoLimpar={lado === 'COMPRA' ? () => setEmpresa('') : undefined} />}
       {produto === 'SEGURO' && lado === 'VENDA' && !seguradoras.length && <p>Controle uma seguradora para oferecer apólices.</p>}
       {comNivel && lado === 'VENDA' && <p>O nível da oferta é o nível da construtora escolhida.</p>}
       {propriedade && <p>A negociação transfere o controle do título. Cada cotista conserva suas cotas e os rendimentos correspondentes.</p>}
@@ -210,8 +199,13 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
         {alvoDaObra && precoValido && <p>Preço por casa no imóvel escolhido · {dinheiroUnitario(precoServicoCompanhia(
           'CASA', tarifaDaObra, indice, nivelCasa, alvoDaObra.valorCentavos, false).precoUnitario)} antes do imposto.</p>}
       </>}
-      {(produto === 'SEGURO' || emprestimo) && <label>{produto === 'SEGURO' ? 'Cobertura em R$' : 'Principal por empréstimo em R$'}
+      {produto === 'SEGURO' && <EscolherModalidadeSeguro valor={modalidadeSeguro} selecionar={setModalidadeSeguro} />}
+      {(produto === 'SEGURO' || emprestimo) && <label>{emprestimo ? 'Principal por empréstimo em R$'
+        : modalidadeSeguro === 'EXCEDENTE' ? 'Franquia em R$' : 'Limite de cobertura em R$'}
         <input required inputMode="decimal" value={adicional} onChange={(e) => setAdicional(e.target.value)} /></label>}
+      {produto === 'SEGURO' && <p>{modalidadeSeguro === 'EXCEDENTE'
+        ? 'O segurado paga até a franquia. Os cotistas da seguradora dividem o que passar desse valor.'
+        : 'Os cotistas da seguradora dividem a cobertura até o limite. O segurado paga o que passar desse valor.'}</p>}
       {emprestimo && <>
         <label>{lado === 'VENDA' ? 'Taxa fixa de juros' : 'Taxa máxima de juros'} (% por {periodoJuros})
           <input type="number" required min="0" step="any" value={jurosEmprestimo} onChange={(e) => setJurosEmprestimo(e.target.value)} />
@@ -244,7 +238,7 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
             ? [...destinatarios, p.id] : destinatarios.filter((id) => id !== p.id))} />{p.nome}
         </label>)}
       </fieldset>
-      <button className="primario" disabled={travado || !precoValido || (emprestimo && (!jurosEmprestimo || !centavos(adicional))) ||
+      <button className="primario" disabled={travado || !escolhaValida || !precoValido || (emprestimo && (!jurosEmprestimo || !centavos(adicional))) ||
         (produto === 'VOO' && !aeroportos.length)}>Publicar ordem</button>
     </form>
     <h3>Ordens disponíveis</h3>
@@ -258,6 +252,10 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
       const negociado = ordem.precoNoBalcaoCentavos ?? anunciado
       const ordemEmprestimo = ordem.produto === 'EMPRESTIMO'
       const jurosMaximos = ordemEmprestimo && ordem.lado === 'COMPRA' ? ordem.jurosEmprestimoPercentual : undefined
+      const exigeAlvo = ordem.lado === 'VENDA' && ['CASA', 'DEMOLICAO', 'DEFESA'].includes(ordem.produto) && !ordem.tituloId
+      const alvosDaOrdem = exigeAlvo ? imoveis.filter((item) => ordem.produto !== 'DEMOLICAO' ||
+        (ordem.nivelCasa === undefined ? item.casas : contagemCasas(item)[ordem.nivelCasa - 1]) >= lote) : []
+      const alvoValido = !exigeAlvo || alvosDaOrdem.some(({ id }) => id === Number(alvo))
       const imovelDaOrdem = escolhida === ordem.id && ordem.produto === 'CASA' &&
         titulos.find(({ id }) => id === (ordem.tituloId ?? Number(alvo)))
       return <article className="registro ordem-mercado" data-comparacao={comparacao.cor} key={ordem.id}>
@@ -282,7 +280,8 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
         <p>{[nomeTitulo(ordem.tituloId), nomeTitulo(ordem.companhiaId),
           ordem.nivelCasa ? `Nível N${ordem.nivelCasa}` : '',
           ordem.categoriaVoo ? `Categoria ${ordem.categoriaVoo} · ${categoriasPassagem[ordem.categoriaVoo]}` : '',
-          ordem.adicional && !ordemEmprestimo ? dinheiro(ordem.adicional) : '',
+          ordem.adicional && !ordemEmprestimo ? `${ordem.produto === 'SEGURO'
+            ? ordem.modalidadeSeguro === 'EXCEDENTE' ? 'Cobertura acima de ' : 'Cobertura até ' : ''}${dinheiro(ordem.adicional)}` : '',
           ordem.destinatarios?.length ? ordem.destinatarios.map(nome).join(', ') : 'Pública'].filter(Boolean).join(' · ')}</p>
         {ordem.autorId === jogadorId && ordem.rodadaElegivelMulta !== undefined && ordem.justo !== undefined &&
           <small>{!ordem.justo ? 'Preço acima do limite para reduzir a multa' :
@@ -305,6 +304,7 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
           }}>Negociar</button>}
         {escolhida === ordem.id && <form onSubmit={async (e) => {
           e.preventDefault()
+          if (!alvoValido) return
           if (await executar({ tipo: 'NEGOCIAR', ordemId: ordem.id, quantidade: lote, tituloId: alvo ? Number(alvo) : undefined,
             jurosEmprestimoPercentual: jurosMaximos === undefined ? undefined : Number(jurosNaNegociacao) })) setEscolhida(null)
         }}>
@@ -316,18 +316,14 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
               onChange={(e) => setJurosNaNegociacao(e.target.value)} />
           </label>}
           {ordemEmprestimo && <p>Principal {dinheiro((ordem.adicional ?? 0) * lote)} · Dívida inicial {dinheiro((ordem.adicional ?? 0) * lote + valorLoteMercado(negociado, lote))}</p>}
-          {ordem.lado === 'VENDA' && ['CASA', 'DEMOLICAO', 'DEFESA'].includes(ordem.produto) && !ordem.tituloId &&
-            <label>Propriedade<select required value={alvo} onChange={(e) => setAlvo(e.target.value)}>
-              <option value="">Selecione</option>{imoveis.filter((item) => ordem.produto !== 'DEMOLICAO' ||
-                (ordem.nivelCasa === undefined ? item.casas : contagemCasas(item)[ordem.nivelCasa - 1]) >= lote)
-                .map((item) => <option key={item.id} value={item.id}>{nomeCasa(bases.get(item.tituloBaseId))}</option>)}
-            </select></label>}
+          {exigeAlvo && <SelecionarTitulo rotulo="Propriedade do serviço" catalogo={catalogo} opcoes={alvosDaOrdem}
+            selecionado={Number(alvo)} escolher={(item) => setAlvo(String(item.id))} travado={travado} />}
           {['COTA', 'VOO', 'ATAQUE', 'DEFESA', 'DADO', 'DEMOLICAO', 'SEGURO', 'MAIS_UM', 'MENOS_UM'].includes(ordem.produto) && <p>
             Total do lote · {dinheiro(valorLoteMercado(negociado, lote))} antes do imposto
             {ordem.precoNoBalcaoCentavos !== undefined && ' · Tarifa de balcão'}</p>}
           {imovelDaOrdem && ordem.nivelCasa && <p>Total da obra · {dinheiro(valorLoteMercado(precoServicoCompanhia(
             'CASA', negociado, indice, ordem.nivelCasa, imovelDaOrdem.valorCentavos, false).precoUnitario, lote))} antes do imposto.</p>}
-          <button disabled={travado}>Confirmar negociação</button>
+          <button disabled={travado || !alvoValido}>Confirmar negociação</button>
         </form>}
       </article>
     })}

@@ -110,7 +110,10 @@ export function Carteira({ estado, titulos, bases, meuId, travado, executar }: {
     {estado.seguros.length === 0 && <p>Nenhuma apólice.</p>}
     {estado.seguros.map((oferta) => <div className="apolice" key={oferta.id}>
       <strong>{oferta.aceita ? 'Ativo' : 'Pendente'} · {emissorDoSeguro(oferta.companhiaId, oferta.seguradoraId)} → {pessoa(oferta.seguradoId)}</strong>
-      <p>Prêmio {dinheiro(oferta.premioCentavos)} · cobertura até {dinheiro(oferta.coberturaCentavos)}</p>
+      <p>Prêmio {dinheiro(oferta.premioCentavos)} · cobertura {oferta.modalidadeSeguro === 'EXCEDENTE' ? 'acima de' : 'até'} {dinheiro(oferta.coberturaCentavos)}</p>
+      <p>{oferta.companhiaId !== undefined ? 'Os cotistas da seguradora dividem a cobertura conforme suas cotas.' :
+        `${pessoa(oferta.seguradoraId)} assume a cobertura.`} {oferta.modalidadeSeguro === 'EXCEDENTE'
+        ? 'O segurado paga até a franquia.' : 'O segurado paga o que exceder o limite.'}</p>
       {!oferta.aceita && oferta.seguradoId === meuId && <div className="botoes">
         <button disabled={travado} onClick={() => void executar({ tipo: 'ACEITAR_SEGURO', ofertaId: oferta.id })}>Aceitar</button>
         <button disabled={travado} onClick={() => void executar({ tipo: 'RECUSAR_SEGURO', ofertaId: oferta.id })}>Recusar</button>

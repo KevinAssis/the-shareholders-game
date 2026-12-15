@@ -91,12 +91,12 @@ export function ConstruirCasas({ precos, ocupado, construir }: {
   </form>
 }
 
-export function InspecaoTitulo({ nome, fechar, children }: { nome: string; fechar: () => void; children: ReactNode }) {
+export function InspecaoTitulo({ nome, fechar, children, amplo }: { nome: string; fechar: () => void; children: ReactNode; amplo?: boolean }) {
   const titulo = useId()
   const dialogo = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => { dialogo.current?.showModal() }, [])
 
-  return <dialog ref={dialogo} className="inspecao-titulo" aria-labelledby={titulo} onClose={fechar}>
+  return <dialog ref={dialogo} className={amplo ? "inspecao-titulo selecao-titulos" : "inspecao-titulo"} aria-labelledby={titulo} onClose={fechar}>
     <div className="cabecalho-painel">
       <h2 id={titulo}>{nome}</h2>
       <button type="button" onClick={() => dialogo.current?.close()}>Fechar</button>

@@ -1,4 +1,4 @@
-import { adicionalConstrucao, bloqueiaCasasDoBancoPorCompanhia, cotasDoTitulo, cotasPorTitulo, custoFisicoDasObras, limiteValorCentavos, niveisCasas, podeComprarDaCompanhia,
+import { adicionalConstrucao, bloqueiaCasasDoBancoPorCompanhia, cotasDoTitulo, cotasPorTitulo, custoFisicoDasObras, limiteValorCentavos, niveisCasas, escolherBalcao,
   servicosDeCompanhia, valorLiquidacaoPeloCusto, type Economia, type AcaoPartida } from "@core";
 import { alterarCasas } from "../construcoes.ts";
 import { aluguel, bonusCor, corrigir, patrimonioTitulo, taxaImposto } from "./economia.ts";
@@ -52,7 +52,7 @@ export function orcamentosConstrucao(ctx: ContextoPartida) {
   const { jogo, jogador } = ctx;
   const construtoras = jogo.titulos.filter((titulo) => subtipo(titulo) === "CONSTRUCAO");
   return niveisCasas.flatMap((nivel) => {
-    const propria = construtoras.find((item) => item.nivel === nivel && podeComprarDaCompanhia(item, jogador.id));
+    const propria = escolherBalcao(construtoras.filter((item) => item.nivel === nivel), jogador.id, jogo.configuracao);
     const controlada = construtoras.find((item) => item.nivel === nivel && item.jogadorId !== null);
     if (!propria && controlada && bloqueiaCasasDoBancoPorCompanhia(jogo.configuracao)) return [];
     const fornecedora = propria ?? controlada ?? construtoras.find((item) => item.nivel === nivel);

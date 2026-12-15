@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import { indiceCasa, limiteValorCentavos, percurso, pesoCasas, type Jogada, type Titulo } from "@core";
+import { indiceCasa, limiteValorCentavos, percurso, pesoCasas, valorCobertoPeloSeguro, type Jogada, type Titulo } from "@core";
 import { pagarBeneficioSocial } from "./beneficios.ts";
 import { cobrar } from "./carteira.ts";
 import { exigir, geografico, jogoDoJogador, subtipo, tituloPorId, type ContextoPartida } from "./estado.ts";
@@ -22,7 +22,7 @@ function chegada(ctx: ContextoPartida, titulo: Titulo): void {
     const aluguel = Math.min(limiteValorCentavos, Math.round(titulo.valorCentavos * 0.1 * (1 + pesoCasas(titulo)) * partida.multiplicador));
     const seguro = ctx.jogo.seguros?.find((oferta) => oferta.aceita && oferta.seguradoId === ctx.jogador.id);
     const seguradora = ctx.jogo.jogadores.find((jogador) => jogador.id === seguro?.seguradoraId);
-    const cobertura = seguro && seguradora ? Math.min(aluguel, seguro.coberturaCentavos) : 0;
+    const cobertura = seguradora ? valorCobertoPeloSeguro(aluguel, seguro) : 0;
     if (seguro && seguradora) {
       cobrar({ ...ctx, jogador: seguradora, carteira: jogoDoJogador(seguradora) }, titulo.jogadorId, cobertura);
       ctx.jogo.seguros = ctx.jogo.seguros?.filter((item) => item !== seguro);

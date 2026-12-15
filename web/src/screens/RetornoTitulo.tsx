@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { adicionalConstrucao, bloqueiaCasasDoBancoPorCompanhia, contagemCasas, cotasDoTitulo, cotasPorTitulo,
-  limiteValorCentavos, niveisCasas, pesoCasas, precoServicoCompanhia, podeComprarDaCompanhia, servicosDeCompanhia, valorLiquidacaoPeloCusto,
+  limiteValorCentavos, niveisCasas, pesoCasas, precoServicoCompanhia, escolherBalcao, servicosDeCompanhia, valorLiquidacaoPeloCusto,
   type EstadoPartida, type NivelCasa, type Titulo, type TituloBase } from '@core'
 import { dinheiro, numeroDePainel } from './formatos.ts'
 
@@ -43,7 +43,7 @@ export function RetornoTitulo({ titulo, estado, titulos, bases, meuId, abertoIni
       const base = bases.get(item.tituloBaseId)
       return base?.tipo === 'COMPANHIA' && base.subtipo === 'CONSTRUCAO' && item.nivel === nivel
     })
-    const propria = construtoras.find((item) => podeComprarDaCompanhia(item, meuId))
+    const propria = escolherBalcao(construtoras, meuId, configuracao)
     const ativa = construtoras.find((item) => item.jogadorId !== null)
     const tarifaBase = (item?: Titulo) => item?.taxaCentavos ?? servicosDeCompanhia.CASA.tarifaPadrao
     const obraAvulsa = Math.round((tarifaBase(ativa ?? construtoras[0]) + adicionalConstrucao(titulo.valorCentavos, nivel)) * indice)

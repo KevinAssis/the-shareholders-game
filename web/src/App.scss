@@ -932,3 +932,38 @@ details > summary { cursor: pointer; font-weight: 650; }
   min-width: 1.3rem; padding: .17rem .27rem; background: #251f3b; color: #fff5be;
   text-align: center; font: 700 .75rem system-ui; box-shadow: 0 0 0 1px #fff5be;
 }
+
+.inspecao-titulo.selecao-titulos { width: min(62rem, calc(100% - 1rem)); }
+.dados-selecao-titulo { display: flex; flex-wrap: wrap; gap: .25rem .7rem; font-size: .82rem; margin: .35rem 0; }
+.campo-selecao-titulo { display: grid; gap: .25rem; align-content: start; }
+.legenda-camada-tabuleiro { list-style: none; display: flex; flex-wrap: wrap; gap: .35rem .8rem; padding: 0; margin: .45rem 0; font-size: .82rem; }
+.legenda-camada-tabuleiro li { display: flex; align-items: center; gap: .3rem; }
+.rotulo-camada-tabuleiro { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+
+.tabuleiro-celular { display: grid; gap: .65rem; }
+.tabuleiro-celular-controles { display: flex; flex-wrap: wrap; align-items: end; gap: .45rem; }
+.tabuleiro-celular-controles :is(button, select), .tabuleiro-celular-ruas button { min-height: 44px; }
+.tabuleiro-celular-controles button[aria-pressed='true'] { background: var(--campo-ativo); border-color: var(--cor-destaque); }
+.tabuleiro-celular-ruas {
+  display: grid; grid-template: 'norte norte norte' 'oeste centro leste' 'sul sul sul' / minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: .3rem; width: 100%; max-width: 30rem; align-items: stretch;
+}
+.tabuleiro-celular-ruas button { display: grid; align-content: center; justify-items: center; line-height: 1.1; padding: .25rem; overflow-wrap: anywhere; }
+.tabuleiro-celular-ruas button span { font-size: 1.2rem; }
+.tabuleiro-celular-centro {
+  grid-area: centro; display: grid; align-content: center; gap: .15rem; text-align: center; overflow-wrap: anywhere;
+  background: var(--campo-ativo); border: 1px solid var(--borda); border-radius: .65rem; padding: .4rem;
+}
+.tabuleiro-celular-peoes { display: flex; flex-wrap: wrap; gap: .35rem .75rem; list-style: none; padding: 0; margin: 0; }
+.tabuleiro-celular-peoes li { display: flex; align-items: center; gap: .2rem; }
+.tabuleiro-celular-grade { display: grid; gap: .2rem; grid-auto-rows: 3.6rem; width: 100%; max-width: 30rem; }
+.tabuleiro-celular-grade > :is(span, button) { border-radius: .4rem; }
+.tabuleiro-celular-grade > span { background: var(--cor-tabuleiro); }
+.tabuleiro-celular-grade > button {
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center; min-width: 0;
+  padding: .12rem .15rem; line-height: 1; border-bottom-width: 3px;
+}
+.tabuleiro-celular-grade > button[aria-pressed='true'] { background: var(--campo-ativo); box-shadow: inset 0 0 0 2px var(--cor-destaque); }
+.tabuleiro-celular-grade strong { height: fit-content; max-height: 2.1em; max-width: 100%; overflow: hidden; overflow-wrap: anywhere; font-size: .71rem; }
+.tabuleiro-celular-grade-peoes { display: flex; align-items: center; gap: .1rem; max-width: 100%; overflow: hidden; }
+.tabuleiro-celular-grade-peoes .icone-peao-jogador { width: .75rem; height: .75rem; }

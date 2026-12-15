@@ -1,6 +1,6 @@
 import { adicionalConstrucao, type NivelCasa } from "./construcoes";
 import { limiteValorCentavos, type Bilhete, type Configuracao } from "./avancado";
-import type { SubtipoTitulo, Titulo } from "./types";
+import type { OfertaSeguro, SubtipoTitulo, Titulo } from "./types";
 
 export const servicosDeCompanhia = {
   CASA: { nome: "Construir casas", companhia: "CONSTRUCAO", tarifaPadrao: 5_000 },
@@ -50,6 +50,24 @@ export interface CotacaoPassagem {
 export function seguroDoBanco(tarifaCentavos: number | undefined, indice: number) {
   const premioCentavos = Math.max(1, Math.round((tarifaCentavos ?? tarifaPadraoSeguro) * indice));
   return { premioCentavos, coberturaCentavos: Math.min(limiteValorCentavos, premioCentavos * 5) };
+}
+
+export const modalidadesSeguro = {
+  LIMITE: "Cobrir até o limite",
+  EXCEDENTE: "Cobrir acima da franquia",
+} as const;
+
+export type ModalidadeSeguro = keyof typeof modalidadesSeguro;
+
+export function modalidadeSeguroValida(modalidade: unknown): modalidade is ModalidadeSeguro | undefined {
+  return modalidade === undefined || modalidade === "LIMITE" || modalidade === "EXCEDENTE";
+}
+
+export function valorCobertoPeloSeguro(aluguel: number, apolice?: Pick<OfertaSeguro, "modalidadeSeguro" | "coberturaCentavos">): number {
+  if (!apolice) return 0;
+  return apolice.modalidadeSeguro === "EXCEDENTE"
+    ? Math.max(0, aluguel - apolice.coberturaCentavos)
+    : Math.min(aluguel, apolice.coberturaCentavos);
 }
 
 export function precoServicoCompanhia(produto: ServicoCompanhia, tarifaAtual: number, indice: number,

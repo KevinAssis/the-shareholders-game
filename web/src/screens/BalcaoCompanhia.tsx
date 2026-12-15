@@ -1,8 +1,11 @@
 import { useState, type FormEvent } from 'react'
 import { categoriasPassagem, direitosMovimento, tarifaDireitoMovimento, contagemCasas, ehNivelCasa, precoServicoCompanhia, seguroDoBanco, servicosDeCompanhia,
   tarifaPadraoDados,
-  type AcaoPartida, type Configuracao, type DireitoMovimento, type Bilhete, type CotacaoPassagem, type ServicoCompanhia, type SubtipoTitulo, type Titulo, type TituloBase } from '@core'
+  type AcaoPartida, type Configuracao, type DireitoMovimento, type Bilhete, type CotacaoPassagem, type ModalidadeSeguro, type ServicoCompanhia, type SubtipoTitulo, type Titulo, type TituloBase } from '@core'
 import { dinheiro, nomeCasa } from './formatos.ts'
+import { SelecionarTitulo } from './SelecionarTitulo.tsx'
+import type { CatalogoSelecao } from './ListaTitulos.tsx'
+import { EscolherModalidadeSeguro } from './ModalidadeSeguro.tsx'
 
 interface DadosBalcao {
   companhia: Titulo
@@ -10,13 +13,14 @@ interface DadosBalcao {
   indice: number
   travado: boolean
   compraDireta?: boolean
+  catalogo: CatalogoSelecao
   executar: (acao: AcaoPartida) => Promise<boolean>
 }
 
 const servicos = Object.keys(servicosDeCompanhia) as ServicoCompanhia[]
 
 function Servicos({ companhia: companhiaInicial, indice, travado, executar, compraDireta, opcoes, propriedades, bases,
-  agencias, resumo }: DadosBalcao & {
+  agencias, resumo, catalogo }: DadosBalcao & {
   opcoes: ServicoCompanhia[]
   propriedades: Titulo[]
   bases: Map<number, TituloBase>
@@ -41,6 +45,7 @@ function Servicos({ companhia: companhiaInicial, indice, travado, executar, comp
 
   function comprar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (precisaImovel && !imovel) return
     void executar({ tipo: compraDireta ? 'COMPRAR_DO_BANCO' : 'COMPRAR_SERVICO_BALCAO',
       companhiaId: companhia.id, produto, quantidade, tituloId: imovel?.id })
   }
@@ -49,24 +54,17 @@ function Servicos({ companhia: companhiaInicial, indice, travado, executar, comp
     <summary>{resumo ?? `${compraDireta ? 'Balcão à distância' : 'Balcão'} · ${nomeCasa(bases.get(companhia.tituloBaseId), nivel)}`}</summary>
     <form onSubmit={comprar}>
       <div className="campos">
-        {agencias && agencias.length > 1 && <label>Agência de Defesa<select value={companhia.id}
-          onChange={(event) => setAgencia(Number(event.target.value))}>
-          {agencias.map((item) => <option key={item.id} value={item.id}>
-            {nomeCasa(bases.get(item.tituloBaseId), item.nivel ?? 1)} · {item.posX + 1},{item.posY + 1}
-          </option>)}
-        </select></label>}
+        {agencias && agencias.length > 1 && <SelecionarTitulo rotulo="Agência de defesa" catalogo={catalogo}
+          opcoes={agencias} selecionado={companhia.id} escolher={(item) => setAgencia(item.id)} travado={travado} />}
         {opcoes.length > 1 ? <label>Serviço<select value={produto} onChange={(event) => {
           setProduto(event.target.value as ServicoCompanhia)
           setAlvo('')
         }}>
           {opcoes.map((item) => <option key={item} value={item}>{servicosDeCompanhia[item].nome}</option>)}
         </select></label> : <p>{servicosDeCompanhia[produto].nome}{produto === 'DEFESA' && ` N${nivel}`}</p>}
-        {precisaImovel && <label>Propriedade<select required value={imovel?.id ?? ''} onChange={(event) => setAlvo(event.target.value)}>
-          <option value="">{imoveis.length ? 'Selecione' : 'Nenhuma propriedade elegível'}</option>
-          {imoveis.map((titulo) => <option key={titulo.id} value={titulo.id}>
-            {nomeCasa(bases.get(titulo.tituloBaseId))} · {titulo.posX + 1},{titulo.posY + 1}
-          </option>)}
-        </select></label>}
+        {precisaImovel && <SelecionarTitulo rotulo={produto === 'DEFESA' ? 'Onde instalar as defesas' :
+          produto === 'DEMOLICAO' ? 'Onde demolir' : 'Onde construir'} catalogo={catalogo} opcoes={imoveis}
+          selecionado={imovel?.id} escolher={(item) => setAlvo(String(item.id))} travado={travado} />}
         <label>Quantidade<input required type="number" min="1" max={produto === 'ATAQUE' ? 1000 :
           produto === 'DEMOLICAO' && imovel ? contagemCasas(imovel)[nivel - 1] : undefined} value={quantidade || ''}
           onChange={(event) => setQuantidade(event.target.valueAsNumber || 0)} /></label>
@@ -78,14 +76,14 @@ function Servicos({ companhia: companhiaInicial, indice, travado, executar, comp
   </details>
 }
 
-export function DefesasDoBanco({ agencias, propriedade, ...dados }: Pick<DadosBalcao, 'indice' | 'travado' | 'executar'> & {
+export function DefesasDoBanco({ agencias, propriedade, ...dados }: Pick<DadosBalcao, 'indice' | 'travado' | 'executar' | 'catalogo'> & {
   agencias: Titulo[]
   propriedade: Titulo
   bases: Map<number, TituloBase>
 }) {
   if (!agencias.length) return null
   return <Servicos {...dados} companhia={agencias[0]} agencias={agencias} tipo="DEFESA" compraDireta
-    propriedades={[propriedade]} opcoes={['DEFESA']} resumo="Comprar defesas do banco" />
+    propriedades={[propriedade]} opcoes={['DEFESA']} resumo="Comprar defesas no balcão" />
 }
 
 function Passagem({ companhia, travado, executar, compraDireta, temOutroAeroporto, tarifas }: DadosBalcao & {
@@ -120,6 +118,23 @@ function Passagem({ companhia, travado, executar, compraDireta, temOutroAeroport
   </details>
 }
 
+function SeguroBalcao({ companhia, indice, travado, executar, compraDireta, seguroAtivo }: DadosBalcao & { seguroAtivo?: boolean }) {
+  const [modalidadeSeguro, setModalidadeSeguro] = useState<ModalidadeSeguro>('LIMITE')
+  const seguro = seguroDoBanco(companhia.taxaCentavos, indice)
+  const valor = dinheiro(seguro.coberturaCentavos)
+  return <div>
+    <EscolherModalidadeSeguro valor={modalidadeSeguro} selecionar={setModalidadeSeguro} />
+    <p>{modalidadeSeguro === 'EXCEDENTE'
+      ? `Você paga os primeiros ${valor} do próximo aluguel em imóvel de outro jogador. O banco cobre o que passar desse valor.`
+      : `O banco cobre até ${valor} do próximo aluguel em imóvel de outro jogador. Você paga o que passar desse valor.`}</p>
+    <button type="button" disabled={travado || seguroAtivo} onClick={() => void executar(compraDireta
+      ? { tipo: 'COMPRAR_DO_BANCO', produto: 'SEGURO', companhiaId: companhia.id, modalidadeSeguro }
+      : { tipo: 'COMPRAR_SEGURO_BALCAO', companhiaId: companhia.id, modalidadeSeguro })}>
+      {seguroAtivo ? 'Você já tem seguro ativo' : `Comprar seguro · ${dinheiro(seguro.premioCentavos)}`}
+    </button>
+  </div>
+}
+
 export function BalcaoCompanhia(dados: DadosBalcao & {
   propriedades: Titulo[]
   bases: Map<number, TituloBase>
@@ -146,15 +161,7 @@ export function BalcaoCompanhia(dados: DadosBalcao & {
       </div>}
     </>
   }
-  if (tipo === 'SEGURO'  && compraDireta) {
-    const seguro = seguroDoBanco(companhia.taxaCentavos, indice)
-    return <div>
-      <p>Cobertura do próximo aluguel até {dinheiro(seguro.coberturaCentavos)}</p>
-      <button disabled={travado || dados.seguroAtivo} onClick={() => void executar({
-        tipo: 'COMPRAR_DO_BANCO', produto: 'SEGURO', companhiaId: companhia.id,
-      })}>{dados.seguroAtivo ? 'Você já tem seguro ativo' : `Comprar seguro pelo banco · ${dinheiro(seguro.premioCentavos)}`}</button>
-    </div>
-  }
+  if (tipo === 'SEGURO') return <SeguroBalcao {...dados} />
   const opcoes = servicos.filter((produto) => servicosDeCompanhia[produto].companhia === tipo)
   return opcoes.length ? <Servicos {...dados} opcoes={opcoes} /> : null
 }

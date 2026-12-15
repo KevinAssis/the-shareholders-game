@@ -6,6 +6,7 @@ import casaSvg from '../assets/casa.svg'
 import defesaSvg from '../assets/tabuleiro/shield.svg'
 import { encurtarNomeCidade, indicadorQuantidade } from './formatos.ts'
 import { ilustracaoTitulo } from './arteTabuleiro.ts'
+import type { MarcaTabuleiro } from './Tabuleiro.tsx'
 import { terreno, tipoParque } from './terrenoTabuleiro.ts'
 
 const coresConstrucoes = ['#43c982', '#52c8f8', '#f8cf49', '#ff8fb0', '#a797fe']
@@ -205,7 +206,7 @@ function desenharParque(ctx: CanvasRenderingContext2D, x: number, y: number, lad
 }
 
 export function VisaoGeral({ casas, colunas, linhas, peoes, meuId, selecionada, caminho, paleta, cores, bases, rotular, coresEspeciais,
-  terrenoMapa, ruas, sementeParques, ilustracoes, peaoGrande, limiteNomeCidade, focar, sedeOlimpiadas }: {
+  terrenoMapa, ruas, sementeParques, ilustracoes, peaoGrande, limiteNomeCidade, focar, sedeOlimpiadas, camada }: {
   casas: CasaProposta[]
   colunas: number
   linhas: number
@@ -226,6 +227,7 @@ export function VisaoGeral({ casas, colunas, linhas, peoes, meuId, selecionada, 
   limiteNomeCidade: number
   focar: (x: number, y: number) => void
   sedeOlimpiadas?: CasaProposta
+  camada?: ReadonlyMap<number, MarcaTabuleiro>
 }) {
   const elemento = useRef<HTMLCanvasElement>(null)
   const vista = useRef<Vista>({ passo: 0, esquerda: 0, topo: 0 })
@@ -300,11 +302,12 @@ export function VisaoGeral({ casas, colunas, linhas, peoes, meuId, selecionada, 
           }
         }
       }
-      for (const casa of casas) {
+      for (const [ordem, casa] of casas.entries()) {
         const x = esquerda + passo * casa.posX
         const y = topo + passo * casa.posY
         const base = bases.get(casa.tituloBaseId)
-        const fundo = corExibida(base, casa.cor, cores, coresEspeciais) ?? paleta.painel
+        const marca = camada?.get(ordem)
+        const fundo = marca?.cor ?? corExibida(base, casa.cor, cores, coresEspeciais) ?? paleta.painel
         contexto.fillStyle = fundo
         contexto.fillRect(x, y, lado, lado)
         if (ilustracoes && lado >= 25) {
@@ -325,7 +328,7 @@ export function VisaoGeral({ casas, colunas, linhas, peoes, meuId, selecionada, 
           contexto.fillStyle = corDoTexto(fundo)
           const cidade = base.tipo === 'CIDADE'
           const rotulo = cidade ? encurtarNomeCidade(nome, limiteNomeCidade) : casa.nivel ? `${nome} N${casa.nivel}` : nome
-          desenharNome(contexto, rotulo, x, y, lado, cidade)
+          desenharNome(contexto, lado >= 37 && marca ? marca.rotulo : rotulo, x, y, lado, cidade && !marca)
         }
         if (lado >= 16) {
           const espaco = casa.casas && casa.defesas ? (lado - 2) / 2 : lado
@@ -464,7 +467,7 @@ export function VisaoGeral({ casas, colunas, linhas, peoes, meuId, selecionada, 
       for (const imagem of carregando) imagem.removeEventListener('load', desenhar)
     }
   }, [casas, colunas, linhas, peoes, meuId, selecionada, caminho, paleta, cores, bases, rotular, coresEspeciais,
-    terrenoMapa, ruas, sementeParques, ilustracoes, peaoGrande, limiteNomeCidade, sedeOlimpiadas])
+    terrenoMapa, ruas, sementeParques, ilustracoes, peaoGrande, limiteNomeCidade, sedeOlimpiadas, camada])
 
   return <canvas ref={elemento} className="visao-geral" role="img"
     aria-label={`Visão geral do tabuleiro. Toque numa região para aproximar.${sedeOlimpiadas

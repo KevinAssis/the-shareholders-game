@@ -1,7 +1,7 @@
-import { usePreferencias } from '../preferencias/store.ts'
+import { usePreferencias, type VisaoTabuleiro } from '../preferencias/store.ts'
 import { corExibida } from '../preferencias/cores.ts'
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { adicionalConstrucao, beneficioSocialDoTitulo, bloqueiaCasasDoBancoPorCompanhia, companhiasComCompraDireta, direitosMovimento, podeAcessarBalcao, podeComprarDaCompanhia,
+import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { adicionalConstrucao, beneficioSocialDoTitulo, bloqueiaCasasDoBancoPorCompanhia, companhiasComCompraDireta, direitosMovimento, escolherBalcao, podeAcessarBalcao,
   niveisCasas, periodosJuros, servicosDeCompanhia, turnosDeDetencao, valorFianca,
   type AcaoPartida, type Configuracao, type EstadoPartida, type DireitoMovimento, type NivelCasa, type Titulo, type TituloBase } from '@core'
 import { BalcaoCompanhia, DefesasDoBanco } from './BalcaoCompanhia.tsx'
@@ -12,11 +12,15 @@ import { Carteira } from './Carteira.tsx'
 import { Passagens } from './Passagens.tsx'
 import { numerarPassos, Relogio, useTrilha } from './Movimentos.tsx'
 import { Tabuleiro } from './Tabuleiro.tsx'
+import { TabuleiroCelular } from './TabuleiroCelular.tsx'
 import { CameraJogada } from './CameraJogada.tsx'
 import { PeaoVisual } from './PeaoVisual.tsx'
 import { dinheiro, dinheiroCompleto, localCidade, nomeCasa, numeroDePainel } from './formatos.ts'
 import { ListaTitulos, TitulosDoJogador } from './ListaTitulos.tsx'
 import { Placar, coresPeoes, type EntradaPlacar } from './Placar.tsx'
+import { BalcoesDisponiveis } from './BalcoesDisponiveis.tsx'
+import { SelecionarTitulo } from './SelecionarTitulo.tsx'
+import { dadosDaCamada, LegendaCamada } from './CamadasTabuleiro.tsx'
 import { Mercado } from './Mercado.tsx'
 import { Informacoes } from './Informacoes.tsx'
 import { useDeslizeAbas } from './useDeslizeAbas.ts'
@@ -65,6 +69,7 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
   encerrandoAutomaticamente: boolean
 }) {
   const { coresTitulos, coresEspeciais, cameraJogada } = usePreferencias(({ dados }) => dados)
+  const visaoTabuleiro = usePreferencias(({ dados }) => dados.visaoTabuleiro)
   const placarCompleto = usePreferencias(({ dados }) => dados.placarCompleto)
   const atualizarPreferencias = usePreferencias(({ atualizar }) => atualizar)
   const [aba, setAba] = useState<Aba>('Tabuleiro')
@@ -107,7 +112,7 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
     ? { ...item, posicao: passoAnimado.posicao } : item)
   const camera = cameraJogada && passoAnimado && passoAnimado.duracao > 0 && peao && casas[passoAnimado.posicao]
     ? <CameraJogada passo={passoAnimado} casas={casas} bases={bases} peao={peao} /> : undefined
-  const cotacoes = new Map(estado.cotacoes?.map((item) => [item.tituloId, item]))
+  const cotacoes = useMemo(() => new Map(estado.cotacoes?.map((item) => [item.tituloId, item])), [estado.cotacoes])
   const posicoes = new Map(casas.map((item, i) => [item.id, i]))
   const evento = estado.olimpiadas
   const posicaoOlimpiadas = evento && posicoes.get(evento.tituloId)
@@ -234,8 +239,15 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
   const restantes = estado.carteira.detencao?.turnosRestantes ?? turnosDeDetencao
   const indicePrecos = estado.economia?.indice ?? 1
   const casa = casas[selecionada ?? posicao]
-  const dadosLista = { casas, bases, cotacoes, jogadores: estado.jogadores,
+  const catalogo = { bases, cotacoes, jogadores: estado.jogadores, jogadorId }
+  const dadosLista = { ...catalogo, casas,
     renderizar: (titulo: Titulo, detalhado: boolean) => dadosTitulo(titulo, false, detalhado), noTabuleiro: irAoTitulo }
+  const { camada, legenda } = useMemo(() => dadosDaCamada(visaoTabuleiro, casas, bases, cotacoes, estado.jogadores),
+    [visaoTabuleiro, casas, bases, cotacoes, estado.jogadores])
+  const alvos = estado.carteira.ataques.length && !final ? casas.filter((titulo) => geografico(titulo) &&
+    titulo.jogadorId !== null && titulo.jogadorId !== jogadorId && (titulo.casas > 0 || titulo.defesas > 0) &&
+    estado.carteira.ataques.some(({ vendedorId }) => vendedorId !== titulo.jogadorId)) : []
+  const meusImoveis = casas.filter((titulo) => titulo.jogadorId === jogadorId && geografico(titulo))
   const botao = (texto: string, acao: AcaoPartida) =>
     <button disabled={bloqueado} onClick={() => void executar(acao)}>{texto}</button>
 
@@ -253,8 +265,8 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
         Comprar título · {dinheiro(preco)}{saldo < preco ? ' · Saldo insuficiente' : ''}
       </button>}
       {balcao && <BalcaoCompanhia key={titulo.id} companhia={titulo} tipo={balcao} indice={indicePrecos} compraDireta={compraDireta}
-        travado={bloqueado} executar={executar} bases={bases}
-        propriedades={casas.filter((item) => item.jogadorId === jogadorId && geografico(item))}
+        travado={bloqueado} executar={executar} bases={bases} catalogo={catalogo}
+        propriedades={meusImoveis}
         ofertaUsada={estado.carteira.ofertasUsadas} temOutroAeroporto={temOutroAeroporto}
         tarifas={estado.tarifasPassagem?.[titulo.id]} configuracao={configuracao}
         seguroAtivo={estado.seguros.some((seguro) => seguro.seguradoId === jogadorId && seguro.aceita)} />}
@@ -271,7 +283,7 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
     const construtoras = casas.filter((item) => subtipo(item) === 'CONSTRUCAO')
     for (const nivel of niveisCasas) {
       const fornecedores = construtoras.filter((item) => item.nivel === nivel)
-      const propria = fornecedores.find((item) => podeComprarDaCompanhia(item, jogadorId))
+      const propria = escolherBalcao(fornecedores, jogadorId, configuracao)
       const tarifaPadrao = servicosDeCompanhia.CASA.tarifaPadrao
       if (propria) {
         precosBanco[nivel] = Math.round((propria.taxaCentavos ?? tarifaPadrao) * indicePrecos) +
@@ -285,7 +297,7 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
     }
   }
 
-  const detalhe = casa && <article className="registro">{dadosTitulo(casa, !inspecao)}
+  const detalhe = casa && <article className="registro">{dadosTitulo(casa, !inspecao && visaoTabuleiro !== 'celular')}
     <CotasTitulo titulo={casa} jogadores={estado.jogadores} />
     {acoesDoTitulo(casa)}
     {casa.jogadorId === jogadorId && geografico(casa) &&
@@ -293,7 +305,7 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
         construir={(nivel, quantidade) => executar({ tipo: 'CONSTRUIR', tituloId: casa.id, nivel, quantidade })} />}
     {!final && casa.jogadorId === jogadorId && geografico(casa) && <DefesasDoBanco
       agencias={casas.filter((item) => podeAcessarBalcao(item, jogadorId, configuracao) && subtipo(item) === 'DEFESA')}
-      propriedade={casa} bases={bases} indice={indicePrecos} travado={bloqueado} executar={executar} />}
+      propriedade={casa} bases={bases} catalogo={catalogo} indice={indicePrecos} travado={bloqueado} executar={executar} />}
     {casa.jogadorId !== null && casa.jogadorId !== jogadorId && (casa.casas > 0 || casa.defesas > 0) &&
       estado.carteira.ataques.length > 0 && <div className="botoes">
         <label>Ataques no lote<input type="number" value={ataques} min="1" max={estado.carteira.ataques.length}
@@ -396,7 +408,7 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
             </>}
           </div>}
         </>} tabuleiro={
-          <Tabuleiro posicaoOlimpiadas={posicaoOlimpiadas} ajustarTela visivel={!recolhida} grade={grade} casas={casas} bases={bases} selecionada={passoAnimado?.posicao ?? posicao} jogadores={jogadores} meuId={jogadorId}
+          <Tabuleiro camada={camada} posicaoOlimpiadas={posicaoOlimpiadas} ajustarTela visivel={!recolhida} grade={grade} casas={casas} bases={bases} selecionada={passoAnimado?.posicao ?? posicao} jogadores={jogadores} meuId={jogadorId}
             camera={recolhida ? undefined : camera}
             destinos={destinos} caminho={visualizacao && numerarPassos(visualizacao, 1)} clicar={(_, indice) => {
               const caminho = caminhos?.destinos.find((item) => item.posicao === indice)?.caminho
@@ -416,10 +428,30 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
       <div key={aba} className="conteudo-aba" data-entrada={entrada}>
         {aba === 'Tabuleiro' && <section className="painel painel-tabuleiro">
           <h2>Tabuleiro</h2>
-          {trilha.controle}
-          <Tabuleiro caminho={trilha.caminho} posicaoOlimpiadas={posicaoOlimpiadas} ajustarTela grade={grade} casas={casas} bases={bases} selecionada={selecionada ?? posicao} jogadores={estado.jogadores}
-            meuId={jogadorId} seguirPeao={false} focoNaSelecao={selecionada !== null} clicar={(_, indice) => abrirTitulo(indice)} />
-          {!inspecao && detalhe}
+          <div className="botoes">
+            <label>Visualização<select value={visaoTabuleiro} onChange={(e) =>
+              atualizarPreferencias({ visaoTabuleiro: e.target.value as VisaoTabuleiro })}>
+              <option value="normal">Mapa padrão</option>
+              <option value="controle">Mapa por proprietário</option>
+              <option value="aluguel">Mapa de aluguéis</option>
+              <option value="lista">Lista de títulos</option>
+              <option value="celular">Casa a casa (celular)</option>
+            </select></label>
+            {alvos.length > 0 && <SelecionarTitulo rotulo="Onde atacar" catalogo={catalogo} opcoes={alvos}
+              escolher={(titulo) => abrirTitulo(posicoes.get(titulo.id)!)} travado={bloqueado} />}
+          </div>
+          <LegendaCamada marcas={legenda} />
+          {visaoTabuleiro !== 'celular' && trilha.controle}
+          {visaoTabuleiro === 'celular'
+            ? <TabuleiroCelular casas={casas} catalogo={catalogo} indice={selecionada ?? posicao} seguindoPeao={selecionada === null}
+              selecionar={setSelecionada} seguirPeao={() => setSelecionada(null)}
+              proprietario={referenciaDoDestino(selecionada ?? posicao)} detalhe={!inspecao && detalhe} />
+            : visaoTabuleiro === 'lista'
+            ? <ListaTitulos {...dadosLista} selecionar={(titulo) => abrirTitulo(posicoes.get(titulo.id)!)} />
+            : <Tabuleiro camada={camada} caminho={trilha.caminho} posicaoOlimpiadas={posicaoOlimpiadas} ajustarTela
+              grade={grade} casas={casas} bases={bases} selecionada={selecionada ?? posicao} jogadores={estado.jogadores}
+              meuId={jogadorId} seguirPeao={false} focoNaSelecao={selecionada !== null} clicar={(_, indice) => abrirTitulo(indice)} />}
+          {!inspecao && visaoTabuleiro !== 'lista' && visaoTabuleiro !== 'celular' && detalhe}
         </section>}
         {aba === 'Carteira' && <Carteira estado={estado} titulos={casas} bases={bases} meuId={jogadorId} travado={bloqueado} executar={executar} />}
         {aba === 'Mercado' && <Mercado estado={estado} margem={configuracao?.lucroJusto} bases={bases} jogadorId={jogadorId} travado={bloqueado} executar={executar} />}
@@ -433,6 +465,11 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
             {ranking.map((item) => <TitulosDoJogador key={item.jogadorId} {...dadosLista}
               jogadorId={item.jogadorId} nome={item.nome} />)}
           </section>
+        </>}
+        {aba === 'Meus títulos' && <>
+          <BalcoesDisponiveis estado={estado} catalogo={catalogo} travado={bloqueado} executar={executar} />
+          {!final && meusImoveis.length > 0 && <SelecionarTitulo rotulo="Onde construir ou instalar defesas"
+            catalogo={catalogo} opcoes={meusImoveis} escolher={(titulo) => abrirTitulo(posicoes.get(titulo.id)!)} travado={bloqueado} />}
         </>}
         {(aba === 'Meus títulos' || aba === 'Disponíveis') && <section className="painel">
           <h2>Títulos da partida</h2>

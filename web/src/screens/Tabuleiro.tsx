@@ -14,12 +14,14 @@ import { bandeiraTitulo, ilustracaoTitulo } from './arteTabuleiro.ts'
 import { PaisagemTabuleiro } from './PaisagemTabuleiro.tsx'
 import { criarTerreno } from './terrenoTabuleiro.ts'
 
+export interface MarcaTabuleiro { cor: string; rotulo: string }
+
 const TAMANHO_CASA = 104
 const TAMANHO_LOTE = 32
 const ESPACO = 6
 
 export function Tabuleiro<T extends CasaProposta>({ casas, bases, selecionada, jogadores = [], meuId, clicar, grade, destinos, caminho,
-  modelo, editarCelulas, seguirPeao = true, focoNaSelecao, ajustarTela, visivel = true, comecarComMapaCompleto = false, posicaoOlimpiadas, camera }: {
+  modelo, editarCelulas, seguirPeao = true, focoNaSelecao, ajustarTela, visivel = true, comecarComMapaCompleto = false, posicaoOlimpiadas, camera, camada }: {
   casas: T[]
   bases: Map<number, TituloBase>
   selecionada: number | null
@@ -37,6 +39,7 @@ export function Tabuleiro<T extends CasaProposta>({ casas, bases, selecionada, j
   meuId?: number
   posicaoOlimpiadas?: number
   camera?: ReactNode
+  camada?: ReadonlyMap<number, MarcaTabuleiro>
   clicar: (casa: T, indice: number) => void
 }) {
   const rolo = useRef<HTMLDivElement>(null)
@@ -53,7 +56,7 @@ export function Tabuleiro<T extends CasaProposta>({ casas, bases, selecionada, j
   const altura = grade?.altura ?? LINHAS
   const aparencia = preferencias.aparenciaTabuleiro
   const ruas = aparencia.ruas && !editarCelulas
-  const parques = aparencia.parques && !editarCelulas && !modelo
+  const parques = aparencia.parques && !editarCelulas && !modelo && !camada
   const terreno = useMemo(() => ruas || parques ? criarTerreno(largura, altura, casas, parques) : undefined,
     [ruas, parques, largura, altura, casas])
   const sementeParques = useMemo(() => parques
@@ -211,8 +214,8 @@ export function Tabuleiro<T extends CasaProposta>({ casas, bases, selecionada, j
       }} />
     {geral ? <VisaoGeral sedeOlimpiadas={posicaoOlimpiadas === undefined ? undefined : casas[posicaoOlimpiadas]} casas={casas} colunas={largura} linhas={altura} selecionada={selecionadaCasa} caminho={caminho}
       peoes={peoes} meuId={meuId} paleta={paleta} cores={preferencias.coresTitulos}
-      bases={bases} rotular={comecarComMapaCompleto} coresEspeciais={preferencias.coresEspeciais}
-      terrenoMapa={terreno} ruas={ruas} sementeParques={sementeParques} ilustracoes={aparencia.ilustracoes}
+      bases={bases} rotular={comecarComMapaCompleto || !!camada} camada={camada} coresEspeciais={preferencias.coresEspeciais}
+      terrenoMapa={terreno} ruas={ruas} sementeParques={sementeParques} ilustracoes={aparencia.ilustracoes && !camada}
       peaoGrande={aparencia.peaoGrande} limiteNomeCidade={aparencia.limiteNomeCidade} focar={irPara} /> :
     <div ref={rolo} className="rolo-tabuleiro" onScroll={virtual ? (e) => atualizarJanela(e.currentTarget) : undefined}
       tabIndex={0} aria-label="Tabuleiro rolável">
@@ -231,13 +234,14 @@ export function Tabuleiro<T extends CasaProposta>({ casas, bases, selecionada, j
         if (virtual && (casa.posX < janela.x || casa.posX >= janela.x + janela.largura ||
           casa.posY < janela.y || casa.posY >= janela.y + janela.altura)) return null
         const base = bases.get(casa.tituloBaseId)
-        const bandeira = aparencia.bandeiras ? bandeiraTitulo(base) : undefined
-        const ilustracao = aparencia.ilustracoes ? ilustracaoTitulo(base) : undefined
+        const bandeira = aparencia.bandeiras && !camada ? bandeiraTitulo(base) : undefined
+        const ilustracao = aparencia.ilustracoes && !camada ? ilustracaoTitulo(base) : undefined
         const indice = grade ? ordem : indiceCasa(casa.posX, casa.posY)
         const peoes = jogadores.filter((jogador) => jogador.posicao === indice)
         const peaoGrande = aparencia.peaoGrande && (peoes.find((peao) => peao.id === meuId && figuraPeao(peao)) ?? peoes.find(figuraPeao))
         const peoesNaLinha = peaoGrande ? peoes.filter((peao) => peao.id !== peaoGrande.id || peao.nomeComIcone) : peoes
-        const cor = corExibida(base, casa.cor, preferencias.coresTitulos, preferencias.coresEspeciais)
+        const marca = camada?.get(ordem)
+        const cor = marca?.cor ?? corExibida(base, casa.cor, preferencias.coresTitulos, preferencias.coresEspeciais)
         const destino = destinos?.has(indice)
         const noCaminho = caminho?.get(indice)
         const sede = indice === posicaoOlimpiadas
@@ -253,8 +257,8 @@ export function Tabuleiro<T extends CasaProposta>({ casas, bases, selecionada, j
           gridRow: casa.posY + 1 }} title={`Casa ${indice + 1}`} />
         return <button type="button" key={indice} aria-pressed={selecionada === indice}
           className={`casa ${destaque ? 'minha-posicao' : ''} ${base?.tipo === 'ESPECIAL' ? 'especial' : ''} ${destino ? 'destino' : ''} ${noCaminho ? 'caminho' : ''} ${sede ? 'casa-olimpiadas' : ''}`}
-          title={[descricao, sede && 'Sede das Olimpíadas', local, quantidade > 0 && `Casas: ${rotuloCasas(casa)}`, defesas > 0 && `Defesas: ${rotuloDefesas(casa)}`].filter(Boolean).join(' · ')}
-          aria-label={[descricao, sede && 'Sede das Olimpíadas', local, quantidade > 0 && `Casas: ${rotuloCasas(casa)}`,
+          title={[descricao, marca?.rotulo, sede && 'Sede das Olimpíadas', local, quantidade > 0 && `Casas: ${rotuloCasas(casa)}`, defesas > 0 && `Defesas: ${rotuloDefesas(casa)}`].filter(Boolean).join(' · ')}
+          aria-label={[descricao, marca?.rotulo, sede && 'Sede das Olimpíadas', local, quantidade > 0 && `Casas: ${rotuloCasas(casa)}`,
             defesas > 0 && `Defesas: ${rotuloDefesas(casa)}`, destino && 'destino possível', noCaminho && `passo ${noCaminho} do trajeto`,
             dono && `proprietário: ${dono.nome}`, peoes.length > 0 && peoes.map((peao) => peao.nome).join(', ')]
             .filter(Boolean).join(', ')}
@@ -272,6 +276,7 @@ export function Tabuleiro<T extends CasaProposta>({ casas, bases, selecionada, j
           <strong className={base?.tipo === 'CIDADE' ? 'nome-cidade-tabuleiro' : undefined}>
             {base?.tipo === 'CIDADE' ? encurtarNomeCidade(descricao, aparencia.limiteNomeCidade) : descricao}
           </strong>
+          {marca && <small className="rotulo-camada-tabuleiro">{marca.rotulo}</small>}
           {(quantidade > 0 || defesas > 0) && <span className="melhorias-no-tabuleiro">
             <ResumoCasas titulo={casa} compactoNoMapa />
             <ResumoDefesas titulo={casa} compactoNoMapa />

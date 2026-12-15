@@ -1,9 +1,9 @@
-import { adicionalConstrucao, bloqueiaCasasDoBancoPorCompanhia, contagemCasas, contagemDefesas, ehNivelCasa, podeComprarDaCompanhia, servicosDeCompanhia, type AcaoPartida } from "@core";
+import { adicionalConstrucao, bloqueiaCasasDoBancoPorCompanhia, contagemCasas, contagemDefesas, ehNivelCasa, escolherBalcao, servicosDeCompanhia, type AcaoPartida } from "@core";
 import { cobrar, pagar, valorValido } from "../partida/carteira.ts";
 import { alterarCasas, consumirDefesa, destruirCasas, validarAumentoCasas } from "../construcoes.ts";
 import { exigir, geografico, jogoDoJogador, subtipo, tituloPorId, type ContextoPartida } from "../partida/estado.ts";
 import { responderSeguro } from "../partida/seguro.ts";
-import { alugarDadosNoBalcao, comprarDireitoNoBalcao, comprarDoBanco, comprarPassagemNoBalcao, comprarServicoNoBalcao } from "./balcao.ts";
+import { alugarDadosNoBalcao, comprarDireitoNoBalcao, comprarDoBanco, comprarPassagemNoBalcao, comprarSeguroNoBalcao, comprarServicoNoBalcao } from "./balcao.ts";
 import { pagarFianca } from "./detencao.ts";
 import { corrigir, economia, FRACOES, taxaImposto } from "./economia.ts";
 import { ajustarCustoDasObras, registrarInvestimento, registrarObra } from "./historicoTitulos.ts";
@@ -70,6 +70,7 @@ export function executarAvancado(ctx: ContextoPartida, acao: AcaoPartida): void 
     }
     case "ALUGAR_DADO": return alugarDadosNoBalcao(ctx, acao.companhiaId);
     case "COMPRAR_SERVICO_BALCAO": return comprarServicoNoBalcao(ctx, acao);
+    case "COMPRAR_SEGURO_BALCAO": return comprarSeguroNoBalcao(ctx, acao.companhiaId, acao.modalidadeSeguro);
     case "COMPRAR_PASSAGEM_BALCAO": return comprarPassagemNoBalcao(ctx, acao);
     case "COMPRAR_DO_BANCO": return comprarDoBanco(ctx, acao);
     case "CONSTRUIR": {
@@ -79,7 +80,7 @@ export function executarAvancado(ctx: ContextoPartida, acao: AcaoPartida): void 
       exigir(ehNivelCasa(nivel), "nível de construção inválido");
       validarAumentoCasas(alvo, quantidade);
       const construtoras = ctx.jogo.titulos.filter((t) => subtipo(t) === "CONSTRUCAO" && t.nivel === nivel);
-      const propria = construtoras.find((item) => podeComprarDaCompanhia(item, ctx.jogador.id));
+      const propria = escolherBalcao(construtoras, ctx.jogador.id, ctx.jogo.configuracao);
       if (propria) {
         return comprarDoBanco(ctx, { tipo: "COMPRAR_DO_BANCO", produto: "CASA", companhiaId: propria.id,
           tituloId: alvo.id, quantidade });
@@ -90,8 +91,8 @@ export function executarAvancado(ctx: ContextoPartida, acao: AcaoPartida): void 
       const construtora = controlada ?? construtoras[0];
       const valor = corrigir((construtora?.taxaCentavos ?? servicosDeCompanhia.CASA.tarifaPadrao) +
         adicionalConstrucao(alvo.valorCentavos, nivel), mercado) * quantidade;
-      exigir((valor === 0 || valorValido(valor)) && partida.saldoCentavos >= valor, "saldo insuficiente ou valor inválido");
-      pagarFornecedor(ctx, construtora, valor, "Construção pelo banco", "CONSTRUCAO_BANCO");
+      exigir(valor === 0 || valorValido(valor), "valor inválido");
+      pagarFornecedor(ctx, construtora, valor, "Construção pelo banco", "CONSTRUCAO_BANCO", { exigirSaldo: true });
       alterarCasas(alvo, nivel, quantidade);
       registrarObra(ctx, alvo, nivel, quantidade, valor, mercado.indice);
       return;

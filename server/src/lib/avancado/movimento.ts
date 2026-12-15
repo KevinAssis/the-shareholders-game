@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import { direcoesDoGrafo, ehDireitoMovimento, type DireitoMovimento, origemAceitaPeloBilhete,
+import { direcoesDoGrafo, ehDireitoMovimento, type DireitoMovimento, origemAceitaPeloBilhete, valorCobertoPeloSeguro,
   type Caminhos, type Jogada, type ResultadoProvavel, type Turno } from "@core";
 import type { JogoRecord } from "../../types.ts";
 import { creditarBeneficio, pagarBeneficioSocial } from "../partida/beneficios.ts";
@@ -137,7 +137,7 @@ function chegada(ctx: ContextoPartida): void {
   }
   const apolice = ctx.jogo.seguros?.find((seguro) => seguro.aceita && seguro.seguradoId === ctx.jogador.id);
   if (!apolice) return receita(ctx, titulo, valor, "Aluguel", "ALUGUEL");
-  const cobertura = Math.min(valor, apolice.coberturaCentavos);
+  const cobertura = valorCobertoPeloSeguro(valor, apolice);
   if (apolice.seguradoraId === null || apolice.companhiaId !== undefined) {
     const seguradora = apolice.companhiaId === undefined ? undefined : tituloPorId(ctx.jogo, apolice.companhiaId);
     aluguelComCobertura(ctx, titulo, seguradora, valor, cobertura);

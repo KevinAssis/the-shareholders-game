@@ -3,6 +3,7 @@ import type { AparenciaPeao } from "./peoes";
 import type { MudancaRegra } from "./regras";
 import type { ImpostosConfigurados } from "./impostos";
 import type { CasasPorNivel, NivelCasa, QuantidadesPorNivel } from "./construcoes";
+import type { ModalidadeSeguro } from "./balcao";
 import { preferenciasMalhaPadrao, type PreferenciasMalha } from "./malha";
 import type { CasaProposta, Jogada, Movimento, Titulo, TituloBase } from "./types";
 
@@ -252,6 +253,11 @@ export function podeAcessarBalcao(titulo: Titulo, jogadorId: number, config?: Co
     (minimo > 0 && (cotasDoTitulo(titulo)[jogadorId] ?? 0) >= minimo);
 }
 
+export function escolherBalcao(companhias: readonly Titulo[], jogadorId: number, config?: Configuracao): Titulo | undefined {
+  return companhias.find((item) => item.jogadorId === jogadorId || item.operadorId === jogadorId) ??
+    companhias.find((item) => podeAcessarBalcao(item, jogadorId, config));
+}
+
 export function cotasDoTitulo(titulo: Pick<Titulo, "cotas" | "jogadorId">): Record<number, number> {
   return titulo.cotas ?? (titulo.jogadorId === null ? {} : { [titulo.jogadorId]: cotasPorTitulo });
 }
@@ -275,6 +281,7 @@ export interface OfertaMercado {
   companhiaId?: number;
   nivelCasa?: NivelCasa;
   adicional?: number;
+  modalidadeSeguro?: ModalidadeSeguro;
   jurosEmprestimoPercentual?: number;
   destinatarios?: number[];
   categoriaVoo?: 1 | 2 | 3;

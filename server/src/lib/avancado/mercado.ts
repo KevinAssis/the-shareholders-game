@@ -1,6 +1,6 @@
 import { configuracaoPadrao, contagemCasas, cotacaoPorReferencia, desvioPrecoMercado, ehNivelCasa, limiteValorCentavos,
   ehDireitoMovimento, quemOpera, tarifaDireitoMovimento, precoPassagem, precoPassagemMercado, precoReferenciaMercado, regrasMercadoPadrao, servicosDeCompanhia, valorLoteMercado,
-  tarifaPadraoAeroporto, tarifaReferenciaConstrucao, type ServicoCompanhia, type NivelCasa, type RegrasMercado,
+  modalidadeSeguroValida, tarifaPadraoAeroporto, tarifaReferenciaConstrucao, type ServicoCompanhia, type NivelCasa, type RegrasMercado,
   type Economia, type OfertaMercado, type Ordem, type Produto, type SubtipoTitulo, type Titulo, type TransacaoTributavel } from "@core";
 import type { JogoRecord } from "../../types.ts";
 import { cobrar, comJurosPendentes, extrato, jurosPorMinuto, registrarEmprestimo, saldoDisponivel, tributo, valorValido } from "../partida/carteira.ts";
@@ -163,7 +163,10 @@ function validarOferta(ctx: ContextoPartida, oferta: OfertaMercado): NivelCasa |
     exigir(fornecedores[oferta.produto] && fornecedores[oferta.produto] === subtipo(companhia) &&
       (oferta.lado === "COMPRA" || quemOpera(companhia) === ctx.jogador.id), "empresa fornecedora inválida");
   }
-  if (oferta.produto === "SEGURO" && oferta.lado === "COMPRA") exigir(oferta.quantidade === 1, "compre uma apólice por vez");
+  if (oferta.produto === "SEGURO") {
+    exigir(modalidadeSeguroValida(oferta.modalidadeSeguro), "modalidade de seguro inválida");
+    if (oferta.lado === "COMPRA") exigir(oferta.quantidade === 1, "compre uma apólice por vez");
+  }
   if (oferta.produto === "CASA" || oferta.produto === "DEMOLICAO" || oferta.produto === "DEFESA") {
     if (oferta.lado === "COMPRA") exigir(oferta.tituloId !== undefined, "selecione a propriedade");
   }
@@ -201,6 +204,7 @@ function combina(jogo: JogoRecord, a: Ordem, b: Ordem): boolean {
   const nivelB = nivelDaOrdem(jogo, b);
   return a.autorId !== b.autorId && a.produto === b.produto && a.lado !== b.lado &&
     (a.produto !== "EMPRESTIMO" || (a.lado === "COMPRA" ? jurosEmprestimoCompativeis(a, b) : jurosEmprestimoCompativeis(b, a))) &&
+    (a.produto !== "SEGURO" || (a.modalidadeSeguro ?? "LIMITE") === (b.modalidadeSeguro ?? "LIMITE")) &&
     destinatario(a, b.autorId) && destinatario(b, a.autorId) &&
     (a.tituloId === undefined || b.tituloId === undefined || a.tituloId === b.tituloId) &&
     (a.companhiaId === undefined || b.companhiaId === undefined || a.companhiaId === b.companhiaId) &&
@@ -332,7 +336,8 @@ function executar(ctx: ContextoPartida, compra: Ordem, venda: Ordem, quantidade:
       break;
     case "SEGURO":
       (ctx.jogo.seguros ??= []).push({ id: ctx.jogo.proximoSeguro ?? 1, companhiaId: companhia!.id, seguradoraId: vendedor.jogador.id,
-        seguradoId: comprador.jogador.id, premioCentavos: valor, coberturaCentavos: venda.adicional!, aceita: true });
+        seguradoId: comprador.jogador.id, premioCentavos: valor, coberturaCentavos: venda.adicional!, aceita: true,
+        modalidadeSeguro: venda.modalidadeSeguro });
       ctx.jogo.proximoSeguro = (ctx.jogo.proximoSeguro ?? 1) + 1;
       break;
   }
@@ -441,6 +446,7 @@ export function publicarOrdem(ctx: ContextoPartida, oferta: OfertaMercado): void
     companhiaId: oferta.companhiaId ?? (oferta.produto === "SEGURO" && oferta.lado === "VENDA"
       ? seguradoraDoJogador(ctx.jogo, ctx.jogador.id)?.id : undefined), adicional: oferta.adicional, nivelCasa,
     jurosEmprestimoPercentual: oferta.produto === "EMPRESTIMO" ? oferta.jurosEmprestimoPercentual : undefined,
+    modalidadeSeguro: oferta.produto === "SEGURO" ? oferta.modalidadeSeguro : undefined,
     destinatarios: oferta.destinatarios ? [...new Set(oferta.destinatarios)] : undefined, categoriaVoo: oferta.categoriaVoo,
     acompanharReferencia: oferta.acompanharReferencia, proporcaoReferencia,
   };

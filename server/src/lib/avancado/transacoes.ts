@@ -79,9 +79,14 @@ export function cobrarBanco(ctx: ContextoPartida, companhia: Titulo, valor: numb
   if (!simular) cobrar(ctx, null, valor, motivo, transacao, companhia);
 }
 
+export function compraPropriaVaiAoBanco(companhia: Titulo, compradorId: number): boolean {
+  return podeComprarDaCompanhia(companhia, compradorId) &&
+    !Object.entries(cotas(companhia)).some(([id, quantidade]) => Number(id) !== compradorId && quantidade > 0);
+}
+
 export function cobrarNoBalcao(ctx: ContextoPartida, companhia: Titulo, valor: number, motivo: string, transacao: TransacaoTributavel,
   exigirSaldo = false): void {
-  if (podeComprarDaCompanhia(companhia, ctx.jogador.id)) cobrarBanco(ctx, companhia, valor, `${motivo} · Banco`, transacao);
+  if (compraPropriaVaiAoBanco(companhia, ctx.jogador.id)) cobrarBanco(ctx, companhia, valor, `${motivo} · Banco`, transacao);
   else receita(ctx, companhia, valor, motivo, transacao, { exigirSaldo });
 }
 

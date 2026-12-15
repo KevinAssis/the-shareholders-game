@@ -2,7 +2,7 @@ import type { Admissao, Alteracao, Bilhete, Caminhos, CandidaturaOlimpica, Confi
   NivelBot, NovaAcao, Olimpiadas, Ordem, Patrimonio, Placar, ResultadoLeilao, Turno, Voto, VotoBot } from "./avancado";
 import type { AparenciaPeao } from "./peoes";
 import type { Detencao } from "./detencao";
-import type { CotacaoPassagem, ServicoCompanhia } from "./balcao";
+import type { CotacaoPassagem, ModalidadeSeguro, ServicoCompanhia } from "./balcao";
 import type { CasasPorNivel, NivelCasa, QuantidadesPorNivel } from "./construcoes";
 
 export type SubtipoTitulo =
@@ -160,7 +160,9 @@ export interface OfertaSeguro {
   seguradoraId: number | null;
   seguradoId: number;
   premioCentavos: number;
+  /** Limite da cobertura ou valor da franquia na modalidade EXCEDENTE. */
   coberturaCentavos: number;
+  modalidadeSeguro?: ModalidadeSeguro;
   aceita: boolean;
 }
 
@@ -236,10 +238,12 @@ export type AcaoPartida =
   | { tipo: "ALUGAR_DADO"; companhiaId?: number }
   | { tipo: "VOAR"; tituloId: number }
   | { tipo: "COMPRAR_SERVICO_BALCAO"; companhiaId: number; produto: ServicoCompanhia; tituloId?: number; quantidade: number }
+  | { tipo: "COMPRAR_SEGURO_BALCAO"; companhiaId: number; modalidadeSeguro?: ModalidadeSeguro }
   | { tipo: "COMPRAR_PASSAGEM_BALCAO"; companhiaId: number; categoria: Bilhete["categoria"] }
   | ({ tipo: "COMPRAR_DO_BANCO"; companhiaId: number } & (
       | { produto: ServicoCompanhia; tituloId?: number; quantidade: number }
-      | { produto: "DADO" | "SEGURO" | DireitoMovimento }
+      | { produto: "DADO" | DireitoMovimento }
+      | { produto: "SEGURO"; modalidadeSeguro?: ModalidadeSeguro }
       | { produto: "VOO"; categoria: Bilhete["categoria"] }
     ))
   | { tipo: "CONSTRUIR"; tituloId: number; nivel?: NivelCasa; quantidade?: number }

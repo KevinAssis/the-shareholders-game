@@ -29,7 +29,11 @@ interface LayoutTabuleiro {
   abrirMapaCompleto: boolean
 }
 
+export type VisaoTabuleiro = 'normal' | 'controle' | 'aluguel' | 'lista' | 'celular'
+
 interface Preferencias {
+  visaoTabuleiro: VisaoTabuleiro
+  tamanhoGradeCelular: 1 | 3 | 4
   animacoes: Animacoes
   placarCompleto: boolean
   titulosDetalhados: boolean
@@ -52,6 +56,8 @@ interface Preferencias {
 }
 
 const padrao: Preferencias = {
+  visaoTabuleiro: 'normal',
+  tamanhoGradeCelular: 1,
   placarCompleto: false, titulosDetalhados: false,
   animacoes: animacoesPadrao, seguirPeao: true, cameraJogada: false, maoDominante: "destro", dadosAutomaticos: false, roletaAutomatica: false, encerrarTurnoAutomaticamente: false,
   aparenciaTabuleiro: { bandeiras: true, ruas: true, parques: true, ilustracoes: true, peaoGrande: false, limiteNomeCidade: 14 },
@@ -111,6 +117,9 @@ function carregar(): Preferencias {
       roleta: numero(animacoes.roleta, 0, LIMITE, padrao.animacoes.roleta),
       passo: numero(animacoes.passo, 0, LIMITE, padrao.animacoes.passo),
     },
+    visaoTabuleiro: dados.visaoTabuleiro === 'controle' || dados.visaoTabuleiro === 'aluguel' ||
+      dados.visaoTabuleiro === 'lista' || dados.visaoTabuleiro === 'celular' ? dados.visaoTabuleiro : 'normal',
+    tamanhoGradeCelular: dados.tamanhoGradeCelular === 3 || dados.tamanhoGradeCelular === 4 ? dados.tamanhoGradeCelular : 1,
     placarCompleto: dados.placarCompleto === true, titulosDetalhados: dados.titulosDetalhados === true,
     seguirPeao: dados.seguirPeao !== false,
     cameraJogada: dados.cameraJogada === true,

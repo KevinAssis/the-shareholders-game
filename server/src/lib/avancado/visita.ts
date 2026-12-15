@@ -21,6 +21,6 @@ export function acoesDaVisita(ctx: ContextoPartida): AcoesDaVisita | undefined {
     ? corrigir(titulo.valorCentavos, economia(jogo)) : undefined;
   const tipo = subtipo(titulo);
   const temBalcao = tipo && (balcoes.has(tipo) || (tipo === "COMBUSTIVEL" && (!carteira.ofertasUsadas || jogo.configuracao?.direitosMovimento)) ||
-    tipo === "AVIACAO");
+    tipo === "AVIACAO" || tipo === "SEGURO");
   if (precoTituloCentavos !== undefined || temBalcao) return { tituloId: titulo.id, precoTituloCentavos, balcao: temBalcao ? tipo : undefined };
 }

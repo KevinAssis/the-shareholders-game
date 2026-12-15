@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { categoriasPassagem, origemAceitaPeloBilhete, type AcaoPartida, type Bilhete, type EstadoPartida,
   type Titulo, type TituloBase } from '@core'
+import { SelecionarTitulo } from './SelecionarTitulo.tsx'
 import { dinheiro, nomeCasa } from './formatos.ts'
 
 export function dadosDeVoo(estado: EstadoPartida, titulos: Titulo[], bases: Map<number, TituloBase>, jogadorId: number) {
@@ -50,11 +51,11 @@ export function Passagens({ estado, titulos, bases, jogadorId, travado, executar
   return <section className="passagens-aereas">
     <h3>Passagens aéreas</h3>
     {!grupos.size && !vooImediato && <p>Nenhuma passagem disponível.</p>}
-    {destino !== undefined && (grupos.size > 0 || vooImediato) && <label>Aeroporto de destino
-      <select value={destino} onChange={(e) => setEscolhido(Number(e.target.value))}>
-        {destinos.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}
-      </select>
-    </label>}
+    {destino !== undefined && (grupos.size > 0 || vooImediato) && <SelecionarTitulo rotulo="Aeroporto de destino"
+      catalogo={{ bases, jogadores: estado.jogadores, jogadorId,
+        cotacoes: new Map(estado.cotacoes?.map((cotacao) => [cotacao.tituloId, cotacao])) }}
+      opcoes={titulos.filter(({ id }) => id !== origemId && aeroportos.has(id))}
+      selecionado={destino} escolher={(titulo) => setEscolhido(titulo.id)} travado={travado} />}
     {grupos.size > 0 && <ul>{[...grupos].map(([chave, { bilhete, passagem, quantidade }]) => {
       const emissor = aeroportos.get(bilhete.companhiaId) ?? `Aeroporto #${bilhete.companhiaId}`
       const motivo = !origemAceitaPeloBilhete(bilhete, origemId) ? `Embarque em ${emissor}` : impedimento
