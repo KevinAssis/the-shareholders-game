@@ -74,6 +74,9 @@ export interface Configuracao {
   lucroJusto: number;
   carenciaOfertaMulta?: number;
   mercado?: RegrasMercado;
+  regraNiveisAtaque?: "IGNORAR" | "BLOQUEAR" | "EQUIVALENCIA";
+  fatorNiveisAtaque?: number;
+  ataqueSuperiorMultiplo?: boolean;
   bloquearCasasDoBancoPorCompanhia?: boolean;
   taxaVoo: number;
   minimoPorCompanhia: boolean;
@@ -101,6 +104,7 @@ export const configuracaoPadrao: Configuracao = {
   aluguel: "LOGARITMICO", metaInflacao: 2, limiteInflacao: 8, periodicidadeJuros: "RODADA",
   monopolio: 60, cidadesAdjacentes: 3, lucroJusto: 15, carenciaOfertaMulta: 1, taxaVoo: 75, mercado: regrasMercadoPadrao,
   bloquearCasasDoBancoPorCompanhia: true,
+  regraNiveisAtaque: "IGNORAR", fatorNiveisAtaque: 2, ataqueSuperiorMultiplo: false,
   minimoPorCompanhia: true, intervaloOlimpiadas: 0, bonusOlimpiadas: 50,
   candidaturaOlimpiadas: false, intervaloLeiloes: 0, direitosMovimento: false,
   tarifaMaisUmCentavos: 1_500, tarifaMenosUmCentavos: 1_500,

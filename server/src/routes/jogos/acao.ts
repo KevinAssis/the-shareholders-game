@@ -30,7 +30,8 @@ export function acaoRouter(ctx: RouteContext): Router {
     if (expirarTurno(ctx, atual)) {
       return void res.status(409).json({ erro: "tempo esgotado. A vez passou para o próximo jogador" });
     }
-    if (req.body?.versao !== undefined && req.body.versao !== jogo.versao) {
+    if (req.body?.versao !== undefined && req.body.versao !== jogo.versao &&
+        !["ORDEM", "CANCELAR_ORDEM", "ACOMPANHAR_REFERENCIA", "NEGOCIAR"].includes(req.body.tipo)) {
       return void res.status(409).json({ erro: "a partida mudou. Confira o estado atualizado e tente novamente" });
     }
     try {

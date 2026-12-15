@@ -140,6 +140,9 @@ export function validarConfiguracao(entrada: unknown, jogadores: number): Config
   const opcionais = ["direitosMovimento", "contratosOperacao", "acompanharTitulos", "liquidarObrasPorCusto",
     "candidaturaOlimpiadas", "beneficioComArrecadacao", "indiceComReservas"] as const;
   for (const campo of opcionais) exigir(typeof dados[campo] === "boolean", `opção inválida: ${campo}`);
+  exigir(["IGNORAR", "BLOQUEAR", "EQUIVALENCIA"].includes(dados.regraNiveisAtaque!), "regra de níveis de ataque inválida");
+  exigir(typeof dados.ataqueSuperiorMultiplo === "boolean", "opção de ataque superior inválida");
+  const fatorNiveisAtaque = numero(dados.fatorNiveisAtaque, 2, 4, "fator entre níveis de ataque", true);
   const reservasCompanhias = validarReservas(dados.reservasCompanhias);
   const proibicoesCompanhias = validarProibicoes(dados.proibicoesCompanhias, reservasCompanhias);
   const quantidadesCompanhias = validarQuantidades(dados.quantidadesCompanhias, proibicoesCompanhias);
@@ -162,7 +165,7 @@ export function validarConfiguracao(entrada: unknown, jogadores: number): Config
   const especiaisNosBecos = dados.especiaisNosBecos;
   exigir(especiaisNosBecos === "livre" || especiaisNosBecos === "priorizar" || especiaisNosBecos === "evitar", "preferência de casas especiais inválida");
   return {
-    quantidade, gruposCidades,
+    quantidade, gruposCidades, regraNiveisAtaque: dados.regraNiveisAtaque, fatorNiveisAtaque, ataqueSuperiorMultiplo: dados.ataqueSuperiorMultiplo,
     segundosPorTurno: numero(dados.segundosPorTurno, 0, 604800, "tempo por turno em segundos", true),
     direitosMovimento: dados.direitosMovimento, contratosOperacao: dados.contratosOperacao,
     acompanharTitulos: dados.acompanharTitulos, liquidarObrasPorCusto: dados.liquidarObrasPorCusto,

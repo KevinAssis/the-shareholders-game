@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { cotasDoTitulo, type Cotacao, type JogadorDTO, type Titulo, type TituloBase } from '@core'
 import { corDoTexto, corExibida } from '../preferencias/cores.ts'
 import { usePreferencias } from '../preferencias/store.ts'
@@ -50,10 +50,21 @@ export function ListaTitulos({ casas, bases, cotacoes, jogadores, jogadorId, ren
   const cores = usePreferencias(({ dados }) => dados.coresTitulos)
   const especiais = usePreferencias(({ dados }) => dados.coresEspeciais)
   const aparencia = usePreferencias(({ dados }) => dados.aparenciaTabuleiro)
-  const [escopo, setEscopo] = useState<Escopo>(escopoInicial)
-  const [ordem, setOrdem] = useState<Ordem>('tabuleiro')
-  const [posicaoEspeciais, setPosicaoEspeciais] = useState<PosicaoEspeciais>('juntos')
-  const [agrupamento, setAgrupamento] = useState<Agrupamento>('nenhum')
+  const [salvas] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('banco:lista-titulos') ?? '{}') as Record<string, unknown> } catch { return {} }
+  })
+  const [escopo, setEscopo] = useState<Escopo>(() => !escopoFixo && ['todos', 'meus', 'disponiveis'].includes(String(salvas.escopo)) ? salvas.escopo as Escopo : escopoInicial)
+  const [ordem, setOrdem] = useState<Ordem>(() => ['tabuleiro', 'casas-desc', 'casas-asc', 'aluguel-desc', 'aluguel-asc'].includes(String(salvas.ordem)) ? salvas.ordem as Ordem : 'tabuleiro')
+  const [posicaoEspeciais, setPosicaoEspeciais] = useState<PosicaoEspeciais>(() => ['juntos', 'antes', 'depois'].includes(String(salvas.posicaoEspeciais)) ? salvas.posicaoEspeciais as PosicaoEspeciais : 'juntos')
+  const [agrupamento, setAgrupamento] = useState<Agrupamento>(() => ['nenhum', 'jogador', 'cor'].includes(String(salvas.agrupamento)) ? salvas.agrupamento as Agrupamento : 'nenhum')
+  const [abertos, setAbertos] = useState(false)
+  const [alteracaoAbertos, setAlteracaoAbertos] = useState(0)
+  useEffect(() => {
+    try {
+      const anterior = JSON.parse(localStorage.getItem('banco:lista-titulos') ?? '{}')
+      localStorage.setItem('banco:lista-titulos', JSON.stringify({ ...anterior, ordem, posicaoEspeciais, agrupamento, ...(!escopoFixo ? { escopo } : {}) }))
+    } catch { /* armazenamento indisponível */ }
+  }, [escopo, escopoFixo, ordem, posicaoEspeciais, agrupamento])
   const [busca, setBusca] = useState('')
   const [pagina, setPagina] = useState(0)
 
@@ -126,6 +137,9 @@ export function ListaTitulos({ casas, bases, cotacoes, jogadores, jogadorId, ren
         <option value="nenhum">Sem agrupamento</option><option value="jogador">Jogador</option><option value="cor">Cor do grupo</option>
       </select></label>
     </div>
+    {total > 0 && <button type="button" onClick={() => { setAbertos(!abertos); setAlteracaoAbertos((n) => n + 1) }}>
+      {abertos ? 'Fechar todos os cards' : 'Abrir todos os cards'}
+    </button>}
     {!total && <p>Nenhum título encontrado.</p>}
     {visiveis.map((grupo) => <section className="grupo-titulos" key={grupo.chave}>
       {grupo.nome && <h3>{grupo.cor && <span className="amostra-cor" style={{ background: grupo.cor }} />} {grupo.nome} · {grupo.casas.length}</h3>}
@@ -138,7 +152,7 @@ export function ListaTitulos({ casas, bases, cotacoes, jogadores, jogadorId, ren
           return <article className="titulo-card" key={casa.id} style={cor ? {
             '--fundo-titulo-card': cor, '--texto-titulo-card': corDoTexto(cor),
           } as CSSProperties : undefined}>
-            <details>
+            <details key={alteracaoAbertos} open={abertos}>
               <summary><strong>{bandeira && <img className="bandeira-titulo" src={bandeira} alt="" />}
                 {ilustracao && <span className="ilustracao-resumo" aria-hidden="true" style={{ maskImage: `url("${ilustracao}")` }} />}
                 {nomeCasa(base, casa.nivel)}</strong><span className="melhorias-titulo"><ResumoCasas titulo={casa} /><ResumoDefesas titulo={casa} /></span></summary>

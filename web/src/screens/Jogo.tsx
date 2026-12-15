@@ -56,7 +56,8 @@ export function Jogo({ jogo, jogador, sessaoExpirada, menu }: {
   useEffect(() => {
     let ativo = true
     async function atualizar() {
-      if (ocupado.current || !ativo) return
+      if (!ativo) return
+      if (ocupado.current) return
       const pedido = ++versao.current
       try {
         const [novoEstado, novasCasas, novasBases] = await Promise.all([
@@ -65,6 +66,7 @@ export function Jogo({ jogo, jogador, sessaoExpirada, menu }: {
           modelosCarregados.current ? Promise.resolve(null) : bases(jogo.id),
         ])
         if (!ativo || pedido !== versao.current || ocupado.current) return
+        if (novoEstado.versao !== undefined && sincronizada.current !== undefined && novoEstado.versao < sincronizada.current) return
         sincronizada.current = novoEstado.versao
         setEstado(novoEstado)
         setCasas(novoEstado.titulos ?? novasCasas)
@@ -95,6 +97,7 @@ export function Jogo({ jogo, jogador, sessaoExpirada, menu }: {
   async function executar(dados: AcaoPartida): Promise<boolean> {
     if (ocupado.current) return false
     ocupado.current = true
+    versao.current++
     setTravado(true)
     setErro('')
     const atual = geracao.current

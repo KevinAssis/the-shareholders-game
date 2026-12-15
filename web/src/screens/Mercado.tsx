@@ -303,7 +303,7 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
             setAlvo('')
             setJurosNaNegociacao(jurosMaximos === undefined ? '' : String(jurosMaximos))
           }}>Negociar</button>}
-        {ordem.podeNegociar && escolhida === ordem.id && <form onSubmit={async (e) => {
+        {escolhida === ordem.id && <form onSubmit={async (e) => {
           e.preventDefault()
           if (await executar({ tipo: 'NEGOCIAR', ordemId: ordem.id, quantidade: lote, tituloId: alvo ? Number(alvo) : undefined,
             jurosEmprestimoPercentual: jurosMaximos === undefined ? undefined : Number(jurosNaNegociacao) })) setEscolhida(null)

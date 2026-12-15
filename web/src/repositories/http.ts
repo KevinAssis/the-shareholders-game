@@ -81,6 +81,7 @@ export async function request<TResponse = unknown>(
     method,
     headers,
     body: payload,
+    signal: AbortSignal.timeout(20000),
   });
 
   const contentType = response.headers.get('content-type') ?? '';

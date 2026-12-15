@@ -1,4 +1,4 @@
-import { adicionalConstrucao, bloqueiaCasasDoBancoPorCompanhia, contagemCasas, ehNivelCasa, podeComprarDaCompanhia, servicosDeCompanhia, type AcaoPartida } from "@core";
+import { adicionalConstrucao, bloqueiaCasasDoBancoPorCompanhia, contagemCasas, contagemDefesas, ehNivelCasa, podeComprarDaCompanhia, servicosDeCompanhia, type AcaoPartida } from "@core";
 import { cobrar, pagar, valorValido } from "../partida/carteira.ts";
 import { alterarCasas, consumirDefesa, destruirCasas, validarAumentoCasas } from "../construcoes.ts";
 import { exigir, geografico, jogoDoJogador, subtipo, tituloPorId, type ContextoPartida } from "../partida/estado.ts";
@@ -107,6 +107,24 @@ export function executarAvancado(ctx: ContextoPartida, acao: AcaoPartida): void 
       const lote = partida.ataques.slice(acao.permissao, acao.permissao + quantidade);
       exigir(lote.length === quantidade && lote.every((ataque) => ataque.vendedorId !== alvo.jogadorId),
         "uma das permissões foi vendida pelo proprietário do alvo");
+      if (alvo.defesas && (ctx.jogo.configuracao?.regraNiveisAtaque ?? "IGNORAR") !== "IGNORAR") {
+        const regra = ctx.jogo.configuracao!.regraNiveisAtaque;
+        const fator = ctx.jogo.configuracao?.fatorNiveisAtaque ?? 2;
+        const defesas = contagemDefesas(alvo);
+        const nivelDefesa = defesas.length - [...defesas].reverse().findIndex((n) => n > 0);
+        if (regra === "BLOQUEAR") exigir(lote.some((ataque) => ataque.nivel >= nivelDefesa), "ataque de nível inferior à defesa");
+        let forca = lote.reduce((soma, ataque) => soma + fator ** (ataque.nivel - 1), 0);
+        exigir(forca >= fator ** (nivelDefesa - 1), "força insuficiente para vencer a defesa");
+        do {
+          const nivel = 5 - [...contagemDefesas(alvo)].reverse().findIndex((n) => n > 0);
+          const custo = fator ** (nivel - 1);
+          if (!nivel || forca < custo) break;
+          consumirDefesa(alvo);
+          forca -= custo;
+        } while (alvo.defesas && ctx.jogo.configuracao?.ataqueSuperiorMultiplo);
+        partida.ataques.splice(acao.permissao, quantidade);
+        return;
+      }
       partida.ataques.splice(acao.permissao, quantidade);
       if (alvo.defesas) consumirDefesa(alvo);
       else {

@@ -338,10 +338,21 @@ it("aprova grades antes do início, mantém o cadastro aberto e permite recupera
   expect((await jsonPost(acaoUrl, { tipo: "DADO", versao: 1 }, bea.token)).status).toBe(400);
   expect((await jsonPost(acaoUrl, { tipo: "DADO", versao: 1 }, ana.token)).status).toBe(200);
   expect((await jsonPost(acaoUrl, { tipo: "DADO", versao: 1 }, ana.token)).status).toBe(409);
+  expect((await jsonPost(acaoUrl, { tipo: "CANCELAR_ORDEM", ordemId: -1, versao: 1 }, ana.token)).status).toBe(400);
+  expect((await jsonPost(acaoUrl, { tipo: "NEGOCIAR", ordemId: -1, versao: 1 }, ana.token)).status).toBe(400);
   const catchup = await fetch(`${base}/api/jogos/${id}/partida?desde=1`, {
     headers: { authorization: `Bearer ${bea.token}` },
   });
   expect(await catchup.json()).toMatchObject({ versao: 2, alteracoes: [{ versao: 2, tipo: "DADO" }] });
+  const publicada = await jsonPost(acaoUrl, { tipo: "ORDEM", versao: 1, oferta: {
+    produto: "EMPRESTIMO", lado: "VENDA", quantidade: 1, precoCentavos: 100, adicional: 10000, jurosEmprestimoPercentual: 1,
+  } }, bea.token);
+  expect(publicada.status).toBe(200);
+  const estadoComOrdem = await publicada.json();
+  const ordemId = estadoComOrdem.ordens[0].id;
+  const negociada = await jsonPost(acaoUrl, { tipo: "NEGOCIAR", ordemId, versao: 1 }, ana.token);
+  expect(negociada.status).toBe(200);
+  expect((await negociada.json()).ordens).toHaveLength(0);
 });
 
 it("aplica o saldo inicial configurado, mantém o índice inicial em 1 e usa a média nas entradas tardias", async () => {

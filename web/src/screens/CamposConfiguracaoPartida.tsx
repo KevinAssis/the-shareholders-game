@@ -110,6 +110,19 @@ export function CamposConfiguracaoPartida({ config, alterar, maximoTitulos = 500
         alterar={(malha) => atualizar({ ...config, malha })}
         alterarEspeciais={(especiaisNosBecos) => atualizar({ ...config, especiaisNosBecos })} />
       <ReservasDoTabuleiro config={config} alterar={atualizar} />
+      <details><summary>Ataques e defesas</summary>
+        <div className="campos">
+          <CampoConfiguracao nome="Comparação de níveis" ajuda="Ignorar mantém a regra tradicional. Bloquear exige ao menos um ataque de nível igual ou maior. Equivalência soma a força dos ataques do lote; cada nível vale o fator escolhido vezes o anterior.">
+            <select value={config.regraNiveisAtaque ?? 'IGNORAR'} onChange={(e) => atualizar({ ...config, regraNiveisAtaque: e.target.value as Configuracao['regraNiveisAtaque'] })}>
+              <option value="IGNORAR">Ignorar níveis</option><option value="BLOQUEAR">Bloquear ataque inferior</option><option value="EQUIVALENCIA">Somar força dos ataques</option>
+            </select>
+          </CampoConfiguracao>
+          {numero('fatorNiveisAtaque', 'Valor de cada nível em relação ao anterior', 2, 4)}
+          <CampoConfiguracao nome="Ataques superiores removem mais defesas" ajuda="A força restante do lote pode remover outras defesas, começando pelas de maior nível. Não atinge casas na mesma ação.">
+            <input type="checkbox" checked={config.ataqueSuperiorMultiplo ?? false} onChange={(e) => atualizar({ ...config, ataqueSuperiorMultiplo: e.target.checked })} />
+          </CampoConfiguracao>
+        </div>
+      </details>
       <details><summary>Olimpíadas</summary>
         <div className="campos">
           {numero('intervaloOlimpiadas', 'Intervalo em rodadas (0 desativa)', 0, 100000)}

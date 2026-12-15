@@ -871,6 +871,27 @@ describe("mercado e economia", () => {
     expect(atacante.carteira.ataques).toHaveLength(0);
   });
 
+  it("compara níveis e soma ataques sem consumir permissões insuficientes", () => {
+    const { jogo, contexto } = cenario();
+    const alvo = jogo.titulos[1];
+    Object.assign(alvo, { defesas: 3, defesasPorNivel: [1, 1, 1, 0, 0] });
+    Object.assign(jogo.configuracao!, { regraNiveisAtaque: "EQUIVALENCIA", fatorNiveisAtaque: 2, ataqueSuperiorMultiplo: true });
+    const atacante = contexto(1);
+    atacante.carteira.ataques = [{ vendedorId: 4, nivel: 2 }, { vendedorId: 4, nivel: 2 }];
+    const acao = { tipo: "ATACAR", tituloId: alvo.id, permissao: 0, vendedorId: 4, nivel: 2 } as const;
+    expect(() => executarAvancado(atacante, acao)).toThrow("força insuficiente");
+    expect(atacante.carteira.ataques).toHaveLength(2);
+    executarAvancado(atacante, { ...acao, quantidade: 2 });
+    expect(alvo.defesasPorNivel).toEqual([1, 1, 0, 0, 0]);
+    atacante.carteira.ataques = [{ vendedorId: 4, nivel: 3 }];
+    executarAvancado(atacante, { ...acao, nivel: 3 });
+    expect(alvo.defesas).toBe(0);
+    Object.assign(alvo, { defesas: 1, defesasPorNivel: [0, 0, 1, 0, 0] });
+    jogo.configuracao!.regraNiveisAtaque = "BLOQUEAR";
+    atacante.carteira.ataques = [{ vendedorId: 4, nivel: 2 }, { vendedorId: 4, nivel: 2 }];
+    expect(() => executarAvancado(atacante, { ...acao, quantidade: 2 })).toThrow("nível inferior");
+  });
+
   it("instala um lote de mais de mil defesas no nível da agência e consome primeiro o nível mais alto", () => {
     const { jogo, contexto } = cenario();
     const propriedade = jogo.titulos[1];
