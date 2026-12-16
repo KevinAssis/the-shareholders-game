@@ -961,3 +961,16 @@ details > summary { cursor: pointer; font-weight: 650; }
 .tabuleiro-celular-peoes li { display: flex; align-items: center; gap: .2rem; }
 .recorte-tabuleiro { width: min(100%, 30rem); overflow: clip; border-radius: .65rem; }
 .recorte-tabuleiro > .grade { margin-inline: auto; }
+
+.avisos-ataque {
+  position: fixed;
+  top: 0.75rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+  display: grid;
+  gap: 0.35rem;
+  width: min(90vw, 32rem);
+  pointer-events: none;
+  > div { background: #30333b; color: white; border-radius: 0.5rem; padding: 0.6rem 0.8rem; box-shadow: 0 2px 8px #0004; }
+}

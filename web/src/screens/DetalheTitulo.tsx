@@ -59,8 +59,8 @@ export function DetalheTitulo({ titulo, casas, bases, estado, meuId, estouAqui, 
           estado.jogadores.find((jogador) => jogador.id === companhia.jogadorId)?.nome} · ${dinheiro(precoDefesa(companhia))}`, String(companhia.id)))}
       {!minha && dono && geografia && (titulo.casas > 0 || titulo.defesas > 0) &&
         estado.carteira.ataques.map(({ vendedorId, nivel }, permissao) => vendedorId !== dono.id &&
-          botao({ tipo: 'ATACAR', tituloId: titulo.id, permissao, vendedorId, nivel },
-            `Atacar com permissão ${permissao + 1} · N${nivel}`))}
+          estado.carteira.ataques.findIndex((a) => a.vendedorId === vendedorId && a.nivel === nivel) === permissao &&
+          botao({ tipo: 'ATACAR', tituloId: titulo.id, permissao, vendedorId, nivel }, `Atacar · N${nivel}`, String(permissao)))}
     </div>
   </section>
 }

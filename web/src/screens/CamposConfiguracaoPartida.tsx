@@ -133,13 +133,13 @@ export function CamposConfiguracaoPartida({ config, alterar, maximoTitulos = 500
       </details>
       <details><summary>Ataques e defesas</summary>
         <div className="campos">
-          <CampoConfiguracao nome="Comparação de níveis" ajuda="Ignorar mantém a regra tradicional. Bloquear exige ao menos um ataque de nível igual ou maior. Equivalência soma a força dos ataques do lote; cada nível vale o fator escolhido vezes o anterior.">
+          <CampoConfiguracao nome="Comparação de níveis" ajuda="Ignorar: cada ataque destrói uma proteção. Bloquear: rejeita ataques inferiores à primeira proteção; os demais somam força. Somar força: sempre permite atacar. Em ambos, ataques, defesas e casas têm a mesma pontuação por nível.">
             <select value={config.regraNiveisAtaque ?? 'IGNORAR'} onChange={(e) => atualizar({ ...config, regraNiveisAtaque: e.target.value as Configuracao['regraNiveisAtaque'] })}>
               <option value="IGNORAR">Ignorar níveis</option><option value="BLOQUEAR">Bloquear ataque inferior</option><option value="EQUIVALENCIA">Somar força dos ataques</option>
             </select>
           </CampoConfiguracao>
           {numero('fatorNiveisAtaque', 'Valor de cada nível em relação ao anterior', 2, 4)}
-          <CampoConfiguracao nome="Ataques superiores removem mais defesas" ajuda="A força restante do lote pode remover outras defesas, começando pelas de maior nível. Não atinge casas na mesma ação.">
+          <CampoConfiguracao nome="Ataques superiores removem mais defesas" ajuda="Opção mantida por compatibilidade: agora todo lote usa sua força completa e pode atingir várias defesas e casas.">
             <input type="checkbox" checked={config.ataqueSuperiorMultiplo ?? false} onChange={(e) => atualizar({ ...config, ataqueSuperiorMultiplo: e.target.checked })} />
           </CampoConfiguracao>
         </div>

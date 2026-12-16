@@ -248,7 +248,7 @@ export type AcaoPartida =
     ))
   | { tipo: "CONSTRUIR"; tituloId: number; nivel?: NivelCasa; quantidade?: number }
   | { tipo: "DEFENDER"; tituloId: number; companhiaId: number }
-  | { tipo: "ATACAR"; tituloId: number; permissao: number; vendedorId: number | null; nivel: number; quantidade?: number }
+  | { tipo: "ATACAR"; tituloId: number; permissao: number; vendedorId: number | null; nivel: number; quantidade?: number; porNivel?: boolean }
   | { tipo: "PAGAR"; credorId: number | null; valorCentavos: number; priorizarTaxa?: number | null; priorizarRodada?: number }
   | { tipo: "ACEITAR_SEGURO" | "RECUSAR_SEGURO"; ofertaId: number };
 

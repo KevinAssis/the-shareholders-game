@@ -37,6 +37,8 @@ export function Jogo({ jogo, jogador, sessaoExpirada, menu }: {
   const [inspecao, setInspecao] = useState(false)
   const [travado, setTravado] = useState(false)
   const [erro, setErro] = useState('')
+  const [ataquesRecebidos, setAtaquesRecebidos] = useState<{ id: number; tituloId: number; defesas: number; casas: number }[]>([])
+  const proximoAviso = useRef(0)
   const [animacao, setAnimacao] = useState<Efeito>()
   const [passoAnimado, setPassoAnimado] = useState<PassoAnimado>()
   const ocupado = useRef(false)
@@ -83,7 +85,15 @@ export function Jogo({ jogo, jogador, sessaoExpirada, menu }: {
 
     atualizarRef.current = atualizar
     void atualizar()
-    const parar = escutarJogo(jogo.id, () => void atualizar())
+    const parar = escutarJogo(jogo.id, (evento) => {
+      for (const ataque of evento?.ataquesRecebidos ?? []) {
+        if (ataque.jogadorId !== jogador.id) continue
+        const id = ++proximoAviso.current
+        setAtaquesRecebidos((atuais) => [...atuais, { ...ataque, id }].slice(-5))
+        setTimeout(() => setAtaquesRecebidos((atuais) => atuais.filter((item) => item.id !== id)), 5000)
+      }
+      void atualizar()
+    })
     const intervalo = setInterval(atualizar, 30_000)
     const invalidarAnimacao = () => { geracao.current++ }
     return () => {
@@ -223,7 +233,11 @@ export function Jogo({ jogo, jogador, sessaoExpirada, menu }: {
       : <p role="status">Carregando partida…</p>}
   </section>
 
-  if (estado.dimensoes) return <>
+  const avisosAtaque = <div className="avisos-ataque" aria-live="polite">{ataquesRecebidos.map((aviso) => {
+    const titulo = casas.find((item) => item.id === aviso.tituloId)
+    return <div key={aviso.id}>Você foi atacado em {titulo ? nomeCasa(modelos.get(titulo.tituloBaseId), titulo.nivel) : 'uma propriedade'}: {aviso.defesas} defesa(s) e {aviso.casas} casa(s) destruídas.</div>
+  })}</div>
+  if (estado.dimensoes) return <>{avisosAtaque}
     {erro && <p className="erro" role="alert">{erro}</p>}
     <PainelPartida menu={menu} chat={<Chat id={jogo.id} jogador={jogador} naBarra />}
       estado={estado} configuracao={estado.configuracao ?? jogo.configuracao} casas={casas} bases={modelos} jogadorId={jogador.id} executar={executar}
@@ -238,7 +252,7 @@ export function Jogo({ jogo, jogador, sessaoExpirada, menu }: {
   const detalhe = casa && <DetalheTitulo titulo={casa} casas={casas} bases={modelos} estado={estado} meuId={jogador.id}
     estouAqui={indiceCasa(casa.posX, casa.posY) === posicao} travado={travado} executar={executar} mostrarNome={!inspecao} />
 
-  return <div className="partida">
+  return <div className="partida">{avisosAtaque}
     <section className="painel arena">
       <div className="cabecalho-painel">
         <div><h2>Tabuleiro</h2><p>{estado.carteira.detido ? 'Você está em detenção.' :

@@ -1,7 +1,7 @@
 import { BASE_URL, ORIGIN } from './backend.ts'
 import type { RespostaBot, TrabalhoBot } from '@core'
 
-export function escutarJogo(id: number, atualizar: () => void, canal: 'partida' | 'chat' = 'partida'): () => void {
+export function escutarJogo(id: number, atualizar: (evento?: any) => void, canal: 'partida' | 'chat' = 'partida'): () => void {
   const url = `${ORIGIN.replace(/^http/, 'ws')}${BASE_URL}/ws?jogo=${id}&canal=${canal}`
   let socket: WebSocket
   let timeout: ReturnType<typeof setTimeout>
@@ -11,8 +11,9 @@ export function escutarJogo(id: number, atualizar: () => void, canal: 'partida' 
     socket = new WebSocket(url)
     socket.onopen = atualizar
     socket.onmessage = ({ data }) => {
-      const chat = JSON.parse(data).tipo === 'chat'
-      if (chat === (canal === 'chat')) atualizar()
+      const evento = JSON.parse(data)
+      const chat = evento.tipo === 'chat'
+      if (chat === (canal === 'chat')) atualizar(evento)
     }
     socket.onerror = () => socket.close()
     socket.onclose = () => {

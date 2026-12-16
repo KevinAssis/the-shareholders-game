@@ -1,3 +1,4 @@
+import { AtaqueLote } from './AtaqueLote.tsx'
 import { usePreferencias, type VisaoTabuleiro } from '../preferencias/store.ts'
 import { corExibida } from '../preferencias/cores.ts'
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -82,7 +83,6 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
   const [selecionada, setSelecionada] = useState<number | null>(null)
   const [inspecao, setInspecao] = useState(false)
   const [rota, setRota] = useState<{ versao?: number; caminho: number[]; grupoId?: string }>()
-  const [ataques, setAtaques] = useState(1)
   const peao = estado.jogadores.find((item) => item.id === jogadorId)
   const posicao = peao?.posicao ?? 0
   const atual = casas[posicao]
@@ -307,14 +307,8 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
       agencias={casas.filter((item) => podeAcessarBalcao(item, jogadorId, configuracao) && subtipo(item) === 'DEFESA')}
       propriedade={casa} bases={bases} catalogo={catalogo} indice={indicePrecos} travado={bloqueado} executar={executar} />}
     {casa.jogadorId !== null && casa.jogadorId !== jogadorId && (casa.casas > 0 || casa.defesas > 0) &&
-      estado.carteira.ataques.length > 0 && <div className="botoes">
-        <label>Ataques no lote<input type="number" value={ataques} min="1" max={estado.carteira.ataques.length}
-          onChange={(e) => setAtaques(e.target.valueAsNumber || 1)} /></label>
-        {estado.carteira.ataques.map(({ vendedorId, nivel }, permissao) => vendedorId !== casa.jogadorId &&
-          <button key={permissao} disabled={bloqueado || permissao + ataques > estado.carteira.ataques.length}
-            onClick={() => void executar({ tipo: 'ATACAR', tituloId: casa.id, permissao, vendedorId, nivel, quantidade: ataques })}>
-            Atacar a partir da permissão {permissao + 1}</button>)}
-      </div>}
+      estado.carteira.ataques.length > 0 && <AtaqueLote key={casa.id} alvo={casa} ataques={estado.carteira.ataques}
+        configuracao={configuracao} travado={bloqueado} executar={executar} />}
   </article>
 
   return <div className="partida ampliada">

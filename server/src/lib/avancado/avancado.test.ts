@@ -944,7 +944,7 @@ describe("mercado e economia", () => {
     expect(tomador.carteira.dividas).toHaveLength(0);
   });
 
-  it("consome todos os ataques de um lote e uma única defesa", () => {
+  it("aplica o lote inteiro às defesas e casas", () => {
     const { jogo, contexto } = cenario();
     const alvo = jogo.titulos[1];
     alvo.defesas = 2;
@@ -952,11 +952,11 @@ describe("mercado e economia", () => {
     const atacante = contexto(1);
     atacante.carteira.ataques = Array.from({ length: 5 }, () => ({ vendedorId: 4, nivel: 1 }));
     executarAvancado(atacante, { tipo: "ATACAR", tituloId: alvo.id, permissao: 0, quantidade: 5, vendedorId: 4, nivel: 1 });
-    expect(alvo).toMatchObject({ defesas: 1, casas: 5 });
+    expect(alvo).toMatchObject({ defesas: 0, casas: 2 });
     expect(atacante.carteira.ataques).toHaveLength(0);
   });
 
-  it("compara níveis e soma ataques sem consumir permissões insuficientes", () => {
+  it("soma força, permite ataques insuficientes e bloqueia níveis inferiores", () => {
     const { jogo, contexto } = cenario();
     const alvo = jogo.titulos[1];
     Object.assign(alvo, { defesas: 3, defesasPorNivel: [1, 1, 1, 0, 0] });
@@ -964,8 +964,10 @@ describe("mercado e economia", () => {
     const atacante = contexto(1);
     atacante.carteira.ataques = [{ vendedorId: 4, nivel: 2 }, { vendedorId: 4, nivel: 2 }];
     const acao = { tipo: "ATACAR", tituloId: alvo.id, permissao: 0, vendedorId: 4, nivel: 2 } as const;
-    expect(() => executarAvancado(atacante, acao)).toThrow("força insuficiente");
-    expect(atacante.carteira.ataques).toHaveLength(2);
+    executarAvancado(atacante, acao);
+    expect(alvo.defesasPorNivel).toEqual([1, 1, 1, 0, 0]);
+    expect(atacante.carteira.ataques).toHaveLength(1);
+    atacante.carteira.ataques.push({ vendedorId: 4, nivel: 2 });
     executarAvancado(atacante, { ...acao, quantidade: 2 });
     expect(alvo.defesasPorNivel).toEqual([1, 1, 0, 0, 0]);
     atacante.carteira.ataques = [{ vendedorId: 4, nivel: 3 }];
@@ -991,7 +993,7 @@ describe("mercado e economia", () => {
     const atacante = contexto(2);
     atacante.carteira.ataques = [{ vendedorId: 3, nivel: 1 }, { vendedorId: 3, nivel: 2 }];
     executarAvancado(atacante, { tipo: "ATACAR", tituloId: propriedade.id, permissao: 0, quantidade: 2, vendedorId: 3, nivel: 1 });
-    expect(propriedade).toMatchObject({ defesas: 1_206, defesasPorNivel: [2, 0, 0, 0, 1_204] });
+    expect(propriedade).toMatchObject({ defesas: 1_205, defesasPorNivel: [2, 0, 0, 0, 1_203] });
     expect(atacante.carteira.ataques).toHaveLength(0);
   });
 

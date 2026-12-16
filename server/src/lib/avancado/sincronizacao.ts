@@ -25,6 +25,13 @@ export function notificacao(jogo: JogoRecord, anteriores?: JogoRecord): Broadcas
         antigo.defesas !== atual.defesas || atual.defesasPorNivel?.some((quantidade, nivel) => quantidade !== antigo.defesasPorNivel?.[nivel]) ||
         JSON.stringify(antigo.cotas) !== JSON.stringify(atual.cotas);
     }) : [],
+    ataquesRecebidos: anteriores && jogo.alteracoes?.at(-1)?.tipo === "ATACAR" ? jogo.titulos.flatMap((titulo, i) => {
+      const antes = anteriores.titulos[i];
+      if (!antes || antes.jogadorId === null || antes.jogadorId !== titulo.jogadorId) return [];
+      const defesas = Math.max(0, antes.defesas - titulo.defesas);
+      const casas = Math.max(0, antes.casas - titulo.casas);
+      return defesas || casas ? [{ jogadorId: titulo.jogadorId, tituloId: titulo.id, defesas, casas }] : [];
+    }) : [],
     votos: jogo.votos, multa: jogo.multa, placar: jogo.placar,
   };
 }

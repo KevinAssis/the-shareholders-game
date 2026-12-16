@@ -113,6 +113,7 @@ export function ProporRegra({ config, titulos, bases, travado, executar }: {
         <option value="nao" disabled={config[campoBooleano] !== true}>Desativar</option>
       </select></label>
     </>}
+    {opcao === 'NIVEIS_ATAQUE' && <p>Ignorar: cada ataque destrói uma proteção. Bloquear: rejeita lotes inferiores à primeira proteção e soma a força dos demais. Somar força: sempre permite atacar. Defesas vêm antes das casas; os níveis têm a mesma pontuação para todos.</p>}
     {opcao === 'NIVEIS_ATAQUE' && <label>Comparação de níveis<select required value={valor} onChange={(e) => setValor(e.target.value)}>
       <option value="">Selecione</option>
       {Object.entries(modosNiveisAtaque).map(([modo, nome]) =>
