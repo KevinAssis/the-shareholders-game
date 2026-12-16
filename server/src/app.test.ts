@@ -926,3 +926,37 @@ it("envia ao Android apenas os identificadores da partida acompanhada", async ()
   expect(JSON.parse((await mensagem)[0].toString())).toEqual({ tipo: "jogador-criado", idJogo: id });
   socket.close();
 });
+
+it("aplica novos preços ao criar com preferências antigas e preserva jogo antigo ao editar", async () => {
+  const arquivo = path.join(tmpDir, "preferencias-jogos.json");
+  const anterior = fs.existsSync(arquivo) ? fs.readFileSync(arquivo) : undefined;
+  try {
+    fs.writeFileSync(arquivo, JSON.stringify({ quantidade: 22, propostas: 2, percentualCasa: 42 }));
+    const resposta = await jsonPost("/jogos?nome=Preços novos", { usarPadrao: true });
+    expect(resposta.status).toBe(200);
+    const id = await resposta.json() as number;
+    const config = state.jogos.get(id)!.configuracao!;
+    expect(config).toMatchObject({ percentualAluguel: 20, percentualCasa: 42, percentualDefesa: 25, precoAtaquePorNivelCentavos: 7000 });
+    delete config.percentualAluguel;
+    delete config.percentualCasa;
+    delete config.percentualDefesa;
+    delete config.precoAtaquePorNivelCentavos;
+    await cadastrar(id, "Ana");
+    const sessao = "a".repeat(36);
+    const headers = { ...jsonHeaders, "X-Sessao-Edicao": sessao };
+    expect((await fetch(`${base}/api/jogos/${id}/edicao/configuracao`, { method: "PUT", headers,
+      body: JSON.stringify({ versao: 1, operacao: "assumir" }) })).status).toBe(204);
+    const salva = await fetch(`${base}/api/jogos/${id}/configuracao`, { method: "PUT", headers,
+      body: JSON.stringify({ configuracao: { ...config, segundosPorTurno: 45 } }) });
+    expect(salva.status).toBe(200);
+    const atual = state.jogos.get(id)!.configuracao!;
+    expect(atual.segundosPorTurno).toBe(45);
+    expect(atual.percentualCasa).toBeUndefined();
+    expect(atual.percentualDefesa).toBeUndefined();
+    expect(atual.percentualAluguel).toBeUndefined();
+    expect(atual.precoAtaquePorNivelCentavos).toBeUndefined();
+  } finally {
+    if (anterior) fs.writeFileSync(arquivo, anterior);
+    else fs.rmSync(arquivo, { force: true });
+  }
+});

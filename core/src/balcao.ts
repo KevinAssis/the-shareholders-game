@@ -71,15 +71,28 @@ export function valorCobertoPeloSeguro(aluguel: number, apolice?: Pick<OfertaSeg
 }
 
 export function precoServicoCompanhia(produto: ServicoCompanhia, tarifaAtual: number, indice: number,
-  nivel: NivelCasa, valorBaseImovel: number, balcao: boolean): { precoUnitario: number; revendaUnitaria: number } {
+  nivel: NivelCasa, valorBaseImovel: number, balcao: boolean, config?: Configuracao): { precoUnitario: number; revendaUnitaria: number } {
   if (produto === "CASA") return {
-    precoUnitario: tarifaAtual + Math.round(adicionalConstrucao(valorBaseImovel, nivel) * indice), revendaUnitaria: 0,
+    precoUnitario: config?.percentualCasa === undefined ? tarifaAtual + Math.round(adicionalConstrucao(valorBaseImovel, nivel) * indice) :
+      balcao ? Math.round(valorBaseImovel * config.percentualCasa / 100 * nivel * indice) : tarifaAtual, revendaUnitaria: 0,
   };
   if (produto === "DEMOLICAO") {
-    const revendaUnitaria = Math.round(adicionalConstrucao(valorBaseImovel, nivel) * .8 * indice);
+    const revendaUnitaria = Math.round((config?.percentualCasa === undefined ? adicionalConstrucao(valorBaseImovel, nivel) : valorBaseImovel * config.percentualCasa / 100 * nivel) * .8 * indice);
     return { precoUnitario: balcao ? Math.min(tarifaAtual, Math.floor(revendaUnitaria * .2)) : tarifaAtual, revendaUnitaria };
   }
+  if (produto === "DEFESA" && config?.percentualDefesa !== undefined)
+    return { precoUnitario: balcao ? Math.round(valorBaseImovel * config.percentualDefesa / 100 * nivel * indice) : tarifaAtual, revendaUnitaria: 0 };
+  if (produto === "ATAQUE" && config?.precoAtaquePorNivelCentavos !== undefined)
+    return { precoUnitario: balcao ? Math.round(config.precoAtaquePorNivelCentavos * nivel * indice) : tarifaAtual, revendaUnitaria: 0 };
   return { precoUnitario: tarifaAtual, revendaUnitaria: 0 };
+}
+
+/** Preços médios de balcão N3 antes de impostos e atualização monetária. */
+export function compararAtaqueDefesaNivel3(config: Configuracao) {
+  const valor = config.valor.media;
+  const defesa = precoServicoCompanhia("DEFESA", servicosDeCompanhia.DEFESA.tarifaPadrao, 1, 3, valor, true, config).precoUnitario;
+  const ataque = precoServicoCompanhia("ATAQUE", servicosDeCompanhia.ATAQUE.tarifaPadrao, 1, 3, valor, true, config).precoUnitario;
+  return { valorTituloCentavos: valor, ataqueCentavos: ataque, defesaCentavos: defesa };
 }
 
 function fatorPassagem(categoria: Bilhete["categoria"], taxaVoo?: Configuracao["taxaVoo"]): number {

@@ -1,12 +1,15 @@
-import { adicionalConstrucao, contagemCasas, type AcaoPartida, type Economia, type NivelBot, type OfertaMercado,
+import { adicionalConstrucao, contagemCasas, saldoInicialDaPartida, valorLoteMercado, type AcaoPartida, type Economia, type NivelBot, type OfertaMercado,
   type Ordem, type Titulo } from "@core";
+import { saldoDisponivel } from "../partida/carteira.ts";
 import { geografico, subtipo, type ContextoPartida } from "../partida/estado.ts";
 import { preverMulta } from "./antimonopolio.ts";
 import { aluguel, cotas, FRACOES, taxaImposto } from "./economia.ts";
-import { ordemVisivel, podeNegociar, precoOrdem, referenciaOrdem } from "./mercado.ts";
-import type { ParametrosRetorno } from "./retornoBot.ts";
+import { cotasAnunciadas, ordemVisivel, podeNegociar, precoOrdem, referenciaOrdem } from "./mercado.ts";
+import { liquidando } from "./adaptacaoBot.ts";
+import { custoObraBot, orcamentosConstrucao, type ParametrosRetorno } from "./retornoBot.ts";
 
 export type PerfilBot = {
+  pesos?: import("./estrategista.ts").Pesos;
   reserva: number;
   lote: number;
   limiteCompra: number;
@@ -27,20 +30,46 @@ export type PerfilBot = {
 };
 
 const planejador: PerfilBot = {
-  reserva: .10, lote: 100, limiteCompra: 1.02, toleranciaMulta: .045, obras: 7, lance: 1.25,
+  taticas: true, reserva: .10, lote: 100, limiteCompra: 1.02, toleranciaMulta: .045, obras: 7, lance: 1.25,
   retorno: { lotes: [1, 2, 3, 5], horizonte: 10, valorDivida: .06 }, rotaEconomica: true, limiteFianca: .09,
 };
 
 export const perfisBots: Partial<Record<NivelBot, PerfilBot>> = {
+  ESTRATEGISTA: { ...planejador, comprarAntesDeRolar: true },
   INVESTIDOR: { reserva: .18, lote: 100, limiteCompra: 1.02, toleranciaMulta: .045, obras: 7, lance: 1.18 },
-  NEGOCIADOR: { reserva: .32, lote: 200, limiteCompra: 1.02, toleranciaMulta: .02, obras: 3, lance: 1.05 },
+  NEGOCIADOR: { ...planejador, reserva: .16, lote: 200, limiteCompra: 1.04, toleranciaMulta: .02, lance: 1.16, comprarAntesDeRolar: true },
   PRUDENTE: { reserva: .52, lote: 80, limiteCompra: .96, toleranciaMulta: .006, obras: 3, lance: 1.01 },
   EXPANSAO: { reserva: .08, lote: 100, limiteCompra: 1.02, toleranciaMulta: .045, obras: 9, lance: 1.28 },
   OBRAS: { reserva: .18, lote: 60, limiteCompra: .94, toleranciaMulta: .045, obras: 14, lance: 1.12 },
-  RETORNO: { reserva: .15, lote: 100, limiteCompra: 1.02, toleranciaMulta: .045, obras: 7, lance: 1.18 },
+  RETORNO: { ...planejador, retorno: { lotes: [1, 2, 3, 5], horizonte: 8 }, obrasPorTurno: 2, reserva: .15, lote: 100, limiteCompra: 1.02, toleranciaMulta: .045, obras: 7, lance: 1.18 },
   PLANEJADOR: planejador,
   FOCO_TITULOS: { ...planejador, priorizarTitulos: true, obrasPorTurno: 2, comprarAntesDeRolar: true },
 };
+
+export function custoLance(ctx: ContextoPartida) {
+  const leilao = ctx.jogo.leilao;
+  const valor = leilao?.lances.find(l => l.jogadorId === ctx.jogador.id)?.valorCentavos;
+  if (!valor) return 0;
+  const titulo = ctx.jogo.titulos.find(t => t.id === leilao?.tituloId);
+  return valor + Math.round(valor * taxaImposto(ctx.jogo, "COMPRA_TITULO", titulo));
+}
+
+export function lanceDoBot(ctx: ContextoPartida, mercado: Economia, perfil: PerfilBot, disponivel: number,
+  controlarMulta: boolean, cidadesPrimeiro = false): AcaoPartida | undefined {
+  const { jogo, jogador } = ctx;
+  const leilao = jogo.leilao;
+  if (!leilao || leilao.rodada !== jogo.turno?.rodada || leilao.lances.some(l => l.jogadorId === jogador.id)) return;
+  const titulo = jogo.titulos.find(t => t.id === leilao.tituloId);
+  if (!titulo || titulo.jogadorId !== null || (cidadesPrimeiro && !geografico(titulo))) return;
+  const taxa = taxaImposto(jogo, "COMPRA_TITULO", titulo);
+  const teto = liquidando(ctx) ? 1 : geografico(titulo) ? 1.5 : 1.32;
+  const valorCentavos = Math.min(Math.ceil(leilao.minimoCentavos * perfil.lance),
+    Math.floor(leilao.minimoCentavos * teto / (1 + taxa)),
+    Math.floor(Math.min(disponivel, saldoDisponivel(ctx)) / (1 + taxa)));
+  if (valorCentavos < leilao.minimoCentavos ||
+    (controlarMulta && multaComCompra(ctx, titulo, FRACOES, mercado) > valorCentavos * perfil.toleranciaMulta)) return;
+  return { tipo: "LANCE_LEILAO", tituloId: titulo.id, valorCentavos };
+}
 
 export function multaComCompra(ctx: ContextoPartida, titulo: Titulo, quantidade: number, mercado: Economia): number {
   const { jogo, jogador } = ctx;
@@ -104,11 +133,51 @@ export function comercioDoBot(ctx: ContextoPartida, mercado: Economia, perfil: P
   const { jogo, jogador } = ctx;
   const titulos = new Map(jogo.titulos.map((titulo) => [titulo.id, titulo]));
   const ordens = jogo.ordens ?? [];
+  const negociador = jogador.bot === "NEGOCIADOR";
+  if (negociador) {
+    const antiga = ordens.find(o => o.autorId === jogador.id && o.produto === "COTA" && o.lado === "COMPRA" &&
+      jogo.turno!.rodada - (o.rodadaPublicacao ?? 0) >= 3);
+    if (antiga) return { tipo: "CANCELAR_ORDEM", ordemId: antiga.id };
+  }
+  if (!perfil.reterCotas) {
+    const inicial = saldoInicialDaPartida(jogo.configuracao);
+    const caixaBaixo = disponivel < inicial * .15;
+    const compras = ordens.flatMap(ordem => {
+      if (ordem.produto !== "COTA" || ordem.lado !== "COMPRA" || !ordemVisivel(ordem, jogador.id) || ordem.autorId === jogador.id) return [];
+      const titulo = titulos.get(ordem.tituloId!);
+      if (!titulo) return [];
+      const partes = cotas(titulo);
+      const livres = (partes[jogador.id] ?? 0) - cotasAnunciadas(jogo, titulo.id, jogador.id);
+      const balcao = jogo.configuracao?.cotasParaBalcao ?? 100;
+      const manter = titulo.jogadorId === jogador.id ? 600 : Math.max(100, geografico(titulo) ? 0 : balcao);
+      if (livres <= manter) return [];
+      const preco = precoOrdem(jogo, ordem, mercado, titulos);
+      const ref = referenciaOrdem(jogo, ordem, mercado, titulos);
+      const piso = caixaBaixo && !titulo.casas ? .94 : .99;
+      if (!ref || !preco || preco < ref * piso) return [];
+      const comprador = jogo.jogadores.find(p => p.id === ordem.autorId);
+      if (!comprador?.partida) return [];
+      // Evita consumir a reserva de outro bot para atender a uma ordem antiga.
+      const reserva = comprador.bot ? Math.max(.25, perfisBots[comprador.bot]?.reserva ?? 0) : 0;
+      const saldo = comprador.partida.saldoCentavos - Math.ceil(inicial * reserva);
+      const taxa = taxaImposto(jogo, "COTAS", titulo);
+      let quantidade = Math.min(200, ordem.quantidade, livres - manter, Math.floor(saldo / (preco * (1 + taxa))));
+      while (quantidade > 0) {
+        const lote = valorLoteMercado(preco, quantidade);
+        if (lote + Math.round(lote * taxa) <= saldo) break;
+        quantidade--;
+      }
+      if (quantidade <= 0) return [];
+      return [{ ordem, quantidade, premio: preco / ref }];
+    }).sort((a, b) => b.premio - a.premio || a.ordem.id - b.ordem.id);
+    for (const { ordem, quantidade } of compras)
+      if (podeNegociar(ctx, ordem, [], mercado, titulos)) return { tipo: "NEGOCIAR", ordemId: ordem.id, quantidade };
+  }
   const ofertas = (perfil.priorizarTitulos ? [] : ordens).flatMap((ordem) => {
-    if (ordem.produto !== "COTA" || ordem.lado !== "VENDA" || ordem.autorId === jogador.id || !ordemVisivel(ordem, jogador.id)) return [];
+    if (ordem.troca || ordem.produto !== "COTA" || ordem.lado !== "VENDA" || ordem.autorId === jogador.id || !ordemVisivel(ordem, jogador.id)) return [];
     const preco = precoOrdem(jogo, ordem, mercado, titulos);
     const ref = referenciaOrdem(jogo, ordem, mercado, titulos);
-    if (!ref || !preco || preco > ref * perfil.limiteCompra) return [];
+    if (!ref || !preco || preco * (1 + taxaImposto(jogo, "COTAS", titulos.get(ordem.tituloId!))) > ref * perfil.limiteCompra) return [];
     const titulo = titulos.get(ordem.tituloId!);
     if (!titulo) return [];
     const quantidade = Math.min(perfil.lote, ordem.quantidade, Math.floor(disponivel / (preco * (1 + taxaImposto(jogo, "COTAS", titulo)))));
@@ -127,8 +196,9 @@ export function comercioDoBot(ctx: ContextoPartida, mercado: Economia, perfil: P
       const oferta = { produto: "COTA", lado: "COMPRA", tituloId: titulo.id, quantidade: perfil.lote, precoCentavos: 1 } as const;
       const ref = referenciaOrdem(jogo, oferta, mercado, titulos);
       if (!ref) continue;
-      const precoCentavos = ref * perfil.limiteCompra;
-      if (precoCentavos * perfil.lote * 1.1 > disponivel ||
+      const fator = 1 + taxaImposto(jogo, "COTAS", titulo);
+      const precoCentavos = ref * perfil.limiteCompra / fator;
+      if (precoCentavos * perfil.lote * fator > disponivel ||
         (controlarMulta && multaComCompra(ctx, titulo, perfil.lote, mercado) > precoCentavos * perfil.lote * perfil.toleranciaMulta)) continue;
       return { tipo: "ORDEM", oferta: { ...oferta, precoCentavos, acompanharReferencia: true } };
     }
@@ -150,9 +220,12 @@ export function obraDoBot(ctx: ContextoPartida, mercado: Economia, perfil: Perfi
   const construtora = jogo.titulos.find((titulo) => subtipo(titulo) === "CONSTRUCAO" && titulo.nivel === 1 && titulo.jogadorId !== null)
     ?? jogo.titulos.find((titulo) => subtipo(titulo) === "CONSTRUCAO" && titulo.nivel === 1);
   const tarifa = construtora?.taxaCentavos ?? 5_000;
+  const opcao = jogo.configuracao?.percentualCasa === undefined ? undefined : orcamentosConstrucao(ctx).find(o => o.nivel === 1);
+  if (!opcao && jogo.configuracao?.percentualCasa !== undefined) return;
   return jogo.titulos.filter((item) => item.jogadorId === jogador.id && geografico(item) &&
     (cotas(item)[jogador.id] ?? 0) >= 500 && contagemCasas(item)[0] < perfil.obras &&
-    (tarifa + adicionalConstrucao(item.valorCentavos, 1)) * mercado.indice * 1.2 < disponivel)
+    (opcao ? custoObraBot(ctx, mercado, opcao, item.valorCentavos, 1) :
+      (tarifa + adicionalConstrucao(item.valorCentavos, 1)) * mercado.indice * 1.2) < disponivel)
     .sort((a, b) => ((b.historico?.chegadas ?? 0) + 1) * aluguel(jogo, b, mercado) / (b.casas + 1) -
       ((a.historico?.chegadas ?? 0) + 1) * aluguel(jogo, a, mercado) / (a.casas + 1))[0];
 }

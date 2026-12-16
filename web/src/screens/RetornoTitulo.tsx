@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { adicionalConstrucao, bloqueiaCasasDoBancoPorCompanhia, contagemCasas, cotasDoTitulo, cotasPorTitulo,
-  limiteValorCentavos, niveisCasas, pesoCasas, precoServicoCompanhia, escolherBalcao, servicosDeCompanhia, valorLiquidacaoPeloCusto,
+import { calcularAluguel, bloqueiaCasasDoBancoPorCompanhia, contagemCasas, cotasDoTitulo, cotasPorTitulo,
+  niveisCasas, pesoCasasAluguel, pesoNivelAluguel, precoServicoCompanhia, escolherBalcao, servicosDeCompanhia, valorLiquidacaoPeloCusto,
   type EstadoPartida, type NivelCasa, type Titulo, type TituloBase } from '@core'
 import { dinheiro, numeroDePainel } from './formatos.ts'
 
@@ -26,16 +26,14 @@ export function RetornoTitulo({ titulo, estado, titulos, bases, meuId, abertoIni
   const participantes = new Set([...Object.keys(cotas), ...Object.keys(historico?.porJogador ?? {})])
   const cotacao = estado.cotacoes?.find((item) => item.tituloId === titulo.id)
   const recuperacao = configuracao?.liquidarObrasPorCusto && imovel
-    ? valorLiquidacaoPeloCusto(titulo, indice) : undefined
+    ? valorLiquidacaoPeloCusto(titulo, indice, configuracao) : undefined
 
   let projecao
   if (aberto && imovel) {
-    const peso = pesoCasas(titulo)
-    const fator = (total: number) => configuracao?.aluguel === 'EXPONENCIAL' ? 1.75 ** total : 1 + 2 * Math.log1p(total)
+    const peso = pesoCasasAluguel(titulo, configuracao)
     const olimpico = estado.olimpiadas?.tituloId === titulo.id ? 1 + estado.olimpiadas.bonus / 100 : 1
-    const calcular = (total: number) => Math.min(limiteValorCentavos,
-      Math.round(titulo.valorCentavos * .1 * fator(total) * (cotacao?.bonusCor ?? 1) * olimpico * indice))
-    const previsto = calcular(peso + nivel * quantidade)
+    const calcular = (total: number) => calcularAluguel(titulo.valorCentavos, total, configuracao, indice, cotacao?.bonusCor ?? 1, olimpico)
+    const previsto = calcular(peso + pesoNivelAluguel(nivel, configuracao) * quantidade)
     const atual = calcular(peso)
     const ganho = previsto - atual
     const parcela = ganho * minhasCotas / cotasPorTitulo
@@ -46,14 +44,14 @@ export function RetornoTitulo({ titulo, estado, titulos, bases, meuId, abertoIni
     const propria = escolherBalcao(construtoras, meuId, configuracao)
     const ativa = construtoras.find((item) => item.jogadorId !== null)
     const tarifaBase = (item?: Titulo) => item?.taxaCentavos ?? servicosDeCompanhia.CASA.tarifaPadrao
-    const obraAvulsa = Math.round((tarifaBase(ativa ?? construtoras[0]) + adicionalConstrucao(titulo.valorCentavos, nivel)) * indice)
+    const obraAvulsa = precoServicoCompanhia('CASA', tarifaBase(ativa ?? construtoras[0]) * indice, indice, nivel, titulo.valorCentavos, true, configuracao).precoUnitario
     const tarifaObra = (tarifaCentavos: number) => precoServicoCompanhia(
-      'CASA', tarifaCentavos, indice, nivel, titulo.valorCentavos, false).precoUnitario
+      'CASA', tarifaCentavos, indice, nivel, titulo.valorCentavos, false, configuracao).precoUnitario
     const custos = (estado.ordens ?? []).flatMap((ordem) => ordem.produto === 'CASA' && ordem.lado === 'VENDA' &&
       ordem.nivelCasa === nivel && ordem.quantidade >= quantidade && ordem.autorId !== meuId &&
       (ordem.tituloId === undefined || ordem.tituloId === titulo.id)
       ? [tarifaObra(ordem.precoAtualCentavos ?? ordem.precoCentavos)] : [])
-    if (propria) custos.push(tarifaObra(Math.round(tarifaBase(propria) * indice)))
+    if (propria) custos.push(precoServicoCompanhia('CASA', tarifaBase(propria) * indice, indice, nivel, titulo.valorCentavos, true, configuracao).precoUnitario)
     else if (!ativa || !bloqueiaCasasDoBancoPorCompanhia(configuracao)) custos.push(obraAvulsa)
     const total = custos.length ? Math.round(Math.min(...custos) * quantidade) : undefined
     projecao = { previsto, ganho, parcela, total }

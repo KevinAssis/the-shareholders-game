@@ -35,9 +35,13 @@ function validarServico(ctx: ContextoPartida, pedido: PedidoServico) {
     if (produto === "DEMOLICAO") exigir(contagemCasas(imovel)[nivel - 1] >= quantidade, "quantidade de casas desse nível indisponível");
   }
   const { precoUnitario, revendaUnitaria } = precoServicoCompanhia(produto, tarifaAtual, mercado.indice,
-    nivel, imovel?.valorCentavos ?? 0, balcao);
+    nivel, imovel?.valorCentavos ?? 0, balcao, ctx.jogo.configuracao);
   const valor = valorLoteMercado(precoUnitario, quantidade);
-  const revenda = revendaUnitaria * quantidade;
+  const custoRegistrado = imovel?.custoObrasPorNivel?.[nivel - 1];
+  const quantidadeExistente = imovel && contagemCasas(imovel)[nivel - 1];
+  const revenda = produto === "DEMOLICAO" && custoRegistrado !== undefined && quantidadeExistente
+    ? Math.min(revendaUnitaria * quantidade, Math.round(custoRegistrado / quantidadeExistente * quantidade * .8 * mercado.indice))
+    : revendaUnitaria * quantidade;
   if (produto === "DEMOLICAO") {
     exigir(valorValido(revenda) && valor <= Math.floor(revenda * .2), "a tarifa de demolição pode consumir até 20% da revenda");
   }

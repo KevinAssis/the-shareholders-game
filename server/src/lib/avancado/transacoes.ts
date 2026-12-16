@@ -130,13 +130,20 @@ export function aluguelComCobertura(ctx: ContextoPartida, titulo: Titulo, segura
   }
 }
 
-export function pagarFornecedor(ctx: ContextoPartida, companhia: Titulo | undefined, valor: number, motivo: string,
-  transacao: TransacaoTributavel, opcoes: OpcoesReceita = {}): void {
+export function orcarFornecedor(ctx: ContextoPartida, companhia: Titulo | undefined, valor: number, motivo: string,
+  transacao: TransacaoTributavel) {
   const material = ctx.jogo.titulos.find((item) => item.id === companhia?.materialId);
   const repasse = Math.round(valor * (companhia?.repasse ?? 0));
   const fornecimento = prepararReceita(ctx, companhia, valor - repasse, motivo);
   const materiais = prepararReceita(ctx, material, repasse, `Materiais · ${motivo}`);
   const imposto = fornecimento.base * taxaImposto(ctx.jogo, transacao, companhia) +
     materiais.base * taxaImposto(ctx.jogo, transacao, material, companhia);
-  cobrarReceitas(ctx, [fornecimento, materiais], Math.round(imposto), motivo, opcoes);
+  return { receitas: [fornecimento, materiais], imposto: Math.round(imposto),
+    custo: fornecimento.base + materiais.base + Math.round(imposto) };
+}
+
+export function pagarFornecedor(ctx: ContextoPartida, companhia: Titulo | undefined, valor: number, motivo: string,
+  transacao: TransacaoTributavel, opcoes: OpcoesReceita = {}): void {
+  const { receitas, imposto } = orcarFornecedor(ctx, companhia, valor, motivo, transacao);
+  cobrarReceitas(ctx, receitas, imposto, motivo, opcoes);
 }

@@ -1,3 +1,4 @@
+import { duracaoTroca } from "@core";
 import { saldoInicialDaPartida, valorLiquidacaoPeloCusto, type MudancaRegra, type Patrimonio, type Voto } from "@core";
 import type { JogoRecord } from "../../types.ts";
 import { creditar, extrato, aplicarJurosDaPartida, jurosPorMinuto } from "../partida/carteira.ts";
@@ -76,6 +77,8 @@ export function avancarTurno(ctx: ContextoPartida, jogadorId: number, fimDaRodad
     const mediaAnterior = ctx.jogo.mediaAnterior ?? saldoInicial;
     ctx.jogo.inflacao = 100 * (media - mediaAnterior) / Math.max(1, saldoInicial * .01, Math.abs(mediaAnterior));
     ctx.jogo.mediaAnterior = media;
+    if (ctx.jogo.ordens) ctx.jogo.ordens = ctx.jogo.ordens.filter(o =>
+      !o.troca || turno.rodada + 1 - o.rodadaPublicacao! < duracaoTroca);
     aplicarMultas(ctx, turno.rodada);
     fecharLeilao(ctx);
     abrirOlimpiadas(ctx.jogo, turno.rodada + 1, ctx);
@@ -92,7 +95,7 @@ export function liquidar(ctx: ContextoPartida): void {
   }
   for (const titulo of ctx.jogo.titulos) {
     const preco = ctx.jogo.configuracao?.liquidarObrasPorCusto
-      ? valorLiquidacaoPeloCusto(titulo, mercado.indice)
+      ? valorLiquidacaoPeloCusto(titulo, mercado.indice, ctx.jogo.configuracao)
       : patrimonioTitulo(titulo, mercado);
     for (const [id, partes] of Object.entries(cotas(titulo))) {
       const cotista = contextoPara(ctx, +id);

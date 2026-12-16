@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { EntradaMonetaria } from './EntradaMonetaria.tsx'
 import { beneficioSocialPadrao, regrasDeTitulo, type Jogo, type Titulo, type TituloBase } from '@core'
 import { bases as carregarBases } from '../repositories/jogo.ts'
 import { mensagemErro } from '../repositories/http.ts'
@@ -79,11 +80,11 @@ export function EditorTabuleiroAprovado({ jogo, ocupado, trocar, salvarBeneficio
             <form key={`${escolhido.id}:${escolhido.taxaCentavos}:${escolhido.repasse}`} onChange={() => marcar(true)} onSubmit={(e) => {
               e.preventDefault()
               const dados = new FormData(e.currentTarget)
-              void salvarBeneficio(revisao, escolhido.id, Math.round(Number(dados.get('valor')) * 100), Number(dados.get('repasse')))
+              void salvarBeneficio(revisao, escolhido.id, Number(dados.get('valor')), Number(dados.get('repasse')))
             }}>
               <div className="campos">
-                <label>Valor-base do benefício (R$)<input disabled={ocupado} name="valor" type="number" min="0" max={regrasDeTitulo.taxaCentavos.maximo / 100}
-                  step=".01" required defaultValue={(escolhido.taxaCentavos ?? beneficioSocialPadrao.valorCentavos) / 100} /></label>
+                <label>Valor-base do benefício (centavos)<EntradaMonetaria disabled={ocupado} name="valor" min="0" max={regrasDeTitulo.taxaCentavos.maximo}
+                  required defaultValue={escolhido.taxaCentavos ?? beneficioSocialPadrao.valorCentavos} /></label>
                 <label>Participação dos cotistas (%)<input disabled={ocupado} name="repasse" type="number" min="0" max="100" step="any" required
                   defaultValue={Number(((escolhido.repasse ?? beneficioSocialPadrao.repasse) * 100).toPrecision(14))} /></label>
               </div>

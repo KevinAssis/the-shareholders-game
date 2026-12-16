@@ -1,5 +1,9 @@
 # Estratégias dos bots e resultados das simulações
 
+Veja os [testes com mudanças de regras e análise de caixa](evolucao-adaptativa.md), a [avaliação do Estrategista e dos 12 perfis](estrategista.md) e o [guia das trocas privadas](trocas-e-perfis.md).
+
+A [avaliação de mercado, leilões e combate](avaliacao-mercado-bots.md) cobre os 11 perfis anteriores. Os resultados abaixo são da primeira liga.
+
 Os bots **Básico** e **Estratégico** conservam suas estratégias anteriores. Os três novos perfis usam as ações normais da partida e as mesmas regras de mercado e de antimonopólio que valem para os jogadores humanos.
 
 | Perfil | Comportamento |

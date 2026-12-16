@@ -1,4 +1,4 @@
-import { indiceCasa, limiteValorCentavos, pesoCasas, servicosDeCompanhia, type AcaoPartida, type EstadoPartida, type Titulo, type TituloBase } from '@core'
+import { ehNivelCasa, indiceCasa, limiteValorCentavos, pesoCasas, precoServicoCompanhia, servicosDeCompanhia, type AcaoPartida, type EstadoPartida, type Titulo, type TituloBase } from '@core'
 import { dinheiro, localCidade, nomeCasa } from './formatos.ts'
 import { CotasTitulo } from './CotasTitulo.tsx'
 import { ConstruirCasas, DetalhesMelhorias } from './Construcoes.tsx'
@@ -28,7 +28,7 @@ export function DetalheTitulo({ titulo, casas, bases, estado, meuId, estouAqui, 
   const vendeDefesa = casas.filter((item) => daCompanhia(item, 'DEFESA') && item.jogadorId !== null)
   const defesas = estado.turno ? vendeDefesa.filter((item) => item.jogadorId === meuId) : vendeDefesa
   const precoDefesa = (companhia: Titulo) => estado.turno
-    ? Math.round((companhia.taxaCentavos ?? servicosDeCompanhia.DEFESA.tarifaPadrao) * (estado.economia?.indice ?? 1))
+    ? precoServicoCompanhia('DEFESA', (companhia.taxaCentavos ?? servicosDeCompanhia.DEFESA.tarifaPadrao) * (estado.economia?.indice ?? 1), estado.economia?.indice ?? 1, ehNivelCasa(companhia.nivel) ? companhia.nivel : 1, titulo.valorCentavos, true, estado.configuracao).precoUnitario
     : servicosDeCompanhia.DEFESA.tarifaPadrao * (companhia.nivel ?? 1)
   function botao(acao: AcaoPartida, texto: string, chave = texto) {
     return <button key={chave} disabled={travado} onClick={() => void executar(acao)}>{texto}</button>

@@ -1,9 +1,28 @@
 import { limiteValorCentavos, type Configuracao, type PeriodicidadeJuros, type RegrasMercado } from "./avancado";
-import { adicionalConstrucao, contagemCasas, niveisCasas } from "./construcoes";
+import { adicionalConstrucao, contagemCasas, contagemDefesas, niveisCasas, type NivelCasa } from "./construcoes";
 import type { ImpostosConfigurados } from "./impostos";
 import type { Titulo, TituloBase } from "./types";
 
 export const beneficioSocialPadrao = { valorCentavos: 5_000, repasse: .15 } as const;
+
+/** Aluguel de um imóvel, com peso igual à soma dos níveis das casas. */
+export function pesoNivelAluguel(nivel: NivelCasa, config?: Pick<Configuracao, "multiplicadorNiveisAluguel">): number {
+  const multiplicador = config?.multiplicadorNiveisAluguel ?? 0;
+  return multiplicador > 0 ? multiplicador ** (nivel - 1) : nivel;
+}
+
+export function pesoCasasAluguel(titulo: Parameters<typeof contagemCasas>[0], config?: Pick<Configuracao, "multiplicadorNiveisAluguel">): number {
+  return contagemCasas(titulo).reduce((s, quantidade, i) => s + quantidade * pesoNivelAluguel(niveisCasas[i], config), 0);
+}
+
+export function calcularAluguel(valorCentavos: number, peso: number, config?: Pick<Configuracao, "aluguel" | "percentualAluguel" | "baseAluguelExponencial" | "baseAluguelLogaritmico">,
+  indice = 1, bonusCor = 1, bonusOlimpico = 1): number {
+  const base = valorCentavos * ((config?.percentualAluguel ?? 10) / 100) * bonusCor * bonusOlimpico * indice;
+  if (base <= 0) return 0;
+  const fator = config?.aluguel === "EXPONENCIAL" ? (config.baseAluguelExponencial ?? 1.75) ** peso :
+    1 + 2 * Math.log1p(peso) / Math.log(config?.baseAluguelLogaritmico ?? Math.E);
+  return Math.min(limiteValorCentavos, Math.round(base * fator));
+}
 
 export function beneficioSocialDoTitulo(titulo: Pick<Titulo, "taxaCentavos" | "repasse" | "jogadorId">, indice: number, saldoTesouro?: number, percentualTesouro = 5) {
   const base = titulo.taxaCentavos ?? beneficioSocialPadrao.valorCentavos;
@@ -19,8 +38,11 @@ export function custoFisicoDasObras(titulo: Titulo): number {
     contagemCasas(titulo).reduce((total, quantidade, i) => total + quantidade * adicionalConstrucao(titulo.valorCentavos, niveisCasas[i]), 0);
 }
 
-export function valorLiquidacaoPeloCusto(titulo: Titulo, indice: number): number {
-  const base = titulo.valorCentavos + .8 * custoFisicoDasObras(titulo) + 1_500 * titulo.defesas;
+export function valorLiquidacaoPeloCusto(titulo: Titulo, indice: number, config?: Configuracao): number {
+  const defesa = config?.percentualDefesa === undefined ? 1_500 * titulo.defesas :
+    titulo.valorCentavos * config.percentualDefesa / 100 * .5 *
+      contagemDefesas(titulo).reduce((soma, quantidade, i) => soma + quantidade * niveisCasas[i], 0);
+  const base = titulo.valorCentavos + .8 * custoFisicoDasObras(titulo) + defesa;
   return Math.min(limiteValorCentavos, Math.round(base * indice));
 }
 
@@ -47,6 +69,13 @@ export const regrasBooleanas = {
 export type CampoRegraBooleana = keyof typeof regrasBooleanas;
 
 export const regrasNumericas = {
+  baseAluguelExponencial: { nome: "Base do aluguel exponencial", minimo: 1.01, maximo: 10, unidade: "vezes" },
+  baseAluguelLogaritmico: { nome: "Base do aluguel logarítmico", minimo: 1.01, maximo: 10, unidade: "vezes" },
+  multiplicadorNiveisAluguel: { nome: "Multiplicador entre níveis do aluguel", minimo: 0, maximo: 10, unidade: "vezes" },
+  percentualAluguel: { nome: "Aluguel base em relação ao título", minimo: 0, maximo: 1000, unidade: "%" },
+  percentualCasa: { nome: "Custo da casa em relação ao título por nível", minimo: 0, maximo: 1000, unidade: "%" },
+  percentualDefesa: { nome: "Custo da defesa em relação ao título por nível", minimo: 0, maximo: 1000, unidade: "%" },
+  precoAtaquePorNivelCentavos: { nome: "Custo de ataque por nível", minimo: 0, maximo: limiteValorCentavos, unidade: "centavos" },
   segundosPorTurno: { nome: "Tempo por turno", minimo: 0, maximo: 604_800, unidade: "segundos" },
   cotasParaBalcao: { nome: "Cotas para comprar no balcão à distância", minimo: 0, maximo: 1_000, unidade: "cotas" },
   fatorNiveisAtaque: { nome: "Multiplicador entre níveis de combate", minimo: 2, maximo: 4, unidade: "vezes" },

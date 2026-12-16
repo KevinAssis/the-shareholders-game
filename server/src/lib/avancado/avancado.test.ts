@@ -5,11 +5,13 @@ import type { JogoRecord, JogadorRecord } from "../../types.ts";
 import { executarAcao } from "../partida/acoes.ts";
 import { aplicarJuros, cobrar, jurosPorMinuto, pagar } from "../partida/carteira.ts";
 import { consultarPartida, jogoDoJogador } from "../partida/estado.ts";
-import { abrirLeilao } from "./leiloes.ts";
+import { abrirLeilao, darLance, fecharLeilao } from "./leiloes.ts";
 import { executarAvancado } from "./acoes.ts";
 import { preverMulta } from "./antimonopolio.ts";
-import { executarPassoBot } from "./bots.ts";
-import { ofertaAntimonopolio } from "./estrategiasBots.ts";
+import { executarPassoBot, RepetirSimulacao } from "./bots.ts";
+import { ajustarPerfil, cenariosDeCaixa, observarParceiro, precoAceitavel } from "./adaptacaoBot.ts";
+import { liderRival, perfilAtual, pesosIniciais, planejar } from "./estrategista.ts";
+import { comercioDoBot, ofertaAntimonopolio, perfisBots } from "./estrategiasBots.ts";
 import { admitir } from "./admissoes.ts";
 import { validarConfiguracao } from "./configuracao.ts";
 import { negocios } from "./consulta.ts";
@@ -21,13 +23,15 @@ import { espacarTitulos } from "./distribuicaoTitulos.ts";
 import { escolherMalha } from "./malha.ts";
 import { avancarTurno, encerrarTurno, proporVoto, votar } from "./governo.ts";
 import { candidatarOlimpiadas, rodadaParaCandidatura } from "./olimpiadas.ts";
-import { cancelarOrdem, negociar, publicarOrdem } from "./mercado.ts";
+import { aceitarTroca, cancelarOrdem, negociar, publicarOrdem } from "./mercado.ts";
 import { decidirAjuste, preview, resolverCruzamento, rolar, voo } from "./movimento.ts";
 import { receita } from "./transacoes.ts";
-import { avaliarObras } from "./retornoBot.ts";
+import { avaliarObras, custoObraBot, orcamentosConstrucao } from "./retornoBot.ts";
 import { rotaPorValorEsperado } from "./rotaBot.ts";
+import { trocaDoBot } from "./trocasBot.ts";
 import { taticasDoBot } from "./taticaBot.ts";
-import { pontuarAcoesHibrido } from "./hibridoBot.ts";
+import { anunciarServico, comprarObra } from "./precosBot.ts";
+import { prepararHibrido, pontuarAcoesHibrido } from "./hibridoBot.ts";
 
 it("gera um contorno conectado com poucos circuitos e ruas que atravessam o mapa", () => {
   const config = validarConfiguracao({ quantidade: 166, propostas: 2, malha: { modelo: "contorno", metaQuarteiroes: 4, metaBecos: 13 } }, 2);
@@ -80,6 +84,350 @@ function cenario() {
   });
   return { jogo, contexto };
 }
+
+it("o bot evita um aluguel N5 impagável após aprovação do multiplicador", () => {
+  const { jogo, contexto } = cenario();
+  const bot = contexto(0), primeiro = contexto(1), segundo = contexto(2);
+  bot.jogador.bot = "RETORNO";
+  Object.assign(jogo.configuracao!, { aluguel: "EXPONENCIAL", baseAluguelExponencial: 1.75,
+    percentualCasa: 10, percentualAluguel: 20, multiplicadorNiveisAluguel: 0 });
+  const candidatos = () => avaliarObras(bot, economia(jogo), 100000).map(o => o.acao.nivel);
+  expect(candidatos()).toContain(5);
+  proporVoto(primeiro, "REGRA", undefined, { tipo: "NUMERO", campo: "multiplicadorNiveisAluguel", valor: 2 });
+  votar(segundo, jogo.votos!.at(-1)!.id, true);
+  expect(candidatos()).not.toContain(5);
+  expect(candidatos()).toContain(2);
+});
+
+it("recalcula o orçamento do bot após votação sem alterar o custo de obras existentes", () => {
+  const { jogo, contexto } = cenario();
+  const bot = contexto(0), primeiro = contexto(1), segundo = contexto(2);
+  bot.jogador.bot = "RETORNO";
+  Object.assign(jogo.configuracao!, { percentualCasa: 5, percentualAluguel: 20, liquidarObrasPorCusto: true, impostos: { padrao: 0 } });
+  Object.assign(jogo.titulos[1], { casas: 1, custoObrasPorNivel: [1000, 0, 0, 0, 0] });
+  const custo = () => custoObraBot(bot, economia(jogo), orcamentosConstrucao(bot)[0], 20000, 1);
+  expect(custo()).toBe(corrigir(1000, economia(jogo)));
+  expect(avaliarObras(bot, economia(jogo), custo())).not.toHaveLength(0);
+  expect(jogo.titulos[1].custoObrasPorNivel).toEqual([1000, 0, 0, 0, 0]);
+  proporVoto(primeiro, "REGRA", undefined, { tipo: "NUMERO", campo: "percentualCasa", valor: 90 });
+  votar(segundo, jogo.votos!.at(-1)!.id, true);
+  expect(custo()).toBe(corrigir(18000, economia(jogo)));
+  expect(avaliarObras(bot, economia(jogo), custo() - 1)).toHaveLength(0);
+});
+
+it("só permite reaproveitar o estado ao simular e pede repetição se a ação falhar", () => {
+  const { jogo, contexto } = cenario();
+  const bot = contexto(0);
+  bot.jogador.bot = "ESTRATEGICO";
+  jogo.turno!.fase = "ENCERRAR";
+  jogo.turno!.etapaBot = 4;
+  bot.carteira.saldoCentavos = 80_000;
+  Object.assign(jogo.titulos[4], { tituloBaseId: 4, jogadorId: 3, nivel: 1, taxaCentavos: 50000 });
+  jogo.configuracao!.bloquearCasasDoBancoPorCompanhia = true;
+  const antes = structuredClone(jogo);
+  const passo = executarPassoBot(jogo, bot.agora, true, true);
+  expect(passo?.acao.tipo).toBe("ENCERRAR_TURNO");
+  expect(jogo).toEqual(antes);
+  const tentativas: string[] = [];
+  expect(() => executarPassoBot(jogo, bot.agora, true, {
+    mutarPartida: true, antesDaAcao: a => tentativas.push(a.tipo),
+  })).toThrow(RepetirSimulacao);
+  expect(tentativas).toEqual(["CONSTRUIR"]);
+});
+
+describe("liquidez com reserva de caixa", () => {
+  function preparar() {
+    const { jogo, contexto } = cenario();
+    const vendedor = contexto(0), comprador = contexto(1);
+    vendedor.jogador.bot = "FOCO_TITULOS";
+    comprador.jogador.bot = "RETORNO";
+    jogo.configuracao!.impostos = { padrao: 0, transacoes: { COTAS: 10 } };
+    jogo.turno!.fase = "ENCERRAR";
+    jogo.turno!.etapaBot = 4;
+    vendedor.carteira.saldoCentavos = 0;
+    const pedido = { produto: "COTA", lado: "COMPRA", tituloId: 11, quantidade: 200, precoCentavos: 20 } as const;
+    const vender = () => comercioDoBot(vendedor, economia(jogo), perfisBots.FOCO_TITULOS!, 0, true);
+    return { jogo, vendedor, comprador, pedido, vender };
+  }
+
+  it("atende parte de um pedido sem consumir a reserva do comprador com impostos", () => {
+    const { jogo, comprador, vendedor, pedido, vender } = preparar();
+    publicarOrdem(comprador, pedido);
+    comprador.carteira.saldoCentavos = 37500 + 1100;
+    vendedor.carteira.saldoCentavos = 300000 - comprador.carteira.saldoCentavos;
+    jogo.titulos[1].cotas = { 2: 670, 4: 330 };
+    const acao = vender();
+    expect(acao).toMatchObject({ tipo: "NEGOCIAR", quantidade: 50 });
+    executarAvancado(vendedor, acao!);
+    expect(comprador.carteira.saldoCentavos).toBe(37500);
+    expect(jogo.titulos[1].cotas?.[2]).toBe(620);
+    expect(vender()?.tipo).not.toBe("NEGOCIAR");
+  });
+
+  it("desconta as cotas anunciadas e preserva o acesso ao balcão de terceiros", () => {
+    const { jogo, comprador, vendedor, pedido, vender } = preparar();
+    comprador.carteira.saldoCentavos = 300000;
+    const empresa = jogo.titulos[4];
+    jogo.configuracao!.cotasParaBalcao = 250;
+    Object.assign(empresa, { tituloBaseId: 4, nivel: 2, jogadorId: 4, cotas: { 2: 400, 4: 600 } });
+    publicarOrdem(vendedor, { ...pedido, tituloId: empresa.id, lado: "VENDA", quantidade: 100, precoCentavos: 25 });
+    publicarOrdem(comprador, { ...pedido, tituloId: empresa.id });
+    const acao = vender();
+    expect(acao).toMatchObject({ tipo: "NEGOCIAR", quantidade: 50 });
+    executarAvancado(vendedor, acao!);
+    expect(empresa.cotas?.[2]).toBe(350);
+  });
+
+  it("vende com caixa zerado, preservando 600 cotas de controle", () => {
+    const { jogo, comprador, pedido, vendedor } = preparar();
+    comprador.carteira.saldoCentavos = 300000;
+    jogo.titulos[1].cotas = { 2: 640, 4: 360 };
+    publicarOrdem(comprador, pedido);
+    const passo = executarPassoBot(jogo, vendedor.agora)!;
+    expect(passo.acao).toMatchObject({ tipo: "NEGOCIAR", quantidade: 40 });
+    expect(passo.jogo.titulos[1].cotas?.[2]).toBe(600);
+  });
+
+  it("não assume um pedido privado de terceiros nem vende barato uma cidade construída", () => {
+    const { jogo, comprador, pedido, vender } = preparar();
+    comprador.carteira.saldoCentavos = 300000;
+    publicarOrdem(comprador, { ...pedido, destinatarios: [4] });
+    expect(vender()?.tipo).not.toBe("NEGOCIAR");
+    jogo.titulos[1].casas = 1;
+    publicarOrdem(comprador, { ...pedido, precoCentavos: 24 });
+    expect(vender()?.tipo).not.toBe("NEGOCIAR");
+  });
+
+  it("desconsidera lotes cuja renda projetada excede o caixa rival mais um saldo inicial", () => {
+    const { jogo, vendedor } = preparar();
+    jogo.configuracao!.aluguel = "EXPONENCIAL";
+    vendedor.carteira.saldoCentavos = 150000;
+    const obras = avaliarObras(vendedor, economia(jogo), 150000, { lotes: [1, 5], horizonte: 12, valorDivida: .06 });
+    expect(obras.length).toBeGreaterThan(0);
+    expect(obras.some(o => o.acao.nivel === 5 && o.acao.quantidade === 5)).toBe(false);
+  });
+});
+
+describe("adaptação dos bots", () => {
+  it.each(["PLANEJADOR", "RETORNO", "NEGOCIADOR", "FOCO_TITULOS", "INVESTIDOR", "EXPANSAO", "PRUDENTE", "OBRAS"] as const)(
+    "%s reavalia compras e liquidação sem mudar o perfil global", nivel => {
+      const { jogo, contexto } = cenario();
+      const bot = contexto(0), a = contexto(1), b = contexto(2);
+      bot.jogador.bot = nivel;
+      const base = perfisBots[nivel]!;
+      const antes = structuredClone(base);
+      jogo.configuracao!.impostos = { padrao: 0, minimoAdaptativo: 0, maximoAdaptativo: 0 };
+      jogo.titulos[2].jogadorId = a.jogador.id;
+      publicarOrdem(bot, { produto: "COTA", lado: "COMPRA", tituloId: 12, quantidade: 20, precoCentavos: 18 });
+      const id = jogo.ordens![0].id;
+      publicarOrdem(a, { produto: "COTA", lado: "VENDA", tituloId: 12, quantidade: 20, precoCentavos: 22 });
+      proporVoto(a, "REGRA", undefined, { tipo: "IMPOSTOS", valor: { padrao: 20 } });
+      expect(bot.jogador.revisarOrdensBot).toBeUndefined();
+      votar(b, jogo.votos![0].id, true);
+      const passo = executarPassoBot(jogo, bot.agora)!;
+      expect(passo.acao).toEqual({ tipo: "CANCELAR_ORDEM", ordemId: id });
+      expect(passo.jogo.ordens?.map(o => o.autorId)).toEqual([a.jogador.id]);
+      expect(jogo.ordens).toHaveLength(2);
+      proporVoto(a, "LIQUIDAR");
+      expect(ajustarPerfil(bot, base, economia(jogo)).retorno?.horizonte).toBe(1);
+      expect(base).toEqual(antes);
+    });
+
+  it("simula gastos sem alterar o tabuleiro e desconta a participação nos aluguéis", () => {
+    const { jogo, contexto } = cenario();
+    const bot = contexto(1);
+    const copia = structuredClone(jogo);
+    const simular = () => cenariosDeCaixa(bot, economia(jogo), 3);
+    const risco = simular();
+    expect(risco.perdas).toHaveLength(24);
+    expect(risco.risco(0)).toBeGreaterThan(0);
+    expect(risco.risco(100_000)).toBe(0);
+    expect(simular().perdas).toEqual(risco.perdas);
+    expect(jogo).toEqual(copia);
+    for (const t of jogo.titulos) if (t.jogadorId !== null) t.cotas = { [bot.jogador.id]: 1000 };
+    expect(simular().risco(0)).toBe(0);
+  });
+
+  it("usa somente ordens visíveis e reduz a tarifa se preços altos não venderam", () => {
+    const { jogo, contexto } = cenario();
+    const bot = contexto(1), rival = contexto(0);
+    bot.jogador.bot = "NEGOCIADOR";
+    publicarOrdem(rival, { produto: "COTA", lado: "VENDA", tituloId: 11, precoCentavos: 20,
+      quantidade: 50, destinatarios: [4] });
+    expect(observarParceiro(bot, rival.jogador.id).negocia).toBe(false);
+    const empresa = jogo.titulos[4];
+    const preco = () => precoAceitavel(bot, observarParceiro(bot, rival.jogador.id), empresa, 100, 1);
+    const inicial = preco();
+    bot.jogador.testesPrecoBot = [80, 85, 110, 120].map(tarifa => ({
+      tarifa, tituloId: empresa.id, vendeu: tarifa < 100, rodada: 1,
+    }));
+    expect(preco()).toBeLessThan(inicial);
+    jogo.turno!.rodada = 20;
+    expect(preco()).toBe(inicial);
+  });
+
+  it("pede apenas as cotas que faltam para o balcão quando a outra parte também ganha", () => {
+    const { jogo, contexto } = cenario();
+    const bot = contexto(0), rival = contexto(1);
+    bot.jogador.bot = "ESTRATEGISTA";
+    jogo.configuracao!.impostos = { padrao: 0, minimoAdaptativo: 0, maximoAdaptativo: 0 };
+    jogo.configuracao!.cotasParaBalcao = 100;
+    Object.assign(jogo.titulos[4], { tituloBaseId: 4, jogadorId: rival.jogador.id, nivel: 3, cotas: { 2: 60, 3: 940 } });
+    const acao = trocaDoBot(bot, economia(jogo), 10_000);
+    expect(acao).toMatchObject({ tipo: "ORDEM", oferta: { quantidade: 40, troca: { tituloId: 14, quantidade: 40 } } });
+    executarAvancado(bot, acao!);
+    aceitarTroca(rival, jogo.ordens![0].id);
+    expect(jogo.titulos[4].cotas?.[2]).toBe(100);
+  });
+});
+
+describe("Estrategista", () => {
+  function preparar() {
+    const { jogo, contexto } = cenario();
+    const [bot, rival, terceiro] = jogo.jogadores.map((_, i) => contexto(i));
+    bot.jogador.bot = "ESTRATEGISTA";
+    const perfil = () => perfilAtual(bot, perfisBots.ESTRATEGISTA!, economia(jogo));
+    return { jogo, bot, rival, terceiro, perfil };
+  }
+
+  it("aprende só com resultados públicos do leilão e respeita o teto", () => {
+    const { jogo, bot, rival, terceiro } = preparar();
+    const perfil = () => perfilAtual(bot, { ...perfisBots.ESTRATEGISTA!, pesos: pesosIniciais }, economia(jogo));
+    const inicial = perfil().lance;
+    jogo.leilao = { tituloId: 14, minimoCentavos: 20_000, rodada: 1, lances: [] };
+    darLance(rival, 14, 40_000);
+    darLance(terceiro, 14, 30_000);
+    expect(perfil().lance).toBe(inicial);
+    fecharLeilao(bot);
+    expect(jogo.leiloesAnteriores).toEqual([{ rodada: 1, vencedor: 3, proporcao: 2 }]);
+    expect(perfil().lance).toBeGreaterThan(inicial);
+    expect(perfil().lance).toBeLessThanOrEqual(perfil().pesos.tetoLance);
+    expect(preparar().jogo.leiloesAnteriores).toBeUndefined();
+  });
+
+  it("reavalia juros, dívida cara e horizonte de liquidação na mesma partida", () => {
+    const { jogo, bot, rival, perfil } = preparar();
+    jogo.turno!.fase = "ENCERRAR";
+    const alto = perfilAtual(bot, perfisBots.ESTRATEGISTA!, { ...economia(jogo), juros: .2 });
+    expect(alto.reserva).toBeGreaterThan(perfil().reserva);
+    expect(alto.retorno.horizonte).toBeLessThan(perfil().retorno.horizonte);
+    bot.carteira.dividas.push({ credorId: 3, valorCentavos: 100_000, jurosEmprestimoPercentual: 50, atualizadoEm: bot.agora });
+    expect([...planejar(bot, perfil(), false)][0].acao.tipo).toBe("PAGAR");
+    proporVoto(rival, "LIQUIDAR");
+    expect(perfil().retorno.horizonte).toBe(2);
+  });
+
+  it("reconsidera o leilão após aprovação de um imposto durante a partida", () => {
+    const { jogo, bot, rival, terceiro, perfil } = preparar();
+    jogo.turno!.fase = "ENCERRAR";
+    jogo.titulos[1].jogadorId = null;
+    jogo.configuracao!.impostos = { padrao: 0, minimoAdaptativo: 0, maximoAdaptativo: 0 };
+    jogo.leilao = { tituloId: 11, minimoCentavos: 20_000, rodada: 1, lances: [] };
+    const disputa = () => [...planejar(bot, perfil(), false)].some(o => o.acao.tipo === "LANCE_LEILAO");
+    expect(disputa()).toBe(true);
+    proporVoto(rival, "REGRA", undefined, { tipo: "IMPOSTOS", valor: { padrao: 80 } });
+    votar(terceiro, jogo.votos![0].id, true);
+    expect(disputa()).toBe(false);
+  });
+
+  it("guarda o preço somente quando a negociação de cotas se concretiza", () => {
+    const { jogo, bot, rival } = preparar();
+    publicarOrdem(bot, { lado: "VENDA", produto: "COTA", tituloId: 11, precoCentavos: 22, quantidade: 100 });
+    expect(bot.jogador.negociacoesBot).toBeUndefined();
+    negociar(rival, jogo.ordens![0].id, 100);
+    expect(bot.jogador.negociacoesBot).toEqual([{ rodada: 1, parceiro: 3, tipo: "VENDA", tituloId: 11, proporcao: 1.1 }]);
+    expect(rival.jogador.negociacoesBot).toBeUndefined();
+  });
+});
+
+describe("troca privada de cotas", () => {
+  function mesa() {
+    const { jogo, contexto } = cenario();
+    const [autor, destino, terceiro] = jogo.jogadores.map((_, i) => contexto(i));
+    const [, a, b] = jogo.titulos;
+    b.jogadorId = destino.jogador.id;
+    jogo.configuracao!.impostos = { padrao: 0, transacoes: { COTAS: 10 } };
+    const proposta = { produto: "COTA", lado: "VENDA", tituloId: a.id, quantidade: 100, precoCentavos: 0,
+      destinatarios: [destino.jogador.id], troca: { tituloId: b.id, quantidade: 150 } } as const;
+    return { jogo, autor, destino, terceiro, a, b, oferta: { ...proposta, destinatarios: [...proposta.destinatarios] } };
+  }
+
+  it("distingue retirada de recusa e evita repetir o título recusado pelo parceiro", () => {
+    const { jogo, autor, destino, oferta, a } = mesa();
+    autor.jogador.bot = "ESTRATEGISTA";
+    jogo.configuracao!.impostos = { padrao: 0, minimoAdaptativo: 0, maximoAdaptativo: 0 };
+    publicarOrdem(autor, oferta);
+    cancelarOrdem(autor, jogo.ordens![0].id);
+    expect(autor.jogador.negociacoesBot).toBeUndefined();
+    publicarOrdem(autor, oferta);
+    cancelarOrdem(destino, jogo.ordens![0].id);
+    expect(autor.jogador.negociacoesBot).toMatchObject([{ parceiro: 3, tituloId: a.id, tipo: "RECUSA" }]);
+    jogo.turno!.rodada += 10;
+    const decidir = () => trocaDoBot(autor, economia(jogo), 100_000, liderRival(autor));
+    expect(decidir()).toMatchObject({ tipo: "ORDEM", oferta: { tituloId: 13 } });
+    destino.carteira.saldoCentavos *= 2;
+    expect(liderRival(autor)).toBe(3);
+    expect(decidir()).toBeUndefined();
+  });
+
+  it("reserva a oferta, ignora o cruzamento e tributa cada lote recebido sem transferir controle", () => {
+    const { jogo, autor, destino, terceiro, a, b, oferta } = mesa();
+    publicarOrdem(autor, oferta);
+    const ordem = jogo.ordens![0];
+    expect(negocios(jogo, terceiro.jogador).ordens).toEqual([]);
+    expect(negocios(jogo, destino.jogador).ordens?.[0]).toMatchObject({
+      podeNegociar: true, impostosTroca: { autor: 300, destinatario: 200 },
+    });
+    expect(() => aceitarTroca(terceiro, ordem.id)).toThrow();
+    expect(() => cancelarOrdem(terceiro, ordem.id)).toThrow();
+    expect(() => negociar(destino, ordem.id, 100)).toThrow();
+    expect(() => publicarOrdem(autor, { ...oferta, quantidade: 901 })).toThrow();
+    publicarOrdem(destino, { produto: "COTA", lado: "COMPRA", tituloId: a.id, quantidade: 100, precoCentavos: 100 });
+    expect(jogo.ordens).toHaveLength(2);
+    aceitarTroca(destino, ordem.id);
+    expect(a).toMatchObject({ jogadorId: 2, cotas: { 2: 900, 3: 100 } });
+    expect(b).toMatchObject({ jogadorId: 3, cotas: { 2: 150, 3: 850 } });
+    expect(autor.carteira.saldoCentavos).toBe(149_700);
+    expect(destino.carteira.saldoCentavos).toBe(149_800);
+    expect(() => aceitarTroca(destino, ordem.id)).toThrow();
+  });
+
+  it("revalida os dois lados sem transferência parcial e libera a reserva na recusa ou expiração", () => {
+    const { jogo, autor, destino, a, b, oferta } = mesa();
+    expect(() => publicarOrdem(autor, { ...oferta, destinatarios: [] })).toThrow();
+    expect(() => publicarOrdem(autor, { ...oferta, destinatarios: [3, 4] })).toThrow();
+    expect(() => publicarOrdem(autor, { ...oferta, troca: { tituloId: a.id, quantidade: 1 } })).toThrow();
+    publicarOrdem(autor, oferta);
+    const ordem = jogo.ordens![0];
+    publicarOrdem(destino, { produto: "COTA", lado: "VENDA", tituloId: b.id, quantidade: 900, precoCentavos: 10 });
+    expect(() => aceitarTroca(destino, ordem.id)).toThrow("cotas indisponíveis");
+    cancelarOrdem(destino, jogo.ordens![1].id);
+    destino.carteira.saldoCentavos = 0;
+    expect(() => aceitarTroca(destino, ordem.id)).toThrow("imposto");
+    expect(a.cotas).toBeUndefined();
+    expect(b.cotas).toBeUndefined();
+    expect(autor.carteira.saldoCentavos).toBe(150_000);
+    cancelarOrdem(destino, ordem.id);
+    publicarOrdem(autor, { ...oferta, quantidade: 1000 });
+    for (let i = 0; i < 3; i++) avancarTurno(autor, 2, true);
+    expect(jogo.ordens).toHaveLength(0);
+    publicarOrdem(autor, { ...oferta, quantidade: 1000 });
+  });
+
+  it("aceita diversificação equilibrada e rejeita ceder um lote valioso por uma cota", () => {
+    const { jogo, autor, destino, oferta } = mesa();
+    jogo.configuracao!.impostos = { padrao: 0, minimoAdaptativo: 0, maximoAdaptativo: 0 };
+    destino.jogador.bot = "NEGOCIADOR";
+    publicarOrdem(autor, { ...oferta, quantidade: 1 });
+    const decidir = () => trocaDoBot(destino, economia(jogo), 100_000)!;
+    expect(decidir().tipo).toBe("CANCELAR_ORDEM");
+    executarAvancado(destino, decidir());
+    publicarOrdem(autor, { ...oferta, quantidade: 150 });
+    expect(decidir().tipo).toBe("ACEITAR_TROCA");
+    executarAvancado(destino, decidir());
+    expect(jogo.ordens).toHaveLength(0);
+  });
+});
 
 it("transfere a propriedade pelo mercado com imposto e mantém as cotas separadas", () => {
   const { jogo, contexto } = cenario();
@@ -2159,6 +2507,136 @@ describe("estratégias dos bots e multas", () => {
     expect(compra.acao).toEqual({ tipo: "COMPRAR_TITULO", tituloId: jogo.titulos[1].id });
     expect(compra.jogo.turno?.etapaBot).toBeUndefined();
     expect(executarPassoBot(compra.jogo, dono.agora, true, true)?.acao.tipo).toBe("DADO");
+  });
+
+  it("prioriza o primeiro título e limita o lance híbrido ao orçamento com imposto", () => {
+    const { jogo, contexto } = cenario();
+    const bot = contexto(1);
+    bot.jogador.bot = "HIBRIDO";
+    jogo.turno!.jogadorId = bot.jogador.id;
+    bot.carteira.posicao = 1;
+    jogo.titulos[1].jogadorId = null;
+    jogo.titulos[2].jogadorId = null;
+    jogo.configuracao!.impostos = { padrao: 10 };
+    expect(executarPassoBot(jogo, bot.agora)?.acao.tipo).toBe("COMPRAR_TITULO");
+    jogo.leilao = { tituloId: jogo.titulos[1].id, rodada: 1, minimoCentavos: 20_000, lances: [] };
+    bot.carteira.saldoCentavos = 38_100;
+    expect(executarPassoBot(jogo, bot.agora)?.acao).toMatchObject({ tipo: "LANCE_LEILAO", valorCentavos: 21_000 });
+    bot.carteira.saldoCentavos = 36_999;
+    expect(prepararHibrido(bot, 0, false).acoes.some(a => a.tipo === "LANCE_LEILAO")).toBe(false);
+  });
+
+  it("reavalia a proteção quando a regra muda e poupa permissões excedentes", () => {
+    const { jogo, contexto } = cenario();
+    const bot = contexto(1);
+    Object.assign(jogo.titulos[1], { casas: 1, casasPorNivel: [0, 0, 1, 0, 0] });
+    bot.carteira.ataques = Array.from({ length: 5 }, () => ({ nivel: 1, vendedorId: null }));
+    jogo.configuracao!.regraNiveisAtaque = "BLOQUEAR";
+    expect(taticasDoBot(bot, economia(jogo), 0, false)).toBeUndefined();
+    jogo.configuracao!.regraNiveisAtaque = "EQUIVALENCIA";
+    const ataque = taticasDoBot(bot, economia(jogo), 0, false)!;
+    executarAvancado(bot, ataque);
+    expect(jogo.titulos[1].casas).toBe(0);
+    expect(bot.carteira.ataques).toHaveLength(1);
+  });
+
+  it("revê a compra de um ataque pelo preço por nível aprovado durante a partida", () => {
+    const { jogo, contexto } = cenario();
+    const primeiro = contexto(0), segundo = contexto(1), comprador = contexto(2);
+    comprador.jogador.bot = "PLANEJADOR";
+    Object.assign(jogo.titulos[4], { tituloBaseId: 7, jogadorId: comprador.jogador.id, nivel: 2, taxaCentavos: 90000 });
+    jogo.titulos[1].casas = 1;
+    jogo.configuracao!.precoAtaquePorNivelCentavos = 100;
+    const comprar = () => taticasDoBot(comprador, economia(jogo), 10000, true);
+    expect(comprar()).toMatchObject({ produto: "ATAQUE", quantidade: 1 });
+    proporVoto(primeiro, "REGRA", undefined, { tipo: "NUMERO", campo: "precoAtaquePorNivelCentavos", valor: 90000 });
+    votar(segundo, jogo.votos!.at(-1)!.id, true);
+    expect(comprar()).toBeUndefined();
+  });
+
+  it("negocia o lote necessário de ataques e respeita a proteção e o vendedor", () => {
+    const { jogo, contexto } = cenario();
+    const alvo = jogo.titulos[1];
+    const [dono, fornecedor, comprador] = jogo.jogadores.map((_, i) => contexto(i));
+    fornecedor.jogador.bot = "NEGOCIADOR";
+    comprador.jogador.bot = "PLANEJADOR";
+    const agencia = jogo.titulos[4];
+    Object.assign(agencia, { tituloBaseId: 7, jogadorId: fornecedor.jogador.id, nivel: 1 });
+    Object.assign(alvo, { casas: 1, casasPorNivel: [0, 1, 0, 0, 0] });
+    jogo.configuracao!.regraNiveisAtaque = "BLOQUEAR";
+    expect(anunciarServico(fornecedor, economia(jogo))).toBeUndefined();
+    Object.assign(jogo.configuracao!, { regraNiveisAtaque: "EQUIVALENCIA", fatorNiveisAtaque: 3 });
+    const venda = anunciarServico(fornecedor, economia(jogo))!;
+    expect(venda).toMatchObject({ tipo: "ORDEM", oferta: { produto: "ATAQUE", quantidade: 3 } });
+    executarAvancado(fornecedor, venda);
+    const comprar = () => taticasDoBot(comprador, economia(jogo), 100_000, true);
+    expect(taticasDoBot(comprador, economia(jogo), 1, true)).toBeUndefined();
+    executarAvancado(comprador, comprar()!);
+    expect(comprador.carteira.ataques).toHaveLength(3);
+    alvo.jogadorId = fornecedor.jogador.id;
+    expect(taticasDoBot(comprador, economia(jogo), 0, false)).toBeUndefined();
+    alvo.jogadorId = dono.jogador.id;
+    executarAvancado(comprador, taticasDoBot(comprador, economia(jogo), 0, false)!);
+    expect(alvo.casas).toBe(0);
+  });
+
+  it("compra defesa onde reduz o dano e recusa tarifa acima da perda evitada", () => {
+    const { jogo, contexto } = cenario();
+    const comprador = contexto(0), fornecedor = contexto(1);
+    fornecedor.jogador.bot = "INVESTIDOR";
+    Object.assign(jogo.titulos[4], { tituloBaseId: 6, jogadorId: 3, nivel: 2 });
+    Object.assign(jogo.titulos[5], { tituloBaseId: 7, nivel: 1 });
+    jogo.titulos[2].casas = 1;
+    jogo.configuracao!.regraNiveisAtaque = "BLOQUEAR";
+    const venda = anunciarServico(fornecedor, economia(jogo))!;
+    expect(venda).toMatchObject({ tipo: "ORDEM", oferta: { produto: "DEFESA" } });
+    executarAvancado(fornecedor, venda);
+    const ordem = jogo.ordens![0];
+    const preco = ordem.precoCentavos;
+    ordem.precoCentavos = 50_000;
+    expect(taticasDoBot(comprador, economia(jogo), 100_000, true)).toBeUndefined();
+    ordem.precoCentavos = preco;
+    executarAvancado(comprador, taticasDoBot(comprador, economia(jogo), 100_000, true)!);
+    expect(jogo.titulos[2].defesasPorNivel).toEqual([0, 1, 0, 0, 0]);
+    expect(anunciarServico(fornecedor, economia(jogo))).toBeUndefined();
+  });
+
+  it("compara N5 com N4, respeita o balcão e ajusta a tarifa conforme as vendas", () => {
+    const { jogo, contexto } = cenario();
+    const comprador = contexto(0), vendedor = contexto(1), socio = contexto(2);
+    vendedor.jogador.bot = "NEGOCIADOR";
+    socio.jogador.bot = "PLANEJADOR";
+    const [n5, n4] = jogo.titulos.slice(4);
+    Object.assign(n5, { tituloBaseId: 4, nivel: 5, taxaCentavos: 2_000, jogadorId: 3, cotas: { 3: 500, 4: 500 } });
+    Object.assign(n4, { tituloBaseId: 4, nivel: 4, taxaCentavos: 100, jogadorId: 4 });
+    Object.assign(jogo.configuracao!, { impostos: { padrao: 0 }, bloquearCasasDoBancoPorCompanhia: true, aluguel: "LOGARITMICO" });
+    const oferta = () => {
+      const acao = anunciarServico(vendedor, economia(jogo));
+      if (acao?.tipo !== "ORDEM") throw Error("faltou a oferta da N5");
+      return acao.oferta;
+    };
+    const semRival = oferta().precoCentavos;
+    publicarOrdem(socio, { produto: "CASA", lado: "VENDA", companhiaId: n4.id, precoCentavos: 100, quantidade: 2 });
+    const inicial = oferta();
+    expect(inicial.precoCentavos).toBeLessThan(semRival);
+    comprador.carteira.posicao = 4;
+    expect(oferta().precoCentavos).toBeLessThan(inicial.precoCentavos);
+    comprador.carteira.posicao = 0;
+    publicarOrdem(vendedor, inicial);
+    expect(jogo.precosBots).toBeUndefined();
+    const compra = comprarObra(comprador, economia(jogo), 100_000)!;
+    executarAvancado(comprador, compra);
+    expect(jogo.titulos.some(t => contagemCasas(t)[4] === 1)).toBe(true);
+    jogo.turno!.rodada++;
+    const reajustada = oferta();
+    expect(reajustada.precoCentavos).toBeGreaterThan(inicial.precoCentavos);
+    publicarOrdem(vendedor, reajustada);
+    jogo.turno!.rodada += 3;
+    executarAvancado(vendedor, anunciarServico(vendedor, economia(jogo))!);
+    jogo.turno!.rodada++;
+    expect(oferta().precoCentavos).toBeLessThan(reajustada.precoCentavos);
+    n5.operadorId = 4;
+    expect(anunciarServico(vendedor, economia(jogo))).toBeUndefined();
   });
 
   it("reproduz as pontuações do checkpoint híbrido exportado do PyTorch", () => {

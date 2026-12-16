@@ -26,7 +26,7 @@ export function acaoRouter(ctx: RouteContext): Router {
       return;
     }
     const tipoAcao = req.body?.tipo;
-    const independenteDoTurno = ["ORDEM", "CANCELAR_ORDEM", "ACOMPANHAR_REFERENCIA", "NEGOCIAR", "COMPRAR_DO_BANCO"].includes(tipoAcao);
+    const independenteDoTurno = ["ORDEM", "CANCELAR_ORDEM", "ACOMPANHAR_REFERENCIA", "ACEITAR_TROCA", "NEGOCIAR", "COMPRAR_DO_BANCO"].includes(tipoAcao);
     if (expirarTurno(ctx, atual)) {
       if (!independenteDoTurno) {
         return void res.status(409).json({ erro: "tempo esgotado. A vez passou para o próximo jogador" });
@@ -46,7 +46,7 @@ export function acaoRouter(ctx: RouteContext): Router {
       return;
     }
     if (jogo.turno) {
-      const tipo = ["ORDEM", "NEGOCIAR", "CANCELAR_ORDEM", "ACOMPANHAR_REFERENCIA", "COMPRAR_DO_BANCO", "PAGAR",
+      const tipo = ["ORDEM", "ACEITAR_TROCA", "NEGOCIAR", "CANCELAR_ORDEM", "ACOMPANHAR_REFERENCIA", "COMPRAR_DO_BANCO", "PAGAR",
         "ACEITAR_SEGURO", "RECUSAR_SEGURO"].includes(req.body.tipo) ? "TRANSACAO" : req.body.tipo;
       registrar(jogo, tipo);
     }

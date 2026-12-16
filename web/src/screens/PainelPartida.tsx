@@ -2,7 +2,7 @@ import { AtaqueLote } from './AtaqueLote.tsx'
 import { usePreferencias, type VisaoTabuleiro } from '../preferencias/store.ts'
 import { corExibida } from '../preferencias/cores.ts'
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { adicionalConstrucao, beneficioSocialDoTitulo, bloqueiaCasasDoBancoPorCompanhia, companhiasComCompraDireta, direitosMovimento, escolherBalcao, podeAcessarBalcao,
+import { precoServicoCompanhia, beneficioSocialDoTitulo, bloqueiaCasasDoBancoPorCompanhia, companhiasComCompraDireta, direitosMovimento, escolherBalcao, podeAcessarBalcao,
   niveisCasas, periodosJuros, servicosDeCompanhia, turnosDeDetencao, valorFianca,
   type AcaoPartida, type Configuracao, type EstadoPartida, type DireitoMovimento, type NivelCasa, type Titulo, type TituloBase } from '@core'
 import { BalcaoCompanhia, DefesasDoBanco } from './BalcaoCompanhia.tsx'
@@ -286,14 +286,13 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
       const propria = escolherBalcao(fornecedores, jogadorId, configuracao)
       const tarifaPadrao = servicosDeCompanhia.CASA.tarifaPadrao
       if (propria) {
-        precosBanco[nivel] = Math.round((propria.taxaCentavos ?? tarifaPadrao) * indicePrecos) +
-          Math.round(adicionalConstrucao(casa.valorCentavos, nivel) * indicePrecos)
+        precosBanco[nivel] = precoServicoCompanhia('CASA', (propria.taxaCentavos ?? tarifaPadrao) * indicePrecos, indicePrecos, nivel, casa.valorCentavos, true, configuracao).precoUnitario
         continue
       }
       const controlada = fornecedores.find((item) => item.jogadorId !== null)
       if (controlada && bloqueiaCasasDoBancoPorCompanhia(configuracao)) continue
       const fornecedora = controlada ?? fornecedores[0]
-      precosBanco[nivel] = Math.round(((fornecedora?.taxaCentavos ?? tarifaPadrao) + adicionalConstrucao(casa.valorCentavos, nivel)) * indicePrecos)
+      precosBanco[nivel] = precoServicoCompanhia('CASA', (fornecedora?.taxaCentavos ?? tarifaPadrao) * indicePrecos, indicePrecos, nivel, casa.valorCentavos, true, configuracao).precoUnitario
     }
   }
 
@@ -305,7 +304,7 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
         construir={(nivel, quantidade) => executar({ tipo: 'CONSTRUIR', tituloId: casa.id, nivel, quantidade })} />}
     {!final && casa.jogadorId === jogadorId && geografico(casa) && <DefesasDoBanco
       agencias={casas.filter((item) => podeAcessarBalcao(item, jogadorId, configuracao) && subtipo(item) === 'DEFESA')}
-      propriedade={casa} bases={bases} catalogo={catalogo} indice={indicePrecos} travado={bloqueado} executar={executar} />}
+      propriedade={casa} bases={bases} catalogo={catalogo} configuracao={configuracao} indice={indicePrecos} travado={bloqueado} executar={executar} />}
     {casa.jogadorId !== null && casa.jogadorId !== jogadorId && (casa.casas > 0 || casa.defesas > 0) &&
       estado.carteira.ataques.length > 0 && <AtaqueLote key={casa.id} alvo={casa} ataques={estado.carteira.ataques}
         configuracao={configuracao} travado={bloqueado} executar={executar} />}

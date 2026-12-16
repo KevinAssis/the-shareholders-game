@@ -20,7 +20,10 @@ export function Configuracao({ jogo }: { jogo: Jogo }) {
     try { return JSON.parse(localStorage.getItem(chaveRascunho) ?? 'null') ?? undefined } catch { return undefined }
   }
   const [config, setConfig] = useState(() => ajustarGrupos(lerRascunho() ?? { ...configuracaoPadrao, ...jogo.configuracao }))
+  const configAtual = useRef(config)
+  const revisaoRascunho = useRef(0)
   const [pendente, setPendente] = useState(() => !!lerRascunho())
+  const [salvamento, setSalvamento] = useState(0)
   const [situacao, setSituacao] = useState('')
   const [reiniciarEditor, setReiniciarEditor] = useState(0)
   const [opcoes, setOpcoes] = useState<OpcoesTabuleiro>()
@@ -34,6 +37,7 @@ export function Configuracao({ jogo }: { jogo: Jogo }) {
   const [salvaId, setSalvaId] = useState<number>()
   const mutacaoOpcoes = useRef(0)
   const operando = useRef(false)
+  const operacaoConcluida = useRef<Promise<void>>(Promise.resolve())
 
   useEffect(() => {
     let ativo = true
@@ -45,19 +49,28 @@ export function Configuracao({ jogo }: { jogo: Jogo }) {
   }, [jogo.id, jogo.configuracao])
 
   async function operar(trabalho: () => Promise<void>, automatico = false) {
-    if (operando.current) return
+    if (operando.current) {
+      if (automatico) return
+      await operacaoConcluida.current
+      return operar(trabalho, automatico)
+    }
     operando.current = true
-    setOcupado(true)
+    let concluir!: () => void
+    operacaoConcluida.current = new Promise<void>((resolve) => { concluir = resolve })
+    if (!automatico) setOcupado(true)
     setErro('')
     if (!automatico) setSalvaId(undefined)
     try { await trabalho() } catch (error) { setErro(mensagemErro(error)) } finally {
       operando.current = false
-      setOcupado(false)
+      if (!automatico) setOcupado(false)
+      concluir()
     }
   }
 
   function mudarConfig(dados: Dados) {
     const novo = ajustarGrupos(dados)
+    configAtual.current = novo
+    revisaoRascunho.current++
     setConfig(novo)
     setPendente(true)
     setSituacao('Alterações ainda não salvas no servidor')
@@ -71,15 +84,24 @@ export function Configuracao({ jogo }: { jogo: Jogo }) {
   }
 
   async function salvarConfig(modo: 'auto' | 'manual' | 'gerar') {
+    const revisaoSalva = revisaoRascunho.current
+    const dadosSalvos = configAtual.current
     setSituacao('Salvando…')
     try {
-      const resultado = await configurar(jogo.id, config, edicao.sessao, modo)
+      const resultado = await configurar(jogo.id, dadosSalvos, edicao.sessao, modo)
       mutacaoOpcoes.current++
       setOpcoes(resultado)
-      setConfig(resultado.configuracao ?? config)
-      limparRascunho()
-      await edicao.marcar('configuracao', false)
-      setSituacao(modo === 'auto' ? 'Configuração salva nesta partida' : 'Configuração salva nesta partida e como padrão do servidor')
+      if (revisaoSalva === revisaoRascunho.current) {
+        const salva = resultado.configuracao ?? dadosSalvos
+        configAtual.current = salva
+        setConfig(salva)
+        limparRascunho()
+        await edicao.marcar('configuracao', false)
+        setSituacao(modo === 'auto' ? 'Configuração salva nesta partida' : 'Configuração salva nesta partida e como padrão do servidor')
+      } else {
+        setSituacao('Configuração salva. Há alterações mais recentes aguardando salvamento.')
+        setSalvamento((atual) => atual + 1)
+      }
     } catch (erro) {
       setSituacao('Não foi possível salvar no servidor. O rascunho permanece neste navegador.')
       throw erro
@@ -87,7 +109,10 @@ export function Configuracao({ jogo }: { jogo: Jogo }) {
   }
 
   useEffect(() => {
-    if (!pendente && !possoConfigurar && jogo.configuracao) setConfig(jogo.configuracao)
+    if (!pendente && !possoConfigurar && jogo.configuracao) {
+      configAtual.current = jogo.configuracao
+      setConfig(jogo.configuracao)
+    }
   }, [pendente, possoConfigurar, jogo.configuracao])
 
   const salvarAutomaticamente = useRef<() => void>(() => {})
@@ -96,7 +121,7 @@ export function Configuracao({ jogo }: { jogo: Jogo }) {
     if (!pendente || !possoConfigurar || ocupado) return
     const timer = setTimeout(() => salvarAutomaticamente.current(), 3500)
     return () => clearTimeout(timer)
-  }, [pendente, possoConfigurar, ocupado])
+  }, [pendente, possoConfigurar, ocupado, salvamento])
 
   function controle(grupo: GrupoEdicao) {
     const reserva = edicao.estado[grupo]
@@ -106,7 +131,10 @@ export function Configuracao({ jogo }: { jogo: Jogo }) {
         if (reserva?.minha) {
           if (grupo === 'configuracao') {
             limparRascunho()
-            setConfig(jogo.configuracao ?? configuracaoPadrao)
+            const salva = jogo.configuracao ?? configuracaoPadrao
+            configAtual.current = salva
+            revisaoRascunho.current++
+            setConfig(salva)
             setSituacao('')
           } else setReiniciarEditor((n) => n + 1)
         } else if (grupo === 'configuracao' && pendente) {
@@ -137,7 +165,7 @@ export function Configuracao({ jogo }: { jogo: Jogo }) {
         if (useJogo.getState().jogo?.id === jogo.id) useJogo.getState().selecionar(iniciado)
       })}>Iniciar partida</button>}
     </div>
-    <PrepararBots key={jogo.id} jogoId={jogo.id} />
+    <PrepararBots quantidade={config.quantidade} key={jogo.id} jogoId={jogo.id} />
     <section>
       <h3>Configuração da partida</h3>
       {controle('configuracao')}

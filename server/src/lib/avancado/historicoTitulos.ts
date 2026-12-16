@@ -33,11 +33,17 @@ export function registrarReceitaTitulo(ctx: ContextoPartida, titulo: Titulo, jog
   participante(historico, jogadorId).receitasCentavos += valor;
 }
 
-export function registrarObra(ctx: ContextoPartida, titulo: Titulo, nivel: NivelCasa, quantidade: number, valor: number, indice: number): void {
-  if (ctx.jogo.configuracao?.liquidarObrasPorCusto) {
+export function registrarCustoObra(titulo: Titulo, nivel: NivelCasa, quantidade: number, valor: number, indice: number, percentualCasa?: number): void {
     const custos = titulo.custoObrasPorNivel ??= contagemCasas(titulo).map((atual, i) =>
       adicionalConstrucao(titulo.valorCentavos, niveisCasas[i]) * (atual - (i === nivel - 1 ? quantidade : 0))) as CasasPorNivel;
-    custos[nivel - 1] += Math.min(valor / indice, adicionalConstrucao(titulo.valorCentavos, nivel) * quantidade);
+    const custoBase = percentualCasa === undefined ? adicionalConstrucao(titulo.valorCentavos, nivel) :
+      titulo.valorCentavos * percentualCasa / 100 * nivel;
+    custos[nivel - 1] += Math.min(valor / indice, custoBase * quantidade);
+}
+
+export function registrarObra(ctx: ContextoPartida, titulo: Titulo, nivel: NivelCasa, quantidade: number, valor: number, indice: number): void {
+  if (ctx.jogo.configuracao?.liquidarObrasPorCusto || ctx.jogo.configuracao?.percentualCasa !== undefined) {
+    registrarCustoObra(titulo, nivel, quantidade, valor, indice, ctx.jogo.configuracao.percentualCasa);
   }
   const historico = historicoDoTitulo(ctx, titulo);
   if (historico) {

@@ -1,4 +1,4 @@
-import { adicionalPorIdadeDaDivida, bonusInicioPadraoCentavos, companhiasTributaveis, configuracaoPadrao, cotasDoTitulo, cotasPorTitulo, faixaImpostoAdaptativo, limiteValorCentavos, pesoCasas, saldoInicialDaPartida, type CompanhiaTributavel,
+import { calcularAluguel, pesoCasasAluguel, adicionalPorIdadeDaDivida, bonusInicioPadraoCentavos, companhiasTributaveis, configuracaoPadrao, contagemDefesas, cotasDoTitulo, cotasPorTitulo, faixaImpostoAdaptativo, limiteValorCentavos, pesoCasas, saldoInicialDaPartida, type CompanhiaTributavel,
   type Economia, type NivelCompanhia, type Titulo, type TransacaoTributavel } from "@core";
 import type { JogoRecord } from "../../types.ts";
 import { geografico, subtipo } from "../partida/estado.ts";
@@ -48,7 +48,7 @@ export function economia(jogo: JogoRecord): Economia {
   const sazonal = (r: number) => intervalo > 0 && r % intervalo === 0 ? adicional : 0;
   const variacaoSazonal = sazonal(rodada + 1) - sazonal(rodada);
   return {
-    totalCentavos, mediaCentavos, indice, inflacao, bonusInicioAtualCentavos,
+    totalCentavos, mediaCentavos, indice, inflacao, bonusInicioAtualCentavos, percentualDefesa: jogo.configuracao?.percentualDefesa,
     reservasEntreJogadoresCentavos: jogo.configuracao?.indiceComReservas ? reservasEntreJogadoresCentavos : undefined,
     mediaMonetariaCentavos: jogo.configuracao?.indiceComReservas ? mediaMonetariaCentavos : undefined,
     totalDividasCentavos: jogo.configuracao?.indiceComReservas || jogo.configuracao?.adicionalJurosAntigos ? totalDividasCentavos : undefined,
@@ -91,13 +91,15 @@ export function bonusCor(jogo: JogoRecord, titulo: Titulo, contagens?: Map<strin
 
 export function aluguel(jogo: JogoRecord, titulo: Titulo, mercado: Economia, cor = bonusCor(jogo, titulo)): number {
   if (!geografico(titulo) || titulo.valorCentavos <= 0) return 0;
-  const peso = pesoCasas(titulo);
-  const fator = jogo.configuracao?.aluguel === "EXPONENCIAL" ? 1.75 ** peso : 1 + 2 * Math.log1p(peso);
+  const peso = pesoCasasAluguel(titulo, jogo.configuracao);
   const evento = jogo.olimpiadas;
   const olimpico = !jogo.encerrado && evento?.tituloId === titulo.id ? 1 + evento.bonus / 100 : 1;
-  return Math.min(limiteValorCentavos, corrigir(titulo.valorCentavos * 0.1 * fator * cor * olimpico, mercado));
+  return calcularAluguel(titulo.valorCentavos, peso, jogo.configuracao, mercado.indice, cor, olimpico);
 }
 
 export function patrimonioTitulo(titulo: Titulo, mercado: Economia): number {
-  return Math.min(limiteValorCentavos, corrigir(titulo.valorCentavos * (1 + pesoCasas(titulo) * 0.24) + titulo.defesas * 1500, mercado));
+  const defesa = mercado.percentualDefesa === undefined ? titulo.defesas * 1500 :
+    titulo.valorCentavos * mercado.percentualDefesa / 100 * .5 *
+      contagemDefesas(titulo).reduce((soma, quantidade, i) => soma + quantidade * (i + 1), 0);
+  return Math.min(limiteValorCentavos, corrigir(titulo.valorCentavos * (1 + pesoCasas(titulo) * 0.24) + defesa, mercado));
 }

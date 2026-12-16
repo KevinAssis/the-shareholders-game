@@ -1,3 +1,6 @@
+import { ajustarPerfil, liquidando, revisarOrdem } from "./adaptacaoBot.ts";
+import { perfilAtual, planejar } from "./estrategista.ts";
+import { trocaDoBot } from "./trocasBot.ts";
 import { adicionalPorIdadeDaDivida, contagemCasas, saldoInicialDaPartida, valorFianca, type AcaoPartida, type TrabalhoBot } from "@core";
 import { catalogo } from "../catalogo.ts";
 import { executarAcao } from "../partida/acoes.ts";
@@ -9,8 +12,9 @@ import { aluguel, cotas, economia, FRACOES, taxaImposto } from "./economia.ts";
 import { ordemVisivel, podeNegociar, precoOrdem, referenciaOrdem } from "./mercado.ts";
 import { direcoes, preview } from "./movimento.ts";
 import { notificacao, registrar } from "./sincronizacao.ts";
-import { comercioDoBot, multaComCompra, obraDoBot, ofertaAntimonopolio, perfisBots, type PerfilBot } from "./estrategiasBots.ts";
+import { custoLance, lanceDoBot, comercioDoBot, multaComCompra, obraDoBot, ofertaAntimonopolio, perfisBots, type PerfilBot } from "./estrategiasBots.ts";
 import { acoesDaVisita } from "./visita.ts";
+import { anunciarServico, comprarObra } from "./precosBot.ts";
 import { obraPorRetorno } from "./retornoBot.ts";
 import { prepararRotaEconomica, rotaPorValorEsperado, viagemPorValorEsperado } from "./rotaBot.ts";
 import { taticasDoBot } from "./taticaBot.ts";
@@ -48,10 +52,14 @@ function caminhoDoBot(ctx: ContextoPartida): AcaoPartida {
 function* acoesDoBot(ctx: ContextoPartida, controlarMulta: boolean, perfilExperimental?: PerfilBot): Generator<{ acao: AcaoPartida; etapa?: number }> {
   const { jogo, jogador, carteira } = ctx;
   const turno = jogo.turno!;
-  const perfil = perfilExperimental ?? (jogador.bot && perfisBots[jogador.bot]);
+  const revisar = revisarOrdem(ctx);
+  if (revisar && turno.fase !== "CAMINHO" && turno.fase !== "AJUSTE") yield { acao: revisar };
+  const base = perfilExperimental ?? (jogador.bot && perfisBots[jogador.bot]);
+  const perfil = !base ? undefined : jogador.bot === "ESTRATEGISTA" ? perfilAtual(ctx, base, economia(jogo)) :
+    ajustarPerfil(ctx, base, economia(jogo));
   const saldoInicial = saldoInicialDaPartida(jogo.configuracao);
   const reserva = saldoInicial * (perfil?.reserva ?? (jogador.bot === "ESTRATEGICO" ? .25 : .125));
-  const disponivel = Math.max(0, carteira.saldoCentavos - reserva);
+  const disponivel = Math.max(0, carteira.saldoCentavos - reserva - custoLance(ctx));
   const cidadesPrimeiro = perfil?.priorizarCidades && jogo.titulos.filter((titulo) =>
     titulo.jogadorId === jogador.id && geografico(titulo)).length < 3;
   function comprar(mercado?: ReturnType<typeof economia>): AcaoPartida | undefined {
@@ -59,6 +67,7 @@ function* acoesDoBot(ctx: ContextoPartida, controlarMulta: boolean, perfilExperi
     if (visita?.precoTituloCentavos === undefined || visita.precoTituloCentavos > disponivel) return;
     const titulo = jogo.titulos[jogador.partida?.posicao ?? 0];
     if (cidadesPrimeiro && !geografico(titulo)) return;
+    if (liquidando(ctx) && taxaImposto(jogo, "COMPRA_TITULO", titulo) > 0) return;
     const preco = visita.precoTituloCentavos;
     if (!perfil || !mercado || (preco * (1 + taxaImposto(jogo, "COMPRA_TITULO", titulo)) <= disponivel &&
       (!controlarMulta || multaComCompra(ctx, titulo, FRACOES, mercado) <= preco * perfil.toleranciaMulta))) {
@@ -92,6 +101,10 @@ function* acoesDoBot(ctx: ContextoPartida, controlarMulta: boolean, perfilExperi
     return;
   }
 
+  if (jogador.bot === "ESTRATEGISTA") {
+    yield* planejar(ctx, perfil!, controlarMulta);
+    return;
+  }
   const etapa = turno.etapaBot ?? 0;
   const mercado = perfil ? economia(jogo) : undefined;
   if (etapa < 1) {
@@ -123,20 +136,18 @@ function* acoesDoBot(ctx: ContextoPartida, controlarMulta: boolean, perfilExperi
       const oferta = ofertaAntimonopolio(ctx, mercado);
       if (oferta) yield { acao: { tipo: "ORDEM", oferta }, etapa: 3 };
     }
-    if (etapa < 4 && jogo.leilao && !jogo.leilao.lances.some(({ jogadorId }) => jogadorId === jogador.id)) {
-      const { tituloId, minimoCentavos } = jogo.leilao;
-      const titulo = jogo.titulos.find(({ id }) => id === tituloId);
-      const valorCentavos = Math.ceil(minimoCentavos * perfil.lance);
-      if (titulo && (!cidadesPrimeiro || geografico(titulo)) && valorCentavos * (1 + taxaImposto(jogo, "COMPRA_TITULO", titulo)) <= disponivel &&
-        (!controlarMulta || multaComCompra(ctx, titulo, FRACOES, mercado) <= valorCentavos * perfil.toleranciaMulta))
-        yield { acao: { tipo: "LANCE_LEILAO", tituloId, valorCentavos }, etapa: 4 };
+    if (etapa < 4) {
+      const acao = lanceDoBot(ctx, mercado, perfil, disponivel, controlarMulta, cidadesPrimeiro);
+      if (acao) yield { acao, etapa: 4 };
     }
-    if (etapa < 5 && disponivel > 0) {
+    if (etapa < 5) {
       const acao = comercioDoBot(ctx, mercado, perfil, disponivel, controlarMulta);
       if (acao) yield { acao, etapa: 5 };
     }
     const ultimaObra = 5 + (perfil.obrasPorTurno ?? 1);
     if (etapa < ultimaObra) {
+      const compra = comprarObra(ctx, mercado, disponivel);
+      if (compra) yield { acao: compra, etapa: Math.max(6, etapa + 1) };
       if (jogador.bot === "RETORNO" || perfil.retorno) {
         const acao = obraPorRetorno(ctx, mercado, disponivel, perfil.retorno);
         if (acao) yield { acao, etapa: Math.max(6, etapa + 1) };
@@ -145,7 +156,7 @@ function* acoesDoBot(ctx: ContextoPartida, controlarMulta: boolean, perfilExperi
         if (titulo) yield { acao: { tipo: "CONSTRUIR", tituloId: titulo.id, nivel: 1 }, etapa: 6 };
       }
     }
-    if (perfil.taticas) {
+    if (perfil.taticas ?? !perfilExperimental) {
       if (etapa < ultimaObra + 1) {
         const acao = taticasDoBot(ctx, mercado, disponivel, true);
         if (acao) yield { acao, etapa: ultimaObra + 1 };
@@ -155,10 +166,18 @@ function* acoesDoBot(ctx: ContextoPartida, controlarMulta: boolean, perfilExperi
         if (acao) yield { acao, etapa: ultimaObra + 2 };
       }
     }
+    if (etapa < ultimaObra + 3) {
+      const troca = trocaDoBot(ctx, mercado, disponivel);
+      if (troca) yield { acao: troca, etapa: ultimaObra + 3 };
+    }
+    if (etapa < ultimaObra + 4) {
+      const anuncio = anunciarServico(ctx, mercado);
+      if (anuncio) yield { acao: anuncio, etapa: ultimaObra + 4 };
+    }
   }
   if (jogador.bot === "ESTRATEGICO" && disponivel > 0) {
     const leilao = jogo.leilao;
-    if (etapa < 3 && leilao && !leilao.lances.some(({ jogadorId }) => jogadorId === jogador.id) && leilao.minimoCentavos * 1.1 <= disponivel) {
+    if (etapa < 3 && !liquidando(ctx) && leilao && !leilao.lances.some(({ jogadorId }) => jogadorId === jogador.id) && leilao.minimoCentavos * 1.1 <= disponivel) {
       const valorCentavos = Math.ceil(leilao.minimoCentavos * 1.03);
       yield { acao: { tipo: "LANCE_LEILAO", tituloId: leilao.tituloId, valorCentavos }, etapa: 3 };
     }
@@ -166,7 +185,7 @@ function* acoesDoBot(ctx: ContextoPartida, controlarMulta: boolean, perfilExperi
       const mercado = economia(jogo);
       const titulos = new Map(jogo.titulos.map((titulo) => [titulo.id, titulo]));
       const ordem = (jogo.ordens ?? []).find((oferta) => {
-        if (oferta.produto !== "COTA" || oferta.lado !== "VENDA" || !ordemVisivel(oferta, jogador.id)) return false;
+        if (oferta.troca || oferta.produto !== "COTA" || oferta.lado !== "VENDA" || !ordemVisivel(oferta, jogador.id)) return false;
         const preco = precoOrdem(jogo, oferta, mercado, titulos);
         const referencia = referenciaOrdem(jogo, oferta, mercado, titulos);
         return referencia !== undefined && preco <= referencia && preco * Math.min(10, oferta.quantidade) * 1.1 <= disponivel &&
@@ -175,10 +194,16 @@ function* acoesDoBot(ctx: ContextoPartida, controlarMulta: boolean, perfilExperi
       if (ordem) yield { acao: { tipo: "NEGOCIAR", ordemId: ordem.id, quantidade: Math.min(10, ordem.quantidade) }, etapa: 4 };
     }
     if (etapa < 5 && disponivel > reserva) {
-      const titulo = jogo.titulos.find((item) => item.jogadorId === jogador.id && geografico(item) &&
+      const titulo = jogo.configuracao?.percentualCasa !== undefined
+        ? obraDoBot(ctx, economia(jogo), { ...perfisBots.INVESTIDOR!, obras: 2 }, disponivel)
+        : jogo.titulos.find((item) => item.jogadorId === jogador.id && geografico(item) &&
         (cotas(item)[jogador.id] ?? 0) >= 500 && contagemCasas(item)[0] < 2);
       if (titulo) yield { acao: { tipo: "CONSTRUIR", tituloId: titulo.id, nivel: 1 }, etapa: 5 };
     }
+  }
+  if (!perfil && jogo.ordens?.some(o => o.troca && o.destinatarios?.includes(jogador.id))) {
+    const resposta = trocaDoBot(ctx, economia(jogo), disponivel);
+    if (resposta) yield { acao: resposta };
   }
   yield { acao: { tipo: "ENCERRAR_TURNO" } };
 }
@@ -209,11 +234,15 @@ export function prepararPassoDelegado(atual: JogoRecord, responsavelId: number, 
         !terminaAntesDaRodada && donoId !== responsavelId && operadorId !== responsavelId)) return;
   const ctx = { jogo: atual, jogador: bot, carteira: bot.partida, agora };
   const foraDoTurno = turno.janelaBotId !== undefined;
-  const perfil = perfisBots[bot.bot];
+  const base = perfisBots[bot.bot];
+  const perfil = !base ? undefined : bot.bot === "ESTRATEGISTA" ? perfilAtual(ctx, base, economia(atual)) :
+    ajustarPerfil(ctx, base, economia(atual));
   if (!foraDoTurno && turno.fase === "CAMINHO" && (bot.bot === "HIBRIDO" || perfil?.rotaEconomica)) {
     const saldoInicial = saldoInicialDaPartida(atual.configuracao);
-    const disponivel = bot.bot === "HIBRIDO" ? ctx.carteira.saldoCentavos - .15 * saldoInicial :
-      Math.max(0, ctx.carteira.saldoCentavos - saldoInicial * perfil!.reserva);
+    const saldo = ctx.carteira.saldoCentavos - custoLance(ctx);
+    const disponivel = bot.bot === "HIBRIDO"
+      ? saldo - saldoInicial * (ajustarPerfil(ctx, perfisBots.PLANEJADOR!, economia(atual)).reserva + .05)
+      : Math.max(0, saldo - saldoInicial * perfil!.reserva);
     const rota = prepararRotaEconomica(ctx, disponivel);
     if (rota) return { rota, candidatos: rota.opcoes.map((destino) => ({ acao: { tipo: "DIRECAO", caminho: [destino] } })) };
     return;
@@ -228,8 +257,15 @@ export function prepararPassoDelegado(atual: JogoRecord, responsavelId: number, 
   return { candidatos: acoes.map((acao) => etapaHibrida(acao, economicas, foraDoTurno)), hibrido };
 }
 
+// Somente o simulador isolado pode descartar uma partida e refazê-la pela semente.
+export class RepetirSimulacao extends Error {}
+interface SimulacaoDireta {
+  mutarPartida: true;
+  antesDaAcao: (acao: AcaoBot["acao"]) => void;
+}
+
 export function executarPassoBot(atual: JogoRecord,
-  agora = Date.now(), controlarMulta = true, simulacao = false, perfilExperimental?: PerfilBot) {
+  agora = Date.now(), controlarMulta = true, simulacao: boolean | SimulacaoDireta = false, perfilExperimental?: PerfilBot) {
   const turno = atual.turno;
   if (!atual.ativo || atual.encerrado || !turno) return;
   const janela = turno.janelaBotId;
@@ -257,10 +293,12 @@ export function aplicarCandidatosDelegados(atual: JogoRecord, acoes: AcaoBot[], 
   if (bot?.bot) return aplicarCandidatos(atual, bot.id, acoes, agora, false);
 }
 
-function aplicarCandidatos(atual: JogoRecord, botId: number, acoes: Iterable<AcaoBot>, agora: number, simulacao: boolean) {
+function aplicarCandidatos(atual: JogoRecord, botId: number, acoes: Iterable<AcaoBot>, agora: number, simulacao: boolean | SimulacaoDireta) {
   const janela = atual.turno!.janelaBotId;
   for (const { acao, etapa } of acoes) {
-    const jogo = structuredClone(atual);
+    const direto = typeof simulacao === "object" && simulacao.mutarPartida;
+    if (direto) simulacao.antesDaAcao(acao);
+    const jogo = direto ? atual : structuredClone(atual);
     const jogador = jogo.jogadores.find(({ id }) => id === botId)!;
     if (janela !== undefined) delete jogo.turno!.janelaBotId;
     if (acao.tipo === "PASSAR_JANELA") {
@@ -272,6 +310,7 @@ function aplicarCandidatos(atual: JogoRecord, botId: number, acoes: Iterable<Aca
       executarAcao(jogo, jogador, acao, simulacao ? agora : undefined);
     } catch (erro) {
       if (!(erro instanceof AcaoInvalida)) throw erro;
+      if (direto) throw new RepetirSimulacao(acao.tipo);
       continue;
     }
     if (simulacao) {

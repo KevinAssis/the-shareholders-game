@@ -1,6 +1,11 @@
 import type { MensagemChat, Movimento, Configuracao, Admissao, Alteracao, CandidaturaOlimpica, Carteira, ContratoOperacao, GradeProposta, GrupoEdicao, Jogada, JogadorDTO, Jogo, Leilao, OfertaSeguro, Olimpiadas, Ordem, Placar, Proposta, ResultadoLeilao, Titulo, Turno, Voto, VotoBot } from "@core";
 
 export interface JogadorRecord extends JogadorDTO {
+  testesPrecoBot?: { tituloId: number; tarifa: number; vendeu: boolean; rodada: number }[];
+  revisarOrdensBot?: number[];
+  negociacoesBot?: { rodada: number; parceiro: number; tituloId: number;
+    tipo: "VENDA" | "COMPRA" | "SERVICO" | "ACEITE" | "RECUSA"; proporcao: number }[];
+  ultimaTrocaBot?: { rodada: number; parceiro: number };
   senhaHash: string;
   salt: string;
   jogoId: number;
@@ -34,11 +39,13 @@ export interface JogoRecord extends Omit<Jogo, "tabuleiro" | "mapa"> {
   rodadaOlimpicaComprometida?: number;
   candidaturasOlimpicas?: CandidaturaOlimpica[];
   leilao?: Pick<Leilao, "tituloId" | "rodada" | "minimoCentavos"> & { lances: { jogadorId: number; valorCentavos: number }[] };
+  leiloesAnteriores?: { rodada: number; vencedor?: number; proporcao: number }[];
   resultadoLeilao?: ResultadoLeilao;
   contratosOperacao?: ContratoOperacao[];
   tesouroSocial?: number;
   tributosDaRodada?: number;
   ordens?: Ordem[];
+  precosBots?: Record<number, { operadorId: number; tarifaBase: number; rodada: number; ordemId: number; vendeu: boolean }>;
   votos?: Voto[];
   admissoes?: Admissao[];
   multa?: number;

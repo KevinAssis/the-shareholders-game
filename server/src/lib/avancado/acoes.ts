@@ -12,7 +12,7 @@ import { candidatarOlimpiadas } from "./olimpiadas.ts";
 import { proporBot, votarBot } from "./participacaoBots.ts";
 import { proporOperacao, responderOperacao } from "./operacao.ts";
 import { encerrarTurno, proporVoto, votar } from "./governo.ts";
-import { acompanharReferenciaDaOrdem, cancelarOrdem, negociar, publicarOrdem } from "./mercado.ts";
+import { aceitarTroca, acompanharReferenciaDaOrdem, cancelarOrdem, negociar, publicarOrdem } from "./mercado.ts";
 import { decidirAjuste, resolverCruzamento, rolar, turnoDe, voo } from "./movimento.ts";
 import { pagarFornecedor } from "./transacoes.ts";
 import { acoesDaVisita } from "./visita.ts";
@@ -50,6 +50,7 @@ export function executarAvancado(ctx: ContextoPartida, acao: AcaoPartida): void 
     case "ORDEM": return publicarOrdem(ctx, acao.oferta);
     case "ACOMPANHAR_REFERENCIA": return acompanharReferenciaDaOrdem(ctx, acao.ordemId, acao.acompanhar);
     case "CANCELAR_ORDEM": return cancelarOrdem(ctx, acao.ordemId);
+    case "ACEITAR_TROCA": return aceitarTroca(ctx, acao.ordemId);
     case "NEGOCIAR": return negociar(ctx, acao.ordemId, acao.quantidade, acao.tituloId, acao.jurosEmprestimoPercentual);
     case "VOTO": return acao.assunto === "REGRA" ? proporVoto(ctx, "REGRA", undefined, acao.regra)
       : proporVoto(ctx, acao.assunto, acao.multiplicador);
@@ -89,8 +90,9 @@ export function executarAvancado(ctx: ContextoPartida, acao: AcaoPartida): void 
       exigir(!controlada || !bloqueiaCasasDoBancoPorCompanhia(ctx.jogo.configuracao),
         "negocie esse nível com a construtora no mercado ou no balcão");
       const construtora = controlada ?? construtoras[0];
-      const valor = corrigir((construtora?.taxaCentavos ?? servicosDeCompanhia.CASA.tarifaPadrao) +
-        adicionalConstrucao(alvo.valorCentavos, nivel), mercado) * quantidade;
+      const valor = corrigir((ctx.jogo.configuracao?.percentualCasa === undefined ? construtora?.taxaCentavos ?? servicosDeCompanhia.CASA.tarifaPadrao : 0) +
+        (ctx.jogo.configuracao?.percentualCasa === undefined ? adicionalConstrucao(alvo.valorCentavos, nivel) :
+          alvo.valorCentavos * ctx.jogo.configuracao.percentualCasa / 100 * nivel), mercado) * quantidade;
       exigir(valor === 0 || valorValido(valor), "valor inválido");
       pagarFornecedor(ctx, construtora, valor, "Construção pelo banco", "CONSTRUCAO_BANCO", { exigirSaldo: true });
       alterarCasas(alvo, nivel, quantidade);

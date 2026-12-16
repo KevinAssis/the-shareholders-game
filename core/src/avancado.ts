@@ -31,6 +31,13 @@ export interface RegrasMercado {
 export const regrasMercadoPadrao: RegrasMercado = { prioridade: "PRECO", preco: "ANTIGA" };
 
 export interface Configuracao {
+  percentualAluguel?: number;
+  baseAluguelExponencial?: number;
+  baseAluguelLogaritmico?: number;
+  multiplicadorNiveisAluguel?: number;
+  percentualCasa?: number;
+  percentualDefesa?: number;
+  precoAtaquePorNivelCentavos?: number;
   segundosPorTurno?: number;
   sortearTurnos?: boolean;
   cotasParaBalcao?: number;
@@ -95,6 +102,7 @@ export interface Configuracao {
 
 export const maximoEspacoExtra = 100;
 export const limiteValorCentavos = 1_000_000_000_000;
+export const precosNovos = { percentualAluguel: 20, percentualCasa: 33, percentualDefesa: 25, precoAtaquePorNivelCentavos: 7000 } as const;
 export const saldoInicialPadraoCentavos = 150_000;
 export const bonusInicioPadraoCentavos = 20_000;
 
@@ -147,6 +155,7 @@ export interface GradeProposta {
 }
 
 export interface Cotacao {
+  impostoCotas?: number;
   tituloId: number;
   valorCentavos: number;
   aluguelCentavos: number;
@@ -191,6 +200,7 @@ export function tarifaDireitoMovimento(produto: DireitoMovimento, config?: Confi
 }
 
 export interface Economia {
+  percentualDefesa?: number;
   mediaCentavos: number;
   totalCentavos: number;
   reservasEntreJogadoresCentavos?: number;
@@ -271,7 +281,11 @@ export function precoReferenciaMercado(produto: Produto, dados: {
   return dados.tarifaCentavos;
 }
 
+export const duracaoTroca = 3;
+
 export interface OfertaMercado {
+  /** Lote pedido em troca da venda privada de cotas, sem pagamento em dinheiro. */
+  troca?: { tituloId: number; quantidade: number };
   produto: Produto;
   lado: "COMPRA" | "VENDA";
   /** Preço por unidade em centavos, com frações de centavo. */
@@ -289,6 +303,7 @@ export interface OfertaMercado {
 }
 
 export interface Ordem extends OfertaMercado {
+  impostosTroca?: { autor: number; destinatario: number };
   id: number;
   autorId: number;
   rodadaPublicacao?: number;
@@ -335,20 +350,21 @@ export interface Voto {
 
 export const niveisBot = {
   BASICO: "Básico", ESTRATEGICO: "Estratégico", INVESTIDOR: "Investidor", NEGOCIADOR: "Negociador", PRUDENTE: "Prudente",
-  EXPANSAO: "Expansão", OBRAS: "Obras", RETORNO: "Retorno", PLANEJADOR: "Planejador", HIBRIDO: "Híbrido", FOCO_TITULOS: "Proprietário",
+  ESTRATEGISTA: "Estrategista", EXPANSAO: "Expansão", OBRAS: "Obras", RETORNO: "Retorno", PLANEJADOR: "Planejador", HIBRIDO: "Híbrido", FOCO_TITULOS: "Proprietário",
 } as const;
 export type NivelBot = keyof typeof niveisBot;
 export const descricoesBots: Record<NivelBot, string> = {
   BASICO: "Compra títulos e quita dívidas conforme o saldo.",
   ESTRATEGICO: "Compara trajetos, considera obras e procura compras no mercado e em leilões.",
   INVESTIDOR: "Busca rendas recorrentes, investe em cidades visitadas e reduz exposição a multas.",
-  NEGOCIADOR: "Reserva caixa e publica mais ordens para diversificar suas cotas.",
+  NEGOCIADOR: "Compra e vende cotas, renova ofertas e propõe trocas para diversificar a carteira.",
   PRUDENTE: "Mantém uma reserva maior e evita aumentar a exposição a multas e dívidas.",
+  ESTRATEGISTA: "Compara investimentos e dívidas, ajusta lances a leilões anteriores e aprende com as negociações da partida.",
   EXPANSAO: "Mantém menos caixa em reserva, oferece lances maiores e reinveste mais em construção.",
   OBRAS: "Concentra o investimento em construção e exige descontos maiores para comprar cotas.",
-  RETORNO: "Compara níveis de construção e escolhe a obra com maior retorno estimado de aluguel e revenda.",
+  RETORNO: "Escolhe rotas e reinveste em até duas obras por turno conforme o retorno estimado de aluguel e revenda.",
   PLANEJADOR: "Compara obras em lote e escolhe rotas levando em conta aluguéis, pedágios e bônus de passagem.",
-  HIBRIDO: "Usa uma rede treinada para decidir entre ações e calcula por código as rotas e opções de obras em lote.",
+  HIBRIDO: "Combina uma rede treinada com regras de compra, leilões, trocas, rotas e obras em lote.",
   FOCO_TITULOS: "Prioriza a aquisição de títulos e reinveste em até duas obras por turno.",
 };
 export type PropostaBot = { tipo: "ENTRADA"; nome: string; bot: NivelBot; responsavelBotId?: number } | { tipo: "SAIDA"; jogadorId: number };
@@ -378,6 +394,7 @@ export type NovaAcao =
   | { tipo: "ORDEM"; oferta: OfertaMercado }
   | { tipo: "ACOMPANHAR_REFERENCIA"; ordemId: number; acompanhar: boolean }
   | { tipo: "CANCELAR_ORDEM"; ordemId: number }
+  | { tipo: "ACEITAR_TROCA"; ordemId: number }
   | { tipo: "NEGOCIAR"; ordemId: number; quantidade?: number; tituloId?: number; jurosEmprestimoPercentual?: number }
   | { tipo: "VOTO"; assunto: "LIQUIDAR" | "MULTA"; multiplicador?: number }
   | { tipo: "VOTO"; assunto: "REGRA"; regra: MudancaRegra }

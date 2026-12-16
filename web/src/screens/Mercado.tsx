@@ -1,3 +1,4 @@
+import { TrocasCotas } from "./TrocasCotas.tsx"
 import { useState, type FormEvent } from 'react'
 import { categoriasPassagem, configuracaoPadrao, contagemCasas, cotacaoPorReferencia, desvioPrecoMercado, ehDireitoMovimento, quemOpera, tarifaDireitoMovimento,
   limiteValorCentavos, niveisCasas, precoPassagem, precoPassagemMercado, precoReferenciaMercado, precoServicoCompanhia,
@@ -61,6 +62,7 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
   const [escolhida, setEscolhida] = useState<number | null>(null)
   const [lote, setLote] = useState(1)
   const [alvo, setAlvo] = useState('')
+  const ordens = estado.ordens?.filter(o => !o.troca)
   const regras = estado.configuracao?.mercado ?? regrasMercadoPadrao
   const periodoJuros = periodosJuros[estado.economia?.periodicidadeJuros ?? estado.configuracao?.periodicidadeJuros ?? 'RODADA'].toLowerCase()
   const titulos = estado.titulos ?? []
@@ -153,6 +155,7 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
 
   return <section className="painel mercado">
     <h2>Mercado</h2>
+    <TrocasCotas estado={estado} catalogo={catalogo} travado={travado} executar={executar} />
     <details><summary>Negociação automática</summary>
       <p>Ordens compatíveis são negociadas automaticamente se houver saldo para o valor e os impostos e se os bens ou serviços estiverem disponíveis. O restante fica em aberto.</p>
       <p>Prioridade · {prioridadesMercado[regras.prioridade]}<br />Preço-base · {precosMercado[regras.preco]}</p>
@@ -194,10 +197,10 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
       {propriedade && <p>A negociação transfere o controle do título. Cada cotista conserva suas cotas e os rendimentos correspondentes.</p>}
       {produto === 'CASA' && tarifaBase !== undefined && <>
         <p>Referência da tarifa por casa · {dinheiro(Math.round(tarifaBase * indice))}.
-          Ao executar a obra, soma-se à tarifa 5% do valor-base atualizado do imóvel por nível da casa.</p>
+          {estado.configuracao?.percentualCasa === undefined && ' Ao executar a obra, soma-se à tarifa 5% do valor-base atualizado do imóvel por nível da casa.'}</p>
         {precoValido && <small>Tarifa anunciada por casa · {dinheiroUnitario(tarifaDaObra)}</small>}
         {alvoDaObra && precoValido && <p>Preço por casa no imóvel escolhido · {dinheiroUnitario(precoServicoCompanhia(
-          'CASA', tarifaDaObra, indice, nivelCasa, alvoDaObra.valorCentavos, false).precoUnitario)} antes do imposto.</p>}
+          'CASA', tarifaDaObra, indice, nivelCasa, alvoDaObra.valorCentavos, false, estado.configuracao).precoUnitario)} antes do imposto.</p>}
       </>}
       {produto === 'SEGURO' && <EscolherModalidadeSeguro valor={modalidadeSeguro} selecionar={setModalidadeSeguro} />}
       {(produto === 'SEGURO' || emprestimo) && <label>{emprestimo ? 'Principal por empréstimo em R$'
@@ -242,11 +245,11 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
         (produto === 'VOO' && !aeroportos.length)}>Publicar ordem</button>
     </form>
     <h3>Ordens disponíveis</h3>
-    {!estado.ordens?.length && <p>Nenhuma ordem disponível.</p>}
-    {!!estado.ordens?.length && <details><summary>Como ler os preços</summary>
+    {!ordens?.length && <p>Nenhuma ordem disponível.</p>}
+    {!!ordens?.length && <details><summary>Como ler os preços</summary>
       <p>Verde indica que o preço favorece seu lado da ordem e vermelho indica o contrário. Cinza indica a faixa de ±{numeroDePainel(margem)}% ou ausência de referência. O mercado compara os preços por unidade com suas casas decimais e arredonda o total do lote ao centavo. Um lote pago custa pelo menos R$ 0,01. Quando a passagem tem tarifa obrigatória, a comparação usa essa tarifa.</p>
     </details>}
-    {estado.ordens?.map((ordem) => {
+    {ordens?.map((ordem) => {
       const comparacao = compararOrdem(ordem, jogadorId, margem)
       const anunciado = ordem.precoAtualCentavos ?? ordem.precoCentavos
       const negociado = ordem.precoNoBalcaoCentavos ?? anunciado
@@ -322,7 +325,7 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
             Total do lote · {dinheiro(valorLoteMercado(negociado, lote))} antes do imposto
             {ordem.precoNoBalcaoCentavos !== undefined && ' · Tarifa de balcão'}</p>}
           {imovelDaOrdem && ordem.nivelCasa && <p>Total da obra · {dinheiro(valorLoteMercado(precoServicoCompanhia(
-            'CASA', negociado, indice, ordem.nivelCasa, imovelDaOrdem.valorCentavos, false).precoUnitario, lote))} antes do imposto.</p>}
+            'CASA', negociado, indice, ordem.nivelCasa, imovelDaOrdem.valorCentavos, false, estado.configuracao).precoUnitario, lote))} antes do imposto.</p>}
           <button disabled={travado || !alvoValido}>Confirmar negociação</button>
         </form>}
       </article>

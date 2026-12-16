@@ -1,8 +1,10 @@
-import { adicionalConstrucao, bloqueiaCasasDoBancoPorCompanhia, cotasDoTitulo, cotasPorTitulo, custoFisicoDasObras, limiteValorCentavos, niveisCasas, escolherBalcao,
+import { precoServicoCompanhia, saldoInicialDaPartida, adicionalConstrucao, bloqueiaCasasDoBancoPorCompanhia, cotasDoTitulo, cotasPorTitulo, niveisCasas, escolherBalcao,
   servicosDeCompanhia, valorLiquidacaoPeloCusto, type Economia, type AcaoPartida } from "@core";
+import { registrarCustoObra } from "./historicoTitulos.ts";
 import { alterarCasas } from "../construcoes.ts";
 import { aluguel, bonusCor, corrigir, patrimonioTitulo, taxaImposto } from "./economia.ts";
 import { geografico, subtipo, type ContextoPartida } from "../partida/estado.ts";
+import { compraPropriaVaiAoBanco, orcarFornecedor } from "./transacoes.ts";
 import { direcoes } from "./movimento.ts";
 
 export interface ParametrosRetorno {
@@ -56,23 +58,51 @@ export function orcamentosConstrucao(ctx: ContextoPartida) {
     const controlada = construtoras.find((item) => item.nivel === nivel && item.jogadorId !== null);
     if (!propria && controlada && bloqueiaCasasDoBancoPorCompanhia(jogo.configuracao)) return [];
     const fornecedora = propria ?? controlada ?? construtoras.find((item) => item.nivel === nivel);
-    return [{ nivel, tarifa: fornecedora?.taxaCentavos ?? servicosDeCompanhia.CASA.tarifaPadrao,
+    return [{ nivel, fornecedora, balcao: !!propria, tarifa: fornecedora?.taxaCentavos ?? servicosDeCompanhia.CASA.tarifaPadrao,
       imposto: taxaImposto(jogo, "CONSTRUCAO_BANCO", fornecedora) }];
   });
 }
 
-export function avaliarObras(ctx: ContextoPartida, mercado: Economia, disponivel: number,
-  { lotes = [1], horizonte = 8, multiplicadorCusto = 1.1, valorDivida = 0, preverChegadas = false }: ParametrosRetorno = {}): ObraAvaliada[] {
+type OrcamentoObra = ReturnType<typeof orcamentosConstrucao>[number];
+
+export function custoObraBot(ctx: ContextoPartida, mercado: Economia, opcao: OrcamentoObra,
+  valorBase: number, quantidade: number) {
+  const { nivel, tarifa, fornecedora, balcao, imposto } = opcao;
+  const config = ctx.jogo.configuracao;
+  if (config?.percentualCasa === undefined)
+    return corrigir(tarifa + adicionalConstrucao(valorBase, nivel), mercado) * (1 + imposto) * quantidade;
+  const total = precoServicoCompanhia("CASA", 0, mercado.indice, nivel, valorBase, true, config).precoUnitario * quantidade;
+  const tipo = balcao ? "CONSTRUCAO_BALCAO" : "CONSTRUCAO_BANCO";
+  if (balcao && fornecedora && compraPropriaVaiAoBanco(fornecedora, ctx.jogador.id))
+    return total + Math.round(total * taxaImposto(ctx.jogo, tipo, fornecedora));
+  return orcarFornecedor(ctx, fornecedora, total, "", tipo).custo;
+}
+
+export function avaliarObras(ctx: ContextoPartida, mercado: Economia, disponivel: number, parametros?: ParametrosRetorno) {
+  return projetarObras(ctx, mercado, disponivel, parametros, false);
+}
+
+// Valor para o comprador antes de descontar o custo, inclusive nos níveis bloqueados no banco.
+export function valoresBrutos(ctx: ContextoPartida, mercado: Economia) {
+  return projetarObras(ctx, mercado, Infinity, {}, true);
+}
+
+function projetarObras(ctx: ContextoPartida, mercado: Economia, disponivel: number,
+  { lotes = [1], horizonte = 8, multiplicadorCusto = 1.1, valorDivida = 0, preverChegadas = false }: ParametrosRetorno = {}, bruto: boolean): ObraAvaliada[] {
   const { jogo, jogador } = ctx;
+  if (jogo.votos?.some(v => v.tipo === "LIQUIDAR" && v.situacao === "ABERTO")) horizonte = 1;
   const rodada = jogo.turno!.rodada;
   const rivais = jogo.jogadores.filter(({ id }) => id !== jogador.id);
   const caixaRival = rivais.reduce((soma, item) => soma + Math.max(0, item.partida?.saldoCentavos ?? 0), 0) / Math.max(1, rivais.length);
   const baseVisitas = rivais.length / jogo.titulos.length;
-  const fornecedores = orcamentosConstrucao(ctx);
+  const fornecedores = bruto ? niveisCasas.map(nivel => ({ nivel, tarifa: 0, imposto: 0, fornecedora: undefined, balcao: false })) : orcamentosConstrucao(ctx);
   const proximasChegadas = preverChegadas && disponivel > 0 && jogo.titulos.some((titulo) => titulo.jogadorId === jogador.id && geografico(titulo))
     ? estimarChegadas(ctx) : undefined;
   const obras: ObraAvaliada[] = [];
-  const recebivel = (valor: number) => Math.min(caixaRival, valor) + Math.max(0, valor - caixaRival) * valorDivida;
+  // Não financiar uma obra contando com dívidas impagáveis do próximo visitante.
+  const credito = saldoInicialDaPartida(jogo.configuracao);
+  const recebivel = (valor: number) => Math.min(caixaRival, valor) +
+    Math.min(credito, Math.max(0, valor - caixaRival)) * valorDivida;
   for (const [posicao, titulo] of jogo.titulos.entries()) {
     if (titulo.jogadorId !== jogador.id || !geografico(titulo)) continue;
     const participacao = (cotasDoTitulo(titulo)[jogador.id] ?? 0) / cotasPorTitulo;
@@ -84,24 +114,32 @@ export function avaliarObras(ctx: ContextoPartida, mercado: Economia, disponivel
       : undefined;
     const cor = bonusCor(jogo, titulo);
     const aluguelAtual = recebivel(aluguel(jogo, titulo, mercado, cor));
-    for (const { nivel, tarifa, imposto } of fornecedores) {
-      const adicional = adicionalConstrucao(titulo.valorCentavos, nivel);
-      const custoUnitario = corrigir(tarifa + adicional, mercado) * (1 + imposto);
+    for (const opcao of fornecedores) {
+      const { nivel } = opcao;
       for (const quantidade of lotes) {
-        const custo = custoUnitario * quantidade;
+        const custo = bruto ? 0 : custoObraBot(ctx, mercado, opcao, titulo.valorCentavos, quantidade);
         if (custo > disponivel || !Number.isSafeInteger(titulo.casas + quantidade)) continue;
         const projetado = { ...titulo };
         alterarCasas(projetado, nivel, quantidade);
-        const aluguelNovo = recebivel(aluguel(jogo, projetado, mercado, cor));
+        const projetadoBruto = aluguel(jogo, projetado, mercado, cor);
+        if (horizonte > 1 && projetadoBruto > caixaRival + credito) continue;
+        const aluguelNovo = recebivel(projetadoBruto);
         const receita = visitasProjetadas === undefined
           ? (aluguelNovo - aluguelAtual) * visitasPorRodada * horizonte
           : (aluguelNovo - aluguelAtual) * visitasProjetadas;
+        if (jogo.configuracao?.liquidarObrasPorCusto) {
+          if (titulo.custoObrasPorNivel) projetado.custoObrasPorNivel = [...titulo.custoObrasPorNivel];
+          const preco = precoServicoCompanhia("CASA", corrigir(opcao.tarifa, mercado), mercado.indice,
+            nivel, titulo.valorCentavos, true, jogo.configuracao).precoUnitario;
+          registrarCustoObra(projetado, nivel, quantidade, preco * quantidade, mercado.indice, jogo.configuracao.percentualCasa);
+        }
         const revenda = jogo.configuracao?.liquidarObrasPorCusto
-          ? Math.min(limiteValorCentavos, corrigir(titulo.valorCentavos +
-            .8 * (custoFisicoDasObras(titulo) + adicional * quantidade) + 1500 * titulo.defesas, mercado)) -
-            valorLiquidacaoPeloCusto(titulo, mercado.indice)
+          ? valorLiquidacaoPeloCusto(projetado, mercado.indice, jogo.configuracao) -
+            valorLiquidacaoPeloCusto(titulo, mercado.indice, jogo.configuracao)
           : patrimonioTitulo(projetado, mercado) - patrimonioTitulo(titulo, mercado);
-        const beneficio = participacao * (receita + revenda) - custo * multiplicadorCusto;
+        // Quando a renda já atingiu o limite cobrável, revenda só ajuda se houver perspectiva de liquidação.
+        if (aluguelNovo <= aluguelAtual && horizonte > 1 && aluguelAtual >= caixaRival) continue;
+        const beneficio = participacao * (receita + revenda) - (bruto ? 0 : custo * multiplicadorCusto);
         if (beneficio > 0) obras.push({ beneficio, acao: { tipo: "CONSTRUIR", tituloId: titulo.id, nivel,
           ...(quantidade > 1 ? { quantidade } : {}) } });
       }

@@ -1,19 +1,23 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { descricoesBots, niveisBot, type AcaoPartida, type EstadoPartida, type JogadorDTO, type NivelBot } from '@core'
 import { adicionarBot, listarBots, listarResponsaveisBot, removerBot } from '../repositories/jogo.ts'
 import { mensagemErro } from '../repositories/http.ts'
 import { escutarJogo } from '../repositories/websocket.ts'
-import { faixasDeForca } from '../forcaBots.ts'
+import { indicacoesBots, outrosBots } from '../forcaBots.ts'
 import { useJogador } from '../stores/jogador.ts'
 
-function FormularioBot({ rotulo, travado, humanos, enviar }: {
+function FormularioBot({ rotulo, travado, humanos, enviar, quantidade }: {
+  quantidade?: number
   rotulo: string
   travado: boolean
   humanos: JogadorDTO[]
   enviar: (nome: string, bot: NivelBot, responsavelBotId?: number) => Promise<boolean>
 }) {
+  const dica = useId()
+  const { competitivos, grupos, dica: contexto } = indicacoesBots(quantidade)
   const [nome, setNome] = useState('')
-  const [nivel, setNivel] = useState<NivelBot>('BASICO')
+  const [nivel, setNivel] = useState<NivelBot>('FOCO_TITULOS')
+  const [mostrarTodos, definirTodos] = useState(false)
   const [responsavel, setResponsavel] = useState<number>()
   const escolhido = humanos.find(({ id }) => id === responsavel)?.id
   async function submeter(evento: FormEvent<HTMLFormElement>) {
@@ -26,10 +30,13 @@ function FormularioBot({ rotulo, travado, humanos, enviar }: {
   return <form onSubmit={(evento) => void submeter(evento)}>
     <div className="campos">
       <label>Nome do bot<input required maxLength={60} value={nome} onChange={(evento) => setNome(evento.target.value)} /></label>
-      <label>Estratégia<select value={nivel} onChange={(evento) => setNivel(evento.target.value as NivelBot)}>
-        {faixasDeForca.map(({ rotulo, niveis }) => <optgroup key={rotulo} label={rotulo}>
+      <label>Estratégia<select aria-describedby={dica} value={nivel} onChange={(evento) => setNivel(evento.target.value as NivelBot)}>
+        {grupos.map(({ rotulo, niveis }) => <optgroup key={rotulo} label={rotulo}>
           {niveis.map((chave) => <option key={chave} value={chave}>{niveisBot[chave]}</option>)}
         </optgroup>)}
+        {mostrarTodos && <optgroup label="Outras estratégias">
+          {outrosBots.map(chave => <option key={chave} value={chave}>{niveisBot[chave]}</option>)}
+        </optgroup>}
       </select></label>
       <label>Executar bot em<select value={escolhido ?? ''} onChange={(evento) =>
         setResponsavel(evento.target.value ? Number(evento.target.value) : undefined)}>
@@ -37,12 +44,20 @@ function FormularioBot({ rotulo, travado, humanos, enviar }: {
         {humanos.map(({ id, nome }) => <option key={id} value={id}>Navegador de {nome}</option>)}
       </select></label>
     </div>
-    <small>{descricoesBots[nivel]}</small>
+    <div id={dica}>
+      <strong>Para competir, escolha {new Intl.ListFormat('pt-BR', { type: 'disjunction' }).format(competitivos.map(bot => niveisBot[bot]))}.</strong>
+      {mostrarTodos && <p>{contexto} Para estimular trocas de cotas, experimente o Negociador.</p>}
+      <div><small>{niveisBot[nivel]} · {descricoesBots[nivel]}</small></div>
+    </div>
+    <label className="check"><input type="checkbox" checked={mostrarTodos} onChange={e => {
+      definirTodos(e.target.checked)
+      if (!e.target.checked && outrosBots.includes(nivel)) setNivel('FOCO_TITULOS')
+    }} />Mostrar todas as estratégias</label>
     <button disabled={travado || !nome.trim()}>{rotulo}</button>
   </form>
 }
 
-export function PrepararBots({ jogoId }: { jogoId: number }) {
+export function PrepararBots({ jogoId, quantidade }: { jogoId: number; quantidade: number }) {
   const [bots, setBots] = useState<JogadorDTO[]>([])
   const [lista, setLista] = useState<{ token: string; jogadores: JogadorDTO[] }>()
   const token = useJogador(({ idJogo, jogador }) => idJogo === jogoId ? jogador?.token : undefined)
@@ -81,7 +96,7 @@ export function PrepararBots({ jogoId }: { jogoId: number }) {
 
   return <details className="registro">
     <summary>Jogadores controlados pelo computador</summary>
-    <FormularioBot rotulo="Adicionar bot" travado={ocupado} humanos={humanos} enviar={(nome, bot, responsavel) => operar(async () => {
+    <FormularioBot quantidade={quantidade} rotulo="Adicionar bot" travado={ocupado} humanos={humanos} enviar={(nome, bot, responsavel) => operar(async () => {
       const adicionado = await adicionarBot(jogoId, nome, bot, responsavel, token)
       leitura.current++
       setBots((atuais) => atuais.some(({ id }) => id === adicionado.id) ? atuais : [...atuais, adicionado])
@@ -116,7 +131,7 @@ export function VotacoesBots({ estado, meuId, travado, executar }: {
   return <details className="registro">
     <summary>Bots e votações</summary>
     <p>A entrada e a saída de bots exigem aprovação de todos os humanos que já estavam na partida quando a proposta foi aberta.</p>
-    <FormularioBot rotulo="Propor entrada" travado={travado} humanos={humanos} enviar={(nome, bot, responsavelBotId) =>
+    <FormularioBot quantidade={estado.configuracao?.quantidade} rotulo="Propor entrada" travado={travado} humanos={humanos} enviar={(nome, bot, responsavelBotId) =>
       executar({ tipo: 'PROPOR_BOT', proposta: { tipo: 'ENTRADA', nome, bot, responsavelBotId } })} />
     {bots.length > 0 && <form onSubmit={async (evento) => {
       evento.preventDefault()

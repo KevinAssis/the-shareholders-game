@@ -974,3 +974,31 @@ details > summary { cursor: pointer; font-weight: 650; }
   pointer-events: none;
   > div { background: #30333b; color: white; border-radius: 0.5rem; padding: 0.6rem 0.8rem; box-shadow: 0 2px 8px #0004; }
 }
+
+.busca-configuracoes { display: grid; gap: 1rem; }
+.busca-configuracoes-campo { display: grid; gap: .35rem; max-width: 36rem; font-weight: 600; }
+.campos-configuracao-partida > details { border: 1px solid var(--borda); border-radius: .65rem; padding: .75rem 1rem; background: var(--campo); }
+.campos-configuracao-partida > details > summary { font-weight: 700; cursor: pointer; padding: .2rem 0; }
+.campos-configuracao-partida > details[open] > summary { margin-bottom: .75rem; }
+.busca-correspondente { outline: 2px solid var(--cor-destaque); outline-offset: 3px; border-radius: .3rem; }
+.busca-secundaria { opacity: .5; }
+.formulas-configuracao { display: grid; gap: .5rem; margin-block: .8rem; padding: .8rem; border: 1px solid var(--borda); border-radius: .5rem; }
+.formulas-configuracao h4, .formulas-configuracao p { margin: 0; }
+.formula-configuracao { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.formula-configuracao input[type="number"] { max-width: 12rem; }
+.busca-configuracoes > header h3 { margin: 0; font-size: 1.15rem; }
+.busca-configuracoes > header p { margin: .35rem 0 0; color: var(--texto-painel); }
+.navegacao-configuracoes { display: flex; gap: .4rem; flex-wrap: wrap; }
+.navegacao-configuracoes a { display: inline-block; padding: .35rem .65rem; border: 1px solid var(--borda); border-radius: 1rem; color: var(--texto-painel); font-size: .84rem; text-decoration: none; }
+.navegacao-configuracoes a:hover, .navegacao-configuracoes a:focus-visible { outline: 2px solid var(--cor-destaque); }
+.busca-configuracoes [hidden] { display: none !important; }
+@media (max-width: 600px) {
+  .navegacao-configuracoes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .navegacao-configuracoes a { border-radius: .5rem; text-align: center; }
+  .campos-configuracao-partida > details { padding: .7rem; }
+}
+.entrada-monetaria { display: block; position: relative; min-width: 0; }
+.entrada-monetaria input { width: 100%; height: 2.65rem; padding-right: 1.8rem; padding-top: .9rem; padding-bottom: .1rem; }
+.entrada-monetaria-conversao { position: absolute; right: 1.8rem; top: .05rem; max-width: calc(100% - 2rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .69rem; line-height: 1; color: var(--texto-painel); pointer-events: none; }
+.indicador-nivel-3 { border: 1px solid var(--borda); border-radius: .5rem; padding: .65rem .75rem; background: var(--papel); font-size: .9rem; }
+.indicador-nivel-3 p { margin: .3rem 0; }

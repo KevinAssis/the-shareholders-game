@@ -1,11 +1,11 @@
 import { tiposAcoesHibrido as tipos } from "@core";
-import { adicionalConstrucao, companhiasComCompraDireta, cotasDoTitulo, limiteValorCentavos, niveisCasas, saldoInicialDaPartida, valorFianca, type AcaoPartida, type Titulo } from "@core";
+import { companhiasComCompraDireta, cotasDoTitulo, limiteValorCentavos, niveisCasas, saldoInicialDaPartida, valorFianca, type AcaoPartida, type Titulo } from "@core";
 import { catalogo } from "../catalogo.ts";
 import { rodadaParaCandidatura } from "./olimpiadas.ts";
 import { saldoDisponivel } from "../partida/carteira.ts";
 import { geografico, subtipo, type ContextoPartida } from "../partida/estado.ts";
-import { corrigir, economia, patrimonioTitulo, taxaImposto } from "./economia.ts";
-import { avaliarObras, orcamentosConstrucao } from "./retornoBot.ts";
+import { economia, patrimonioTitulo, taxaImposto } from "./economia.ts";
+import { avaliarObras, custoObraBot, orcamentosConstrucao } from "./retornoBot.ts";
 import { ordemVisivel, podeNegociar, precoOrdem, referenciaOrdem } from "./mercado.ts";
 import { direcoes } from "./movimento.ts";
 import { rotaPorValorEsperado } from "./rotaBot.ts";
@@ -87,7 +87,7 @@ export function opcoes(ctx: ContextoPartida, economicas: boolean, foraDoTurno = 
       }
     }
   }
-  const ordens = jogo.ordens ?? [];
+  const ordens = (jogo.ordens ?? []).filter(o => !o.troca);
   const minhas = ordens.filter((ordem) => ordem.autorId === jogador.id);
   for (const ordem of minhas) lista.push({ acao: { tipo: "CANCELAR_ORDEM", ordemId: ordem.id },
     alvo: titulos.get(ordem.tituloId ?? ordem.companhiaId ?? 0), preco: precoOrdem(jogo, ordem, mercado, titulos), quantidade: ordem.quantidade });
@@ -135,12 +135,13 @@ export function opcoes(ctx: ContextoPartida, economicas: boolean, foraDoTurno = 
     }
     if (!foraDoTurno && alvo.jogadorId === jogador.id && geografico(alvo) && saldo > 0) {
       if (obrasEmLote) {
-        for (const { nivel, tarifa, imposto } of orcamentos) {
-          const unitario = corrigir(tarifa + adicionalConstrucao(alvo.valorCentavos, nivel), mercado) * (1 + imposto);
+        for (const opcao of orcamentos) {
+          const { nivel } = opcao;
           for (const quantidade of [1, 2, 3, 5]) {
-            if (quantidade * unitario > saldo || !Number.isSafeInteger(alvo.casas + quantidade)) continue;
+            const preco = custoObraBot(ctx, mercado, opcao, alvo.valorCentavos, quantidade);
+            if (preco > saldo || !Number.isSafeInteger(alvo.casas + quantidade)) continue;
             lista.push({ acao: { tipo: "CONSTRUIR", tituloId: alvo.id, nivel, quantidade },
-              alvo, preco: quantidade * unitario, quantidade, variante: nivel / 5 });
+              alvo, preco, quantidade, variante: nivel / 5 });
           }
         }
       } else {
@@ -226,13 +227,13 @@ export function descrever(ctx: ContextoPartida, lista: readonly Opcao[], vizinho
 }
 
 export function opcoesHibridas(ctx: ContextoPartida, lista: Opcao[],
-  { rotaEconomica, opcoesEmLote, variasOpcoes }: { rotaEconomica: boolean; opcoesEmLote: boolean; variasOpcoes: boolean }): Opcao[] {
+  { rotaEconomica, opcoesEmLote, variasOpcoes, reservado = 0, reserva = .15, horizonte }: { rotaEconomica: boolean; opcoesEmLote: boolean; variasOpcoes: boolean; reservado?: number; reserva?: number; horizonte?: number }): Opcao[] {
   const { jogo, carteira } = ctx;
-  const caixa = carteira.saldoCentavos - .15 * saldoInicialDaPartida(jogo.configuracao);
+  const caixa = carteira.saldoCentavos - reservado - reserva * saldoInicialDaPartida(jogo.configuracao);
   if (rotaEconomica && jogo.turno?.fase === "CAMINHO") return [{ acao: rotaPorValorEsperado(ctx, caixa) }];
   if (!lista.some(({ acao }) => acao.tipo === "CONSTRUIR")) return lista;
 
-  const escolhas = avaliarObras(ctx, economia(jogo), caixa, opcoesEmLote ? { lotes: [1, 2, 3, 5] } : undefined)
+  const escolhas = avaliarObras(ctx, economia(jogo), caixa, opcoesEmLote ? { lotes: [1, 2, 3, 5], horizonte } : undefined)
     .slice(0, variasOpcoes ? 3 : 1);
   if (!opcoesEmLote && !variasOpcoes) {
     const obra = escolhas[0]?.acao;

@@ -23,7 +23,8 @@ export function validarRegra(jogo: JogoRecord, regra?: MudancaRegra): MudancaReg
       const config = jogo.configuracao ?? configuracaoPadrao;
       const minimo = regra.campo === "limiteInflacao" ? Math.max(0, config.metaInflacao) : definicao.minimo;
       const maximo = regra.campo === "metaInflacao" ? config.limiteInflacao : definicao.maximo ?? Infinity;
-      conferirNumero(regra.valor, minimo, maximo, definicao.unidade !== "%");
+      conferirNumero(regra.valor, minimo, maximo, definicao.unidade !== "%" &&
+        !["baseAluguelExponencial", "baseAluguelLogaritmico", "multiplicadorNiveisAluguel"].includes(regra.campo));
       return { tipo: "NUMERO", campo: regra.campo, valor: regra.valor };
     }
     case "OPCAO":
@@ -88,6 +89,21 @@ export function regraAnterior(jogo: JogoRecord, regra: MudancaRegra): MudancaReg
 
 export function aplicarRegra(ctx: ContextoPartida, regra: MudancaRegra): void {
   const { jogo, agora } = ctx;
+  if (["TITULO", "ALUGUEL", "NIVEIS_ATAQUE", "MERCADO", "CASAS_DO_BANCO", "IMPOSTOS"].includes(regra.tipo) ||
+      (regra.tipo === "NUMERO" && ["cotasParaBalcao", "fatorNiveisAtaque", "percentualAluguel", "percentualCasa",
+        "percentualDefesa", "precoAtaquePorNivelCentavos", "baseAluguelExponencial", "baseAluguelLogaritmico",
+        "multiplicadorNiveisAluguel"].includes(regra.campo))) {
+    for (const bot of jogo.jogadores) {
+      if (!bot.bot) continue;
+      // Só o autor retira suas próprias ofertas no próximo passo. Ignora propostas recebidas.
+      bot.revisarOrdensBot = (jogo.ordens ?? []).filter(o => o.autorId === bot.id &&
+        (o.troca || (o.produto === "COTA" && o.lado === "COMPRA") ||
+          ["CASA", "ATAQUE", "DEFESA"].includes(o.produto))).map(o => o.id);
+      delete bot.testesPrecoBot;
+      if (bot.negociacoesBot) bot.negociacoesBot = bot.negociacoesBot.filter(n => n.tipo === "ACEITE" || n.tipo === "RECUSA");
+    }
+    delete jogo.precosBots;
+  }
   if (regra.tipo === "TITULO") {
     tituloPorId(jogo, regra.tituloId)[regra.campo] = regra.campo === "repasse" ? regra.valor / 100 : regra.valor;
     if (regra.campo === "valorCentavos") jogo.revisaoMapa = (jogo.revisaoMapa ?? jogo.titulos[0]?.id ?? 0) + 1;

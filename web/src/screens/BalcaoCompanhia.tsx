@@ -8,6 +8,7 @@ import type { CatalogoSelecao } from './ListaTitulos.tsx'
 import { EscolherModalidadeSeguro } from './ModalidadeSeguro.tsx'
 
 interface DadosBalcao {
+  configuracao?: Configuracao
   companhia: Titulo
   tipo: SubtipoTitulo
   indice: number
@@ -19,7 +20,7 @@ interface DadosBalcao {
 
 const servicos = Object.keys(servicosDeCompanhia) as ServicoCompanhia[]
 
-function Servicos({ companhia: companhiaInicial, indice, travado, executar, compraDireta, opcoes, propriedades, bases,
+function Servicos({ companhia: companhiaInicial, indice, travado, executar, compraDireta, opcoes, propriedades, bases, configuracao,
   agencias, resumo, catalogo }: DadosBalcao & {
   opcoes: ServicoCompanhia[]
   propriedades: Titulo[]
@@ -41,7 +42,7 @@ function Servicos({ companhia: companhiaInicial, indice, travado, executar, comp
     produto !== 'DEMOLICAO' || contagemCasas(titulo)[nivel - 1] > 0) : []
   const imovel = imoveis.length === 1 ? imoveis[0] : imoveis.find(({ id }) => id === Number(alvo))
   const tarifaAtual = Math.round((companhia.taxaCentavos ?? servicosDeCompanhia[produto].tarifaPadrao) * indice)
-  const preco = precoServicoCompanhia(produto, tarifaAtual, indice, nivel, imovel?.valorCentavos ?? 0, true)
+  const preco = precoServicoCompanhia(produto, tarifaAtual, indice, nivel, imovel?.valorCentavos ?? 0, true, configuracao)
 
   function comprar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -76,7 +77,7 @@ function Servicos({ companhia: companhiaInicial, indice, travado, executar, comp
   </details>
 }
 
-export function DefesasDoBanco({ agencias, propriedade, ...dados }: Pick<DadosBalcao, 'indice' | 'travado' | 'executar' | 'catalogo'> & {
+export function DefesasDoBanco({ agencias, propriedade, ...dados }: Pick<DadosBalcao, 'indice' | 'travado' | 'executar' | 'catalogo' | 'configuracao'> & {
   agencias: Titulo[]
   propriedade: Titulo
   bases: Map<number, TituloBase>

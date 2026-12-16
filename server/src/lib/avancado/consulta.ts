@@ -4,10 +4,10 @@ import { comJurosPendentes } from "../partida/carteira.ts";
 import { geografico, jogoDoJogador, subtipo } from "../partida/estado.ts";
 import { titulosEmRiscoDeMulta } from "./antimonopolio.ts";
 import { cotacaoPassagemNoBalcao } from "./balcao.ts";
-import { aluguel, bonusCor, corrigir, economia, patrimonioTitulo, saldoDoTesouroSocial } from "./economia.ts";
+import { aluguel, bonusCor, corrigir, economia, patrimonioTitulo, taxaImposto, saldoDoTesouroSocial } from "./economia.ts";
 import { rodadaParaCandidatura } from "./olimpiadas.ts";
 import { patrimonios } from "./governo.ts";
-import { nivelDaOrdem, ordemVisivel, podeNegociar, precoJusto, precoNoBalcaoDaOrdem, precoOrdem, referenciaOrdem, rodadaElegivelMulta } from "./mercado.ts";
+import { custoTroca, nivelDaOrdem, ordemVisivel, podeNegociar, precoJusto, precoNoBalcaoDaOrdem, precoOrdem, referenciaOrdem, rodadaElegivelMulta } from "./mercado.ts";
 import { preview } from "./movimento.ts";
 import { acoesDaVisita } from "./visita.ts";
 
@@ -62,12 +62,16 @@ export function negocios(jogo: JogoRecord, jogador: JogadorRecord, desde?: numbe
     dimensoes: jogo.dimensoes,
     cotacoes: jogo.titulos.map((titulo) => {
       const cor = bonusCor(jogo, titulo, contagens);
-      return { tituloId: titulo.id, valorCentavos: patrimonioTitulo(titulo, mercado), bonusCor: cor,
+      return { tituloId: titulo.id, impostoCotas: taxaImposto(atualizado, "COTAS", titulo), valorCentavos: patrimonioTitulo(titulo, mercado), bonusCor: cor,
         taxaCentavos: corrigir(titulo.taxaCentavos ?? 0, mercado), aluguelCentavos: aluguel(jogo, titulo, mercado, cor) };
     }),
     patrimonios: patrimonios(atualizado),
     ordens: (jogo.ordens ?? []).filter((ordem) => ordemVisivel(ordem, jogador.id))
       .map((ordem) => {
+        if (ordem.troca) return { ...ordem, impostosTroca: {
+          autor: custoTroca(atualizado, titulos.get(ordem.troca.tituloId)!, ordem.troca.quantidade, mercado).imposto,
+          destinatario: custoTroca(atualizado, titulos.get(ordem.tituloId!)!, ordem.quantidade, mercado).imposto,
+        }, podeNegociar: podeNegociar(contexto, ordem, propriedades, mercado, titulos) };
         const referencia = referenciaOrdem(atualizado, ordem, mercado, titulos);
         const precoAtualCentavos = precoOrdem(atualizado, ordem, mercado, titulos);
         return { ...ordem, nivelCasa: nivelDaOrdem(jogo, ordem, titulos), justo: precoJusto(atualizado, ordem, referencia, precoAtualCentavos),

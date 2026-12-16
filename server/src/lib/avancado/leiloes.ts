@@ -45,6 +45,9 @@ export function fecharLeilao(ctx: ContextoPartida): void {
   jogo.resultadoLeilao = { tituloId: leilao.tituloId, rodada: leilao.rodada };
   const titulo = jogo.titulos.find(({ id }) => id === leilao.tituloId);
   if (titulo?.jogadorId !== null) return;
+  // Apenas o resultado público. Lances perdedores e lances ainda fechados ficam fora da memória.
+  const resultado: { rodada: number; vencedor?: number; proporcao: number } = { rodada: leilao.rodada, proporcao: 1 };
+  jogo.leiloesAnteriores = [...(jogo.leiloesAnteriores ?? []).slice(-11), resultado];
   for (const lance of leilao.lances.sort((a, b) => b.valorCentavos - a.valorCentavos)) {
     if (!jogo.jogadores.some(({ id }) => id === lance.jogadorId)) continue;
     const vencedor = contextoPara(ctx, lance.jogadorId);
@@ -56,6 +59,8 @@ export function fecharLeilao(ctx: ContextoPartida): void {
     registrarInvestimento(vencedor, titulo, lance.valorCentavos + imposto);
     jogo.resultadoLeilao.vencedorId = lance.jogadorId;
     jogo.resultadoLeilao.valorCentavos = lance.valorCentavos;
+    resultado.vencedor = lance.jogadorId;
+    resultado.proporcao = lance.valorCentavos / leilao.minimoCentavos;
     break;
   }
 }

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { EntradaMonetaria } from './EntradaMonetaria.tsx'
 import { bloqueiaCasasDoBancoPorCompanhia, camposDeTitulo, configuracaoPadrao, periodosJuros, regrasDeTitulo, regrasMercadoPadrao,
   regrasNumericas, regrasBooleanas, modosNiveisAtaque, valorRegraDeTitulo, type AcaoPartida,
   type CampoRegraBooleana, type CampoRegraDeTitulo, type CampoRegraNumerica, type Configuracao, type ImpostosConfigurados,
@@ -10,6 +11,7 @@ import { DiferencasImpostos } from './ResumoVotoRegra.tsx'
 import { diferencasImpostos } from './diferencasImpostos.ts'
 
 const numeros = Object.keys(regrasNumericas) as CampoRegraNumerica[]
+const precos: CampoRegraNumerica[] = ['percentualAluguel', 'baseAluguelExponencial', 'baseAluguelLogaritmico', 'multiplicadorNiveisAluguel', 'percentualCasa', 'percentualDefesa', 'precoAtaquePorNivelCentavos', 'tarifaMaisUmCentavos', 'tarifaMenosUmCentavos', 'bonusInicioCentavos']
 const booleanas = Object.keys(regrasBooleanas) as CampoRegraBooleana[]
 type Opcao = CampoRegraNumerica | CampoRegraBooleana | 'NIVEIS_ATAQUE' | 'ALUGUEL' | 'PERIODICIDADE' | 'MERCADO' | 'CASAS_DO_BANCO' | 'IMPOSTOS' | 'TITULO' | 'BENEFICIO_SOCIAL'
 
@@ -25,6 +27,7 @@ export function ProporRegra({ config, titulos, bases, travado, executar }: {
   const [impostos, setImpostos] = useState<ImpostosConfigurados>(config.impostos ?? {})
   const [mercado, setMercado] = useState<RegrasMercado>()
   const [termo, setTermo] = useState('')
+  const [buscaRegra, setBuscaRegra] = useState('')
   const [tituloId, setTituloId] = useState<number>()
   const [campoTitulo, setCampoTitulo] = useState<CampoRegraDeTitulo>('valorCentavos')
   const titulo = tituloId === undefined ? undefined : titulos.find(({ id }) => id === tituloId)
@@ -43,10 +46,14 @@ export function ProporRegra({ config, titulos, bases, travado, executar }: {
     (item.id === tituloId || rotuloTitulo(item).toLocaleLowerCase('pt-BR').includes(termo.trim().toLocaleLowerCase('pt-BR')))).slice(0, 60) : []
   if (porTitulo && titulo && camposDisponiveis(titulo).length && !opcoesTitulo.includes(titulo)) opcoesTitulo.unshift(titulo)
   const definicao = opcao in regrasNumericas ? regrasNumericas[opcao as CampoRegraNumerica] : undefined
+  const EntradaNumero = definicao?.unidade === 'centavos' ? EntradaMonetaria : 'input'
+  const EntradaTitulo = campoTitulo === 'repasse' ? 'input' : EntradaMonetaria
   const campoBooleano = booleanas.find((campo) => campo === opcao)
-  const numero = Number(valor)
+  const numero = Number(valor.replace(',', '.'))
   const atualTitulo = titulo && valorRegraDeTitulo(titulo, campoTitulo, bases.get(titulo.tituloBaseId))
-  const atualNumero = config[opcao as CampoRegraNumerica] ?? configuracaoPadrao[opcao as CampoRegraNumerica]
+  const padraoNumero = opcao === 'baseAluguelExponencial' ? 1.75 : opcao === 'baseAluguelLogaritmico' ? Math.E : opcao === 'multiplicadorNiveisAluguel' ? 0 : undefined
+  const atualNumero = config[opcao as CampoRegraNumerica] ?? configuracaoPadrao[opcao as CampoRegraNumerica] ?? padraoNumero
+  const formulaLegada = ['percentualCasa', 'percentualDefesa', 'precoAtaquePorNivelCentavos'].includes(opcao) && atualNumero === undefined
   const impostosMudaram = opcao === 'IMPOSTOS' && diferencasImpostos(config.impostos, impostos).length > 0
   const mercadoAtual = config.mercado ?? regrasMercadoPadrao
   const mercadoMudou = mercado && (mercado.prioridade !== mercadoAtual.prioridade || mercado.preco !== mercadoAtual.preco)
@@ -85,7 +92,18 @@ export function ProporRegra({ config, titulos, bases, travado, executar }: {
     }
   }
 
+  const combinar = (nome: string) => nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .includes(combinarBusca)
+  const combinarBusca = buscaRegra.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  const especiais: [Opcao, string][] = [
+    ['ALUGUEL', 'Fórmula do aluguel'], ['PERIODICIDADE', 'Periodicidade dos juros'],
+    ['MERCADO', 'Negociação automática no mercado'], ['CASAS_DO_BANCO', 'Construção pelo banco nos níveis com dono'],
+    ['IMPOSTOS', 'Alíquotas de imposto'], ['NIVEIS_ATAQUE', 'Comparação de níveis no combate'],
+    ['BENEFICIO_SOCIAL', 'Benefício social'], ['TITULO', 'Valor-base, tarifa ou repasse de um título'],
+  ]
+  const manter = (chave: Opcao, nome: string) => chave === opcao || combinar(nome)
   return <form onSubmit={(e) => void enviar(e)}>
+    <label>Pesquisar regra<input type="search" value={buscaRegra} onChange={e => setBuscaRegra(e.target.value)} placeholder="Ex.: aluguel, juros, ataques" /></label>
     <label>Regra da proposta<select value={opcao} onChange={(e) => {
       setOpcao(e.target.value as Opcao)
       setValor('')
@@ -94,16 +112,10 @@ export function ProporRegra({ config, titulos, bases, travado, executar }: {
       setTituloId(undefined)
       setTermo('')
     }}>
-      <option value="ALUGUEL">Fórmula do aluguel</option>
-      <option value="PERIODICIDADE">Periodicidade dos juros</option>
-      <option value="MERCADO">Negociação automática no mercado</option>
-      <option value="CASAS_DO_BANCO">Construção pelo banco nos níveis com dono</option>
-      <option value="IMPOSTOS">Alíquotas de imposto</option>
-      <option value="NIVEIS_ATAQUE">Comparação de níveis no combate</option>
-      {booleanas.map((campo) => <option key={campo} value={campo}>{regrasBooleanas[campo]}</option>)}
-      {numeros.map((campo) => <option key={campo} value={campo}>{regrasNumericas[campo].nome}</option>)}
-      <option value="BENEFICIO_SOCIAL">Benefício social</option>
-      <option value="TITULO">Valor-base, tarifa ou repasse de um título</option>
+      <optgroup label="Fórmulas e regras gerais">{especiais.filter(([chave, nome]) => manter(chave, nome)).map(([chave, nome]) => <option key={chave} value={chave}>{nome}</option>)}</optgroup>
+      <optgroup label="Opções">{booleanas.filter(campo => manter(campo, regrasBooleanas[campo])).map((campo) => <option key={campo} value={campo}>{regrasBooleanas[campo]}</option>)}</optgroup>
+      <optgroup label="Preços e aluguéis">{precos.filter(campo => manter(campo, regrasNumericas[campo].nome)).map(campo => <option key={campo} value={campo}>{regrasNumericas[campo].nome}</option>)}</optgroup>
+      <optgroup label="Valores e limites">{numeros.filter(campo => !precos.includes(campo) && manter(campo, regrasNumericas[campo].nome)).map((campo) => <option key={campo} value={campo}>{regrasNumericas[campo].nome}</option>)}</optgroup>
     </select></label>
     {campoBooleano && <>
       <p>Em vigor · {config[campoBooleano] ? 'Ativada' : 'Desativada'}</p>
@@ -120,16 +132,23 @@ export function ProporRegra({ config, titulos, bases, travado, executar }: {
         <option key={modo} value={modo} disabled={modo === (config.regraNiveisAtaque ?? 'IGNORAR')}>{nome}</option>)}
     </select></label>}
     {definicao && <>
-      <p>Em vigor · {definicao.unidade === 'centavos' ? dinheiro(atualNumero ?? 0) : `${numeroDePainel(atualNumero ?? 0)} ${definicao.unidade}`}</p>
+      <p>Em vigor · {formulaLegada ? 'Fórmula anterior' : definicao.unidade === 'centavos' ? dinheiro(atualNumero ?? 0) : `${numeroDePainel(atualNumero ?? (opcao === 'percentualAluguel' ? 10 : 0))} ${definicao.unidade}`}</p>
       {opcao === 'segundosPorTurno' && <p>Vale a partir do próximo turno. Zero desativa o relógio.</p>}
       {opcao === 'cotasParaBalcao' && <p>Zero desativa o acesso por cotas.</p>}
       {opcao === 'intervaloOlimpiadas' && <p>Zero desativa as próximas edições. Mudanças nas Olimpíadas valem a partir da rodada seguinte.</p>}
       {opcao === 'bonusInicioCentavos' && <p>O novo valor-base vale para as próximas passagens pelo Início após a aprovação. Zero desativa o bônus.</p>}
-      <label>Novo valor ({definicao.unidade})<input type="number" required value={valor} onChange={(e) => setValor(e.target.value)}
+      <label>Novo valor ({definicao.unidade})<EntradaNumero key={opcao} type={['baseAluguelExponencial', 'baseAluguelLogaritmico', 'multiplicadorNiveisAluguel'].includes(opcao) ? 'text' : 'number'} inputMode="decimal" required value={valor} onChange={(e) => {
+        const novo = e.target.value
+        if (['baseAluguelExponencial', 'baseAluguelLogaritmico', 'multiplicadorNiveisAluguel'].includes(opcao)) {
+          const n = Number(novo.replace(',', '.'))
+          const valido = /^\d+(?:[.,]\d*)?$/.test(novo) && n >= definicao.minimo && n <= (definicao.maximo ?? Infinity)
+          e.target.setCustomValidity(valido ? '' : `Informe um número entre ${definicao.minimo} e ${definicao.maximo}.`)
+        }
+        setValor(novo)
+      }}
         min={opcao === 'limiteInflacao' ? Math.max(config.metaInflacao, 0) : definicao.minimo}
         max={opcao === 'metaInflacao' ? config.limiteInflacao : definicao.maximo}
-        step={definicao.unidade === '%' ? 'any' : 1} /></label>
-      {definicao.unidade === 'centavos' && !!valor && <p>{dinheiro(numero)} antes do índice de preços.</p>}
+        step={definicao.unidade === '%' || ['baseAluguelExponencial', 'baseAluguelLogaritmico', 'multiplicadorNiveisAluguel'].includes(opcao) ? 'any' : 1} /></label>
     </>}
     {opcao === 'ALUGUEL' && <>
       <p>Em vigor · {config.aluguel === 'EXPONENCIAL' ? 'Exponencial' : 'Logarítmica'}</p>
@@ -182,10 +201,9 @@ export function ProporRegra({ config, titulos, bases, travado, executar }: {
         <p>Em vigor · {atualTitulo === undefined ? 'Padrão do jogo' :
           campoTitulo === 'repasse' ? `${numeroDePainel(atualTitulo)}%` : dinheiro(atualTitulo)}</p>
         {social && <p>O banco paga o benefício quando alguém termina o movimento nesta casa. O valor-base é corrigido pelo índice de preços.</p>}
-        <label>Novo valor ({regrasDeTitulo[campoTitulo].unidade})<input type="number" required value={valor}
+        <label>Novo valor ({regrasDeTitulo[campoTitulo].unidade})<EntradaTitulo type="number" required value={valor}
           onChange={(e) => setValor(e.target.value)} min="0" max={regrasDeTitulo[campoTitulo].maximo}
           step={campoTitulo === 'repasse' ? 'any' : 1} /></label>
-        {campoTitulo !== 'repasse' && !!valor && <p>{dinheiro(numero)} de valor-base, antes do índice de preços.</p>}
       </>}
     </>}
     <button disabled={travado || !podeEnviar}>Enviar proposta</button>

@@ -2,6 +2,7 @@ import { validarConfiguracao } from "../../lib/avancado/configuracao.ts";
 import { gerarGrades } from "../../lib/avancado/grade.ts";
 import { AcaoInvalida } from "../../lib/partida/estado.ts";
 import { Router } from "express";
+import { precosNovos } from "@core";
 import type { JogoRecord } from "../../types.ts";
 import { gerarPropostas } from "../../lib/tabuleiro.ts";
 import { configuracaoPadraoDoServidor, saveJogo } from "../../storage.ts";
@@ -20,9 +21,11 @@ export function criarJogoRouter(ctx: RouteContext): Router {
     let configuracao;
     try {
       if (req.body?.usarPadrao === true) {
-        configuracao = validarConfiguracao({ ...configuracaoPadraoDoServidor(ctx.state), ...req.body.configuracao }, 0);
+        const preferencias = configuracaoPadraoDoServidor(ctx.state);
+        const definidos = (dados: object | undefined) => Object.fromEntries(Object.entries(dados ?? {}).filter(([, valor]) => valor !== undefined));
+        configuracao = validarConfiguracao({ ...precosNovos, ...definidos(preferencias), ...definidos(req.body.configuracao) }, 0);
       } else if (req.body?.configuracao !== undefined) {
-        configuracao = validarConfiguracao(req.body.configuracao, 0);
+        configuracao = validarConfiguracao({ ...precosNovos, ...req.body.configuracao }, 0);
       }
     } catch (error) {
       if (!(error instanceof AcaoInvalida)) throw error;

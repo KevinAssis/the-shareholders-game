@@ -1,7 +1,7 @@
 import { BotaoPreferencias } from '../preferencias/BotaoPreferencias.tsx'
 import { useEffect, useState, type FormEvent } from 'react'
 import { niveisBot, type Jogo } from '@core'
-import { faixasDeForca } from '../forcaBots.ts'
+import { indicacoesBots } from '../forcaBots.ts'
 import { configuracaoPadraoServidor, criar, enderecoEspectador, excluir, getById, listarTodos } from '../repositories/jogo.ts'
 import { HttpError, mensagemErro } from '../repositories/http.ts'
 import { CHAVE_JOGO, useJogo } from '../stores/jogo.ts'
@@ -111,10 +111,10 @@ export default function ListaJogos() {
           <button className="primario" disabled={criando || carregando || !nome.trim()}>{criando ? 'Criando…' : 'Criar partida'}</button>
         </form>
         <aside className="forca-bots" aria-labelledby="forca-bots-titulo">
-          <h3 id="forca-bots-titulo">Força aproximada dos bots</h3>
-          <p>Do mais forte ao mais simples. A ordem pode variar com as regras e os adversários.</p>
+          <h3 id="forca-bots-titulo">Bots para completar a mesa</h3>
+          <p>Combine estratégias conforme o tamanho do mapa e o tipo de disputa que você quer.</p>
           <ol>
-            {faixasDeForca.map(({ rotulo, niveis }) => <li key={rotulo}>
+            {indicacoesBots(quantidade).grupos.map(({ rotulo, niveis }) => <li key={rotulo}>
               <strong>{niveis.map((nivel) => niveisBot[nivel]).join(', ')}</strong>
               <span>{rotulo}</span>
             </li>)}
