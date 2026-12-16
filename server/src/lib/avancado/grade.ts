@@ -6,7 +6,7 @@ import { gerarCoresDeGrupos } from "../coresTitulos.ts";
 import { cidades, especiais } from "../catalogo.ts";
 import { sortear } from "./configuracao.ts";
 import { espacarTitulos } from "./distribuicaoTitulos.ts";
-import { escolherMalha, sortearContorno, sortearMalha } from "./malha.ts";
+import { escolherMalha, sortearCircuitoSinuoso, sortearContorno, sortearMalha } from "./malha.ts";
 
 export function amostra<T>(lista: readonly T[], n: number): T[] {
   const trocas = new Map<number, number>();
@@ -32,7 +32,8 @@ export function gerarGrades(config: Configuracao): GradeProposta[] {
   const candidatas: { largura: number; altura: number; vagas: number }[] = [];
   const malha = config.malha ?? preferenciasMalhaPadrao;
   const contorno = malha.modelo === "contorno";
-  const tamanhoPerfil = contorno ? 170 : 100;
+  const sinuoso = malha.modelo === "sinuoso";
+  const tamanhoPerfil = sinuoso ? 190 : contorno ? 170 : 100;
   const percentualArea = tamanhoPerfil + (config.espacoExtra ?? configuracaoPadrao.espacoExtra);
   const ladoMinimo = Math.max(Math.ceil(Math.sqrt(config.quantidade / 0.7)), Math.ceil(1 / (config.proporcao - 1)));
   const limite = Math.ceil((ladoMinimo + 1) * Math.sqrt(percentualArea / 100)) + 2;
@@ -57,9 +58,18 @@ export function gerarGrades(config: Configuracao): GradeProposta[] {
   return Array.from({ length: config.propostas }, (_, i) => {
     const { largura, altura } = opcoes[i % opcoes.length];
     const { quantidade } = config;
-    const base = preencherGrade(largura, altura, quantidade);
-    const alternativas = [base];
-    if (orientar) {
+    const alternativas: Celula[][] = [];
+    if (sinuoso) {
+      for (let j = 0; j < tentativas; j++) {
+        const vertical = j % 2 === 1;
+        const circuito = vertical ? sortearCircuitoSinuoso(altura, largura, quantidade, malha)
+          .map(({ posX, posY }) => ({ posX: posY, posY: posX })) : sortearCircuitoSinuoso(largura, altura, quantidade, malha);
+        if (circuito.length === quantidade) alternativas.push(circuito);
+      }
+    } else {
+      alternativas.push(preencherGrade(largura, altura, quantidade));
+    }
+    if (!sinuoso && orientar) {
       for (let j = 1; j < tentativas; j++) {
         if (contorno) {
           const livre = sortearContorno(largura, altura, quantidade, malha);
@@ -74,7 +84,8 @@ export function gerarGrades(config: Configuracao): GradeProposta[] {
         }
       }
     }
-    const celulas = orientar ? escolherMalha(largura, altura, alternativas, malha) : base;
+    const celulas = alternativas.length > 1 ? escolherMalha(largura, altura, alternativas, malha)
+      : alternativas[0] ?? preencherGrade(largura, altura, quantidade);
     celulas.sort((a, b) => a.posY - b.posY || a.posX - b.posX);
     return { id: i + 1, largura, altura, celulas };
   });
@@ -154,6 +165,7 @@ const sincronizadas: CompanhiaComNivel[] = ["MATERIAIS", "CONSTRUCAO", "ATAQUE",
 const companhias = especiais.filter((base) => base.tipo === "COMPANHIA");
 const inicio = especiais.find((base) => "subtipo" in base && base.subtipo === "INICIO")!;
 const detencao = especiais.find((base) => "subtipo" in base && base.subtipo === "DETENCAO")!;
+const bancoPrivado = companhia("BENEFICIO_SOCIAL");
 
 interface Empresa { base: TituloBase; nivel?: number; faces?: number }
 
@@ -247,7 +259,47 @@ export function selecionarTitulos(config: Configuracao, grade: GradeProposta, jo
   while (grupo.length < config.quantidade - 1) grupo.push({ base: detencao });
   let modelos = [{ base: inicio }, ...amostra(grupo, grupo.length)];
   let posicoes = grade.celulas;
-  if (config.especiaisNosBecos === "priorizar" || config.especiaisNosBecos === "evitar") {
+  if (config.especiaisNosCruzamentos) {
+    const vizinhas = adjacencias(posicoes);
+    const indices = posicoes.map((_, i) => i);
+    const vagas = amostra(indices, indices.length);
+    const grau = (i: number) => vizinhas[i].length;
+    const cruzamento = (i: number) => grau(i) >= 3;
+    const valeParaPrioridade = (base: TituloBase) => base === inicio || base === detencao || base === bancoPrivado;
+    const posInicio = vagas.find(cruzamento) ?? vagas.find((i) => grau(i) >= 2) ?? vagas[0];
+    const distancias = new Int32Array(vagas.length).fill(-1);
+    distancias[posInicio] = 0;
+    const fila = [posInicio];
+    for (const atual of fila) {
+      for (const vizinha of vizinhas[atual]) {
+        if (distancias[vizinha] >= 0) continue;
+        distancias[vizinha] = distancias[atual] + 1;
+        fila.push(vizinha);
+      }
+    }
+    const porCruzamento = (a: number, b: number) => Number(cruzamento(b)) - Number(cruzamento(a));
+    const porBeco = (a: number, b: number) => Number(grau(a) === 1) - Number(grau(b) === 1);
+    const alcance = (i: number) => distancias[i] < 0 ? Number.MAX_SAFE_INTEGER : distancias[i];
+    const detencoes = modelos.filter(({ base }) => base === detencao);
+    const bancos = modelos.filter(({ base }) => base === bancoPrivado);
+    const posDetencao = vagas.filter((i) => i !== posInicio)
+      .sort((a, b) => porCruzamento(a, b) || porBeco(a, b) || alcance(a) - alcance(b))[0];
+    const livres = vagas.filter((i) => i !== posInicio && i !== posDetencao);
+    const prioritarios = [...bancos, ...detencoes.slice(1)];
+    const vagasPrioritarias = livres.sort((a, b) => porCruzamento(a, b) || porBeco(a, b)).splice(0, prioritarios.length);
+    const restantes = modelos.filter(({ base }) => !valeParaPrioridade(base));
+    if (config.especiaisNosBecos === "priorizar" || config.especiaisNosBecos === "evitar") {
+      const sinal = config.especiaisNosBecos === "priorizar" ? -1 : 1;
+      livres.sort((a, b) => sinal * porBeco(a, b));
+      restantes.sort((a, b) => Number(b.base.tipo === "ESPECIAL") - Number(a.base.tipo === "ESPECIAL"));
+    }
+    const emOrdem = [modelos[0], detencoes[0], ...prioritarios, ...restantes];
+    const distribuidos = new Map([posInicio, posDetencao, ...vagasPrioritarias, ...livres]
+      .map((posicao, i) => [posicao, emOrdem[i]]));
+    const ordenados = [posInicio, ...indices.filter((i) => i !== posInicio)];
+    posicoes = ordenados.map((i) => grade.celulas[i]);
+    modelos = ordenados.map((i) => distribuidos.get(i)!);
+  } else if (config.especiaisNosBecos === "priorizar" || config.especiaisNosBecos === "evitar") {
     const fimDeRua = adjacencias(posicoes).map((vizinhos) => Number(vizinhos.length === 1));
     const sinal = config.especiaisNosBecos === "priorizar" ? -1 : 1;
     const indices = posicoes.map((_, i) => i);
@@ -261,7 +313,9 @@ export function selecionarTitulos(config: Configuracao, grade: GradeProposta, jo
     modelos = ordenados.map((i) => distribuidos.get(i)!);
   }
   if (config.distribuicaoTitulos) {
-    espacarTitulos(modelos, adjacencias(posicoes), config.distribuicaoTitulos);
+    const fixos = config.especiaisNosCruzamentos
+      ? new Set(modelos.flatMap(({ base }, i) => base === bancoPrivado ? [i] : [])) : undefined;
+    espacarTitulos(modelos, adjacencias(posicoes), config.distribuicaoTitulos, fixos);
   }
   const titulos = posicoes.map((pos, i): Titulo => {
     const { base, nivel, faces, cor } = modelos[i] as Empresa & { cor?: string };

@@ -4,9 +4,9 @@ import type { Configuracao, TituloBase } from "@core";
 type Modelo = { base: TituloBase; cor?: string };
 type Preferencias = NonNullable<Configuracao["distribuicaoTitulos"]>;
 
-export function espacarTitulos(modelos: Modelo[], vizinhas: number[][], preferencias: Preferencias): void {
+export function espacarTitulos(modelos: Modelo[], vizinhas: number[][], preferencias: Preferencias, fixos?: ReadonlySet<number>): void {
   if (!preferencias.separarCompanhias && !preferencias.separarCores && !preferencias.aeroportosLonge) return;
-  const negociaveis = modelos.flatMap(({ base }, i) => base.tipo === "ESPECIAL" ? [] : [i]);
+  const negociaveis = modelos.flatMap(({ base }, i) => base.tipo === "ESPECIAL" || fixos?.has(i) ? [] : [i]);
   if (negociaveis.length < 2) return;
   const aeroporto = ({ base }: Modelo) => base.tipo === "COMPANHIA" && base.subtipo === "AVIACAO";
   const chave = ({ base, cor }: Modelo) => base.tipo === "COMPANHIA" && preferencias.separarCompanhias

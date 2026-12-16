@@ -1,5 +1,5 @@
 import { adicionalConstrucao, bloqueiaCasasDoBancoPorCompanhia, contagemCasas, simularAtaque, ehNivelCasa, escolherBalcao, servicosDeCompanhia, type AcaoPartida } from "@core";
-import { cobrar, pagar, valorValido } from "../partida/carteira.ts";
+import { cobrar, pagar, saldoDisponivel, valorValido } from "../partida/carteira.ts";
 import { alterarCasas, validarAumentoCasas } from "../construcoes.ts";
 import { exigir, geografico, jogoDoJogador, subtipo, tituloPorId, type ContextoPartida } from "../partida/estado.ts";
 import { responderSeguro } from "../partida/seguro.ts";
@@ -62,7 +62,7 @@ export function executarAvancado(ctx: ContextoPartida, acao: AcaoPartida): void 
       const visita = acoesDaVisita(ctx);
       const valor = visita?.precoTituloCentavos;
       exigir(valor !== undefined && (acao.tituloId === undefined || acao.tituloId === aqui.id), "título indisponível");
-      exigir(partida.saldoCentavos >= valor, "saldo insuficiente");
+      exigir(saldoDisponivel(ctx) >= valor, "saldo insuficiente");
       cobrar(ctx, null, valor, "Compra de título", "COMPRA_TITULO", aqui);
       aqui.jogadorId = ctx.jogador.id;
       aqui.cotas = { [ctx.jogador.id]: FRACOES };

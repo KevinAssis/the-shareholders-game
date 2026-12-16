@@ -86,8 +86,10 @@ export function escolherMalha(largura: number, altura: number, candidatas: Celul
     const [quarteiroes, becos, comprimento] = medida;
     const perfil = preferencias.modelo === "contorno";
     const metas = metasContorno(candidatas[i].length, preferencias);
-    const distanciaQuarteiroes = (perfil || preferencias.metaQuarteiroes !== undefined) ? Math.abs(quarteiroes - metas.quarteiroes) : 0;
-    const distanciaBecos = (perfil || preferencias.metaBecos !== undefined) ? Math.abs(becos - metas.becos) : 0;
+    const alvoQuarteiroes = preferencias.modelo === "sinuoso" ? quarteiroesSinuosos(candidatas[i].length, preferencias) : metas.quarteiroes;
+    const distanciaQuarteiroes = (perfil || preferencias.modelo === "sinuoso" || preferencias.metaQuarteiroes !== undefined)
+      ? Math.abs(quarteiroes - alvoQuarteiroes) : 0;
+    const distanciaBecos = preferencias.modelo !== "sinuoso" && (perfil || preferencias.metaBecos !== undefined) ? Math.abs(becos - metas.becos) : 0;
     const pontos = medida.reduce((soma, valor, eixo) => soma + valor * escalas[eixo], Math.random() * .12) +
       (perfil ? Math.min(comprimento, Math.sqrt(candidatas[i].length) * .72) : 0) - distanciaQuarteiroes * 2 - distanciaBecos;
     if (pontos > maior) {
@@ -96,6 +98,85 @@ export function escolherMalha(largura: number, altura: number, candidatas: Celul
     }
   }
   return candidatas[escolhida];
+}
+
+function quarteiroesSinuosos(quantidade: number, preferencias: PreferenciasMalha): number {
+  return Math.max(1, preferencias.metaQuarteiroes ?? Math.round(Math.sqrt(quantidade) / 4) +
+    preferencias.quarteiroes + preferencias.cruzamentos);
+}
+
+/** Dobra um circuito em pares de ruas e abre poucas ligações entre as dobras. */
+export function sortearCircuitoSinuoso(largura: number, altura: number, quantidade: number, preferencias: PreferenciasMalha): Celula[] {
+  if (largura < 7) return [];
+  const alvo = quarteiroesSinuosos(quantidade, preferencias) - 1;
+  const opcoes: { pares: number; ligacoes: number; vaoLargo: number; retirar: number }[] = [];
+  for (let pares = 1; 4 * pares - 1 <= altura && 16 * pares <= quantidade; pares++) {
+    for (let ligacoes = Math.min(alvo, 2 * pares - 1); ligacoes >= 0; ligacoes--) {
+      // Um vão mais largo ajusta a paridade do total de casas sem abrir um beco.
+      const vaoLargo = (quantidade - ligacoes) & 1;
+      if ((vaoLargo && !ligacoes) || 4 * pares - 1 + vaoLargo > altura) continue;
+      const retirar = (pares * (2 * largura + 2) + ligacoes + 3 * vaoLargo - quantidade) / 2;
+      if (retirar < 0 || retirar > pares * (largura - 7)) continue;
+      opcoes.push({ pares, ligacoes, vaoLargo, retirar });
+      break;
+    }
+  }
+  if (!opcoes.length) {
+    // Um anel com uma ligação interna também funciona com poucas casas.
+    const anel = [];
+    for (let ladoX = 3; ladoX <= largura; ladoX++) {
+      const ladoY = Math.floor(quantidade / 2) + 2 - ladoX;
+      if (ladoY >= 3 && ladoY <= altura && (quantidade % 2 === 0 || Math.max(ladoX, ladoY) >= 5)) anel.push({ ladoX, ladoY });
+    }
+    if (!anel.length) return [];
+    const { ladoX, ladoY } = anel[randomInt(anel.length)];
+    const celulas: Celula[] = [];
+    for (let y = 0; y < ladoY; y++) for (let x = 0; x < ladoX; x++) {
+      if (!x || !y || x === ladoX - 1 || y === ladoY - 1) celulas.push({ posX: x, posY: y });
+    }
+    if (quantidade % 2) celulas.push(ladoY < 5 ? { posX: 2, posY: 1 } : { posX: 1, posY: 2 });
+    return celulas;
+  }
+  const maximo = Math.max(...opcoes.map(({ ligacoes }) => ligacoes));
+  const melhores = opcoes.filter(({ ligacoes }) => ligacoes === maximo);
+  const { pares, ligacoes, vaoLargo, retirar } = melhores[randomInt(melhores.length)];
+  const ultimaColuna = Array<number>(pares).fill(largura - 1);
+  let excesso = retirar;
+  for (let par = 0; par < pares; par++) {
+    const corte = randomInt(Math.max(0, excesso - (pares - par - 1) * (largura - 7)), Math.min(excesso, largura - 7) + 1);
+    ultimaColuna[par] -= corte;
+    excesso -= corte;
+  }
+  const vaos = Array.from({ length: 2 * pares - 1 }, (_, i) => i);
+  for (let i = 0; i < ligacoes; i++) {
+    const j = randomInt(i, vaos.length);
+    [vaos[i], vaos[j]] = [vaos[j], vaos[i]];
+  }
+  const conectados = new Set(vaos.slice(0, ligacoes));
+  const desvio = vaoLargo ? vaos[0] : -1;
+  const celulas: Celula[] = [];
+  let y = 0;
+  for (let rua = 0; rua < 2 * pares; rua++) {
+    const ultima = rua === 2 * pares - 1;
+    const direita = ultimaColuna[rua >> 1];
+    for (let x = rua === 0 || ultima ? 0 : 2; x <= direita; x++) celulas.push({ posX: x, posY: y });
+    if (ultima) break;
+    const curva = rua % 2 ? 2 : direita;
+    const ligacao = conectados.has(rua) ? randomInt(4, Math.min(direita, ultimaColuna[(rua + 1) >> 1]) - 1) : undefined;
+    for (let linha = 1; linha <= 1 + Number(rua === desvio); linha++) {
+      celulas.push({ posX: 0, posY: y + linha }, { posX: curva, posY: y + linha });
+      if (ligacao !== undefined) celulas.push({ posX: ligacao, posY: y + linha });
+    }
+    y += 2 + Number(rua === desvio);
+    if (rua < 2 * pares - 2) celulas.push({ posX: 0, posY: y });
+  }
+  const inverterX = randomInt(2);
+  const inverterY = randomInt(2);
+  const deslocarY = randomInt(altura - y);
+  return celulas.map(({ posX, posY }) => ({
+    posX: inverterX ? largura - 1 - posX : posX,
+    posY: deslocarY + (inverterY ? y - posY : posY),
+  }));
 }
 
 function metasContorno(quantidade: number, preferencias: PreferenciasMalha) {

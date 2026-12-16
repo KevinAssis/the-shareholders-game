@@ -159,7 +159,7 @@ export function comercioDoBot(ctx: ContextoPartida, mercado: Economia, perfil: P
       if (!comprador?.partida) return [];
       // Evita consumir a reserva de outro bot para atender a uma ordem antiga.
       const reserva = comprador.bot ? Math.max(.25, perfisBots[comprador.bot]?.reserva ?? 0) : 0;
-      const saldo = comprador.partida.saldoCentavos - Math.ceil(inicial * reserva);
+      const saldo = saldoDisponivel({ ...ctx, jogador: comprador, carteira: comprador.partida }) - Math.ceil(inicial * reserva);
       const taxa = taxaImposto(jogo, "COTAS", titulo);
       let quantidade = Math.min(200, ordem.quantidade, livres - manter, Math.floor(saldo / (preco * (1 + taxa))));
       while (quantidade > 0) {

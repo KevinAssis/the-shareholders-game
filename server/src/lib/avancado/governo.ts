@@ -122,6 +122,7 @@ export function liquidar(ctx: ContextoPartida): void {
         creditar(contextoPara(ctx, divida.credorId), divida.valorCentavos, "Dívida recebida na liquidação", jogador.id);
       }
       extrato(carteira, { tipo: "TRANSFERENCIA", data: ctx.agora, contraparte: divida.credorId,
+        saldoDebitadoCentavos: divida.naoReservadoCentavos ?? 0,
         valorCentavos: divida.valorCentavos, motivo: "Quitação na liquidação" });
     }
     carteira.dividas = [];

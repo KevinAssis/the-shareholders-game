@@ -55,6 +55,7 @@ export interface Configuracao {
     aeroportosLonge: boolean;
   };
   especiaisNosBecos: "livre" | "priorizar" | "evitar";
+  especiaisNosCruzamentos?: boolean;
   valor: Distribuicao;
   taxa: Distribuicao;
   repasse: Distribuicao;
@@ -167,6 +168,7 @@ export interface ExtratoItem {
   data: number;
   motivo: string;
   valorCentavos: number;
+  saldoDebitadoCentavos?: number;
   contraparte: number | null;
   tipo: "COBRANCA" | "TRANSFERENCIA" | "RECEBIMENTO" | "JUROS" | "IMPOSTO" | "CREDITO";
 }

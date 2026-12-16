@@ -1,7 +1,7 @@
 import type { Celula } from "./avancado";
 
 export interface PreferenciasMalha {
-  modelo?: "sorteio" | "contorno";
+  modelo?: "sorteio" | "contorno" | "sinuoso";
   metaQuarteiroes?: number;
   metaBecos?: number;
   quarteiroes: number;

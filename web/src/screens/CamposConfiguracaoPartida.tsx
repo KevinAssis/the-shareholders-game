@@ -174,8 +174,10 @@ export function CamposConfiguracaoPartida({ config, alterar, maximoTitulos = 500
         </CampoConfiguracao>
       </div>
       <PreferenciasMalha malha={config.malha} especiais={config.especiaisNosBecos}
+        cruzamentos={config.especiaisNosCruzamentos}
         alterar={(malha) => atualizar({ ...config, malha })}
-        alterarEspeciais={(especiaisNosBecos) => atualizar({ ...config, especiaisNosBecos })} />
+        alterarEspeciais={(especiaisNosBecos) => atualizar({ ...config, especiaisNosBecos })}
+        alterarCruzamentos={(especiaisNosCruzamentos) => atualizar({ ...config, especiaisNosCruzamentos })} />
       <ReservasDoTabuleiro config={config} alterar={atualizar} />
       </details>
       <details><summary>Posição dos títulos</summary>

@@ -162,7 +162,8 @@ export function validarConfiguracao(entrada: unknown, jogadores: number): Config
   exigir(dados.malha !== null && typeof dados.malha === "object" && !Array.isArray(dados.malha), "preferências de ruas inválidas");
   const malha = { ...preferenciasMalhaPadrao, ...dados.malha };
   exigir(malha.bordas === "preferir" || malha.bordas === "preservar" || malha.bordas === "livre", "preferência de bordas inválida");
-  exigir(malha.modelo === undefined || malha.modelo === "sorteio" || malha.modelo === "contorno", "modelo de ruas inválido");
+  exigir(malha.modelo === undefined || malha.modelo === "sorteio" || malha.modelo === "contorno" || malha.modelo === "sinuoso",
+    "modelo de ruas inválido");
   const meta = (valor: unknown, campo: string) => valor === undefined ? undefined : numero(valor, 0, MAXIMO_TITULOS, campo, true);
   const distribuicaoTitulos = dados.distribuicaoTitulos;
   if (distribuicaoTitulos !== undefined) {
@@ -173,6 +174,8 @@ export function validarConfiguracao(entrada: unknown, jogadores: number): Config
   const preferencia = (campo: "quarteiroes" | "semSaida" | "comprimentoRuas" | "cruzamentos" | "orientacao", rotulo: string) => numero(malha[campo], -2, 2, rotulo, true);
   const especiaisNosBecos = dados.especiaisNosBecos;
   exigir(especiaisNosBecos === "livre" || especiaisNosBecos === "priorizar" || especiaisNosBecos === "evitar", "preferência de casas especiais inválida");
+  const especiaisNosCruzamentos = dados.especiaisNosCruzamentos;
+  exigir(especiaisNosCruzamentos === undefined || typeof especiaisNosCruzamentos === "boolean", "preferência de cruzamentos inválida");
   return {
     quantidade, gruposCidades, regraNiveisAtaque: dados.regraNiveisAtaque, fatorNiveisAtaque, ataqueSuperiorMultiplo: dados.ataqueSuperiorMultiplo,
     sortearTurnos: dados.sortearTurnos,
@@ -198,7 +201,7 @@ export function validarConfiguracao(entrada: unknown, jogadores: number): Config
     propostas: numero(dados.propostas, 2, limitePropostas(quantidade), "propostas", true),
     proporcao: numero(dados.proporcao, 1.1, 4, "proporção"),
     espacoExtra: numero(dados.espacoExtra, 0, maximoEspacoExtra, "espaço extra", true),
-    especiaisNosBecos,
+    especiaisNosBecos, especiaisNosCruzamentos,
     distribuicaoTitulos: distribuicaoTitulos && { separarCompanhias: distribuicaoTitulos.separarCompanhias,
       separarCores: distribuicaoTitulos.separarCores, aeroportosLonge: distribuicaoTitulos.aeroportosLonge },
     malha: { modelo: malha.modelo, metaQuarteiroes: meta(malha.metaQuarteiroes, "meta de quarteirões"),

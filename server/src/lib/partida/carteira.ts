@@ -38,7 +38,7 @@ export function aplicarJuros(carteira: Carteira, agora: number, taxa: number, pe
     carteira.saldoCentavos -= valor - naoReservado;
     if (naoReservado) divida.naoReservadoCentavos = (divida.naoReservadoCentavos ?? 0) + naoReservado;
     divida.jurosCentavos = (divida.jurosCentavos ?? 0) + valor;
-    extrato(carteira, { tipo: "JUROS", data: agora, valorCentavos: valor,
+    extrato(carteira, { tipo: "JUROS", data: agora, valorCentavos: valor, saldoDebitadoCentavos: valor - naoReservado,
       contraparte: divida.credorId, motivo: `Juros por ${periodosJuros[periodicidade].toLowerCase()}` });
     divida.valorCentavos = total;
   }
@@ -69,11 +69,13 @@ export function comJurosPendentes(jogo: JogoRecord, agora: number): JogoRecord {
 }
 
 export function saldoDisponivel({ jogo, carteira, agora }: ContextoPartida): number {
-  if (jogo.configuracao?.periodicidadeJuros !== "MINUTO" ||
-      !carteira.dividas.some((divida) => minutosPendentes(divida.atualizadoEm, agora) > 0)) return carteira.saldoCentavos;
-  const atualizada = { ...carteira, dividas: carteira.dividas.map((divida) => ({ ...divida })), extrato: [] };
-  jurosPorMinuto(jogo, atualizada, agora);
-  return atualizada.saldoCentavos;
+  const pendentes = jogo.configuracao?.periodicidadeJuros === "MINUTO" &&
+    carteira.dividas.some((divida) => minutosPendentes(divida.atualizadoEm, agora) > 0);
+  const atualizada = pendentes ? { ...carteira, dividas: carteira.dividas.map((divida) => ({ ...divida })), extrato: [] } : carteira;
+  if (pendentes) jurosPorMinuto(jogo, atualizada, agora);
+  // Novas compras respeitam os compromissos já assumidos, embora o caixa só mude no pagamento.
+  return atualizada.dividas.reduce((saldo, divida) => divida.jurosEmprestimoPercentual === undefined
+    ? saldo - (divida.naoReservadoCentavos ?? 0) : saldo, atualizada.saldoCentavos);
 }
 
 export function dividaDaCobranca(ctx: ContextoPartida, credorId: number | null): Divida | undefined {
@@ -85,17 +87,17 @@ export function dividaDaCobranca(ctx: ContextoPartida, credorId: number | null):
 function debitar(ctx: ContextoPartida, credorId: number | null, valor: number, motivo: string, imposto = false): void {
   if (!valor || credorId === ctx.jogador.id) return;
   const divida = dividaDaCobranca(ctx, credorId);
-  ctx.carteira.saldoCentavos -= valor;
   if (divida) {
     divida.valorCentavos += valor;
+    divida.naoReservadoCentavos = (divida.naoReservadoCentavos ?? 0) + valor;
     if (imposto) divida.impostosCentavos = (divida.impostosCentavos ?? 0) + valor;
   } else {
-    ctx.carteira.dividas.push({ credorId, valorCentavos: valor, atualizadoEm: ctx.agora,
+    ctx.carteira.dividas.push({ credorId, valorCentavos: valor, atualizadoEm: ctx.agora, naoReservadoCentavos: valor,
       impostosCentavos: imposto ? valor : undefined,
       rodadaOrigem: ctx.jogo.configuracao?.adicionalJurosAntigos ? ctx.jogo.turno?.rodada : undefined });
   }
   extrato(ctx.carteira, { tipo: imposto ? "IMPOSTO" : "COBRANCA", data: ctx.agora,
-    contraparte: credorId, valorCentavos: valor, motivo });
+    contraparte: credorId, valorCentavos: valor, saldoDebitadoCentavos: 0, motivo });
 }
 
 export function cobrar(ctx: ContextoPartida, credorId: number | null, valor: number,
@@ -166,7 +168,7 @@ export function pagar(ctx: ContextoPartida, credorId: number | null, valor: numb
     if (!divida.valorCentavos) ctx.carteira.dividas.splice(ctx.carteira.dividas.indexOf(divida), 1);
   }
   extrato(ctx.carteira, { tipo: "TRANSFERENCIA", data: ctx.agora, contraparte: credorId,
-    valorCentavos: valor, motivo: "Transferência" });
+    valorCentavos: valor, saldoDebitadoCentavos: adicional, motivo: "Transferência" });
   if (credor) {
     const carteira = jogoDoJogador(credor);
     carteira.saldoCentavos += valor;
@@ -190,5 +192,5 @@ export function registrarEmprestimo(ctx: ContextoPartida, credorId: number, prin
     ctx.carteira.dividas.push({ credorId, valorCentavos: valor, atualizadoEm: ctx.agora, naoReservadoCentavos: valor, jurosEmprestimoPercentual });
   }
   extrato(ctx.carteira, { tipo: "COBRANCA", data: ctx.agora, contraparte: credorId,
-    valorCentavos: valor, motivo: "Principal e tarifa do empréstimo" });
+    valorCentavos: valor, saldoDebitadoCentavos: 0, motivo: "Principal e tarifa do empréstimo" });
 }

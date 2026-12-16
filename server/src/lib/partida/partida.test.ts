@@ -28,19 +28,20 @@ function cenario() {
 }
 
 describe("regras que alteram dinheiro e propriedades", () => {
-  it("debita a obrigação, acumula juros e permite pagamento parcial sem debitar novamente", () => {
+  it("registra a obrigação e os juros e só debita o pagamento parcial", () => {
     const { contexto } = cenario();
     const ana = contexto(0);
     const bea = contexto(1);
     cobrar(ana, bea.jogador.id, 10_000);
-    expect(ana.carteira.saldoCentavos).toBe(140_000);
+    expect(ana.carteira.saldoCentavos).toBe(150_000);
     expect(bea.carteira.saldoCentavos).toBe(150_000);
     aplicarJuros(ana.carteira, ana.agora + 10 * 60_000, 0.0025, "MINUTO");
     const devido = Math.round(10_000 * 1.0025 ** 10);
     pagar(ana, bea.jogador.id, 4_000);
-    expect(ana.carteira.saldoCentavos).toBe(150_000 - devido);
+    expect(ana.carteira.saldoCentavos).toBe(146_000);
     expect(ana.carteira.dividas[0].valorCentavos).toBe(devido - 4_000);
     expect(bea.carteira.saldoCentavos).toBe(154_000);
+    expect(ana.carteira.extrato?.map(({ saldoDebitadoCentavos }) => saldoDebitadoCentavos)).toEqual([0, 0, 4_000]);
   });
 
   it("divide a construção com materiais e permite comprar a defesa própria do banco mesmo com outra agência", () => {

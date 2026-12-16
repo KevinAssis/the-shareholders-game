@@ -28,6 +28,7 @@ export function Carteira({ estado, titulos, bases, meuId, travado, executar }: {
   const [priorizarTaxa, setPriorizarTaxa] = useState<number | null>()
   const periodoJuros = periodosJuros[estado.economia?.periodicidadeJuros ?? estado.configuracao?.periodicidadeJuros ?? 'RODADA'].toLowerCase()
   const outros = estado.jogadores.filter((jogador) => jogador.id !== meuId)
+  const movimentacoes = (estado.carteira.extrato ?? []).filter((item) => item.saldoDebitadoCentavos !== 0)
   const pessoa = (id: number | null) => id === null ? 'Banco' : estado.jogadores.find((jogador) => jogador.id === id)?.nome ?? 'Jogador'
   const ataques = gruposConsecutivos(estado.carteira.ataques, (a, b) => a.nivel === b.nivel && a.vendedorId === b.vendedorId)
   const emissorDoSeguro = (companhiaId: number | undefined, seguradoraId: number | null) => {
@@ -40,7 +41,7 @@ export function Carteira({ estado, titulos, bases, meuId, travado, executar }: {
     <h2>Carteira</h2>
     {estado.configuracao?.direitosMovimento && <p>Direitos de movimento · {direitos?.MAIS_UM ?? 0} de {direitosMovimento.MAIS_UM}
       {' · '}{direitos?.MENOS_UM ?? 0} de {direitosMovimento.MENOS_UM}. Declare antes de lançar. Depois escolha usar ou descartar o direito.</p>}
-    <div className="saldo"><span>Saldo disponível</span><strong title={dinheiroCompleto(estado.carteira.saldoCentavos)}>{dinheiro(estado.carteira.saldoCentavos)}</strong></div>
+    <div className="saldo"><span>Saldo em caixa</span><strong title={dinheiroCompleto(estado.carteira.saldoCentavos)}>{dinheiro(estado.carteira.saldoCentavos)}</strong></div>
     <div className="campos inventario-carteira">
       <section>
         <h3>Permissões de ataque</h3>
@@ -94,10 +95,10 @@ export function Carteira({ estado, titulos, bases, meuId, travado, executar }: {
     </form>
     {estado.economia && <details open>
       <summary>Extrato da partida</summary>
-      {!estado.carteira.extrato?.length && <p>Sem movimentações.</p>}
-      <ol className="extrato">{[...(estado.carteira.extrato ?? [])].reverse().map((item, i) => {
+      {!movimentacoes.length && <p>Sem movimentações.</p>}
+      <ol className="extrato">{movimentacoes.reverse().map((item, i) => {
         const credito = item.tipo === 'CREDITO' || item.tipo === 'RECEBIMENTO'
-        const valor = credito ? item.valorCentavos : -item.valorCentavos
+        const valor = credito ? item.valorCentavos : -(item.saldoDebitadoCentavos ?? item.valorCentavos)
         const sentido = valor > 0 ? 'entrada' : valor < 0 ? 'saida' : undefined
         return <li key={i}>
           <strong>{item.motivo}</strong>
