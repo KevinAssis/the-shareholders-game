@@ -2,8 +2,10 @@ import type { Celula } from "./avancado";
 
 export interface PreferenciasMalha {
   modelo?: "sorteio" | "contorno" | "sinuoso";
+  ocuparTabuleiro?: boolean;
   metaQuarteiroes?: number;
   metaBecos?: number;
+  maximoCruzamentos?: number;
   quarteiroes: number;
   semSaida: number;
   comprimentoRuas: number;
@@ -15,6 +17,16 @@ export interface PreferenciasMalha {
 export const preferenciasMalhaPadrao: PreferenciasMalha = {
   quarteiroes: 0, semSaida: 0, comprimentoRuas: 0, cruzamentos: 0, orientacao: 0, bordas: "preferir",
 };
+
+export function controlesDaMalha(malha: PreferenciasMalha) {
+  const permiteMetaBecos = malha.modelo !== "sinuoso";
+  return {
+    metaBecos: permiteMetaBecos,
+    preferirBecos: permiteMetaBecos && malha.metaBecos === undefined,
+    preferirQuarteiroes: malha.metaQuarteiroes === undefined,
+    bordas: malha.modelo === undefined || malha.modelo === "sorteio",
+  };
+}
 
 export function empacotarCelulas(largura: number, altura: number, celulas: readonly Celula[]): Uint8Array {
   const bits = new Uint8Array(Math.ceil(largura * altura / 8));
@@ -31,6 +43,31 @@ export function desempacotarCelulas(largura: number, altura: number, bits: Uint8
     if (bits[i >> 3] & (1 << (i % 8))) celulas.push({ posX: i % largura, posY: Math.floor(i / largura) });
   }
   return celulas;
+}
+
+export function medirVazios({ largura, altura, celulas }: { largura: number; altura: number; celulas: readonly Celula[] }) {
+  const ocupadas = empacotarCelulas(largura, altura, celulas);
+  const linhaAnterior = new Uint32Array(largura + 1);
+  let maiorVazio = 0;
+  let vazios2x2 = 0;
+  let maiorVazioNoCanto = 0;
+  for (let y = 1; y <= altura; y++) {
+    let diagonal = 0;
+    for (let x = 1; x <= largura; x++) {
+      const acima = linhaAnterior[x];
+      const i = (y - 1) * largura + x - 1;
+      const lado = ocupadas[i >> 3] & (1 << (i % 8)) ? 0 : 1 + Math.min(acima, diagonal, linhaAnterior[x - 1]);
+      linhaAnterior[x] = lado;
+      diagonal = acima;
+      maiorVazio = Math.max(maiorVazio, lado);
+      if (lado >= 2) vazios2x2++;
+      // O quadrado toca um canto quando alcança uma borda em cada eixo.
+      if ((x === largura || x === lado) && (y === altura || y === lado)) {
+        maiorVazioNoCanto = Math.max(maiorVazioNoCanto, lado);
+      }
+    }
+  }
+  return { maiorVazio, vazios2x2, maiorVazioNoCanto };
 }
 
 export function medirMalha({ largura, altura, celulas }: { largura: number; altura: number; celulas: readonly Celula[] }) {

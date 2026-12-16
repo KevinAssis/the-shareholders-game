@@ -1,4 +1,4 @@
-import { medirMalha, type Celula, type GradeProposta } from '@core'
+import { medirMalha, medirVazios, type Celula, type GradeProposta } from '@core'
 import { useMemo, useState } from 'react'
 import { Tabuleiro } from './Tabuleiro.tsx'
 
@@ -11,6 +11,7 @@ export function EditorProposta({ grade, ocupado, salvar, aprovar, preparado, ini
   const [coluna, setColuna] = useState(1)
   const [linha, setLinha] = useState(1)
   const medidas = useMemo(() => medirMalha(grade), [grade])
+  const { maiorVazio, vazios2x2 } = useMemo(() => medirVazios(grade), [grade])
   const celulas = edicao ?? grade.celulas
 
   function alternar(celulas: readonly Celula[]) {
@@ -29,7 +30,9 @@ export function EditorProposta({ grade, ocupado, salvar, aprovar, preparado, ini
   }
 
   return <>
-    <p role={edicao ? 'status' : undefined}>{celulas.length} títulos · {grade.largura * grade.altura - celulas.length} espaços vazios</p>
+    <p role={edicao ? 'status' : undefined}>{celulas.length} títulos · {grade.largura * grade.altura - celulas.length} espaços vazios
+      {!edicao && maiorVazio > 0 && <> · {vazios2x2} {vazios2x2 === 1 ? 'quadrado vazio' : 'quadrados vazios'} de 2 × 2
+        {maiorVazio > 2 && <> · Maior vazio com {maiorVazio} × {maiorVazio} casas</>}</>}</p>
     {edicao ? <>
       <p>Clique, toque ou arraste com o botão esquerdo para alternar a ocupação das casas. Mantenha as casas ligadas pelos lados para que os peões consigam alcançar todo o tabuleiro.</p>
       <form className="editar-coordenadas" onSubmit={(event) => { event.preventDefault(); alternar([{ posX: coluna - 1, posY: linha - 1 }]) }}>

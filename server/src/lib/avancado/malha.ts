@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import { medirMalha, type Celula, type PreferenciasMalha } from "@core";
+import { controlesDaMalha, medirMalha, medirVazios, type Celula, type PreferenciasMalha } from "@core";
 
 export function sortearMalha(largura: number, altura: number, quantidade: number, preferencias: PreferenciasMalha): Celula[] {
   // A moldura vazia simplifica as consultas aos vizinhos das casas nas bordas.
@@ -37,7 +37,10 @@ export function sortearMalha(largura: number, altura: number, quantidade: number
   const inicio = (1 + randomInt(altura)) * passo + 1 + randomInt(largura);
   atualizar(inicio);
   const direcoes = [-1, 1, -passo, passo];
-  const pesoLigacoes = .25 * preferencias.quarteiroes + .15 * preferencias.cruzamentos - .22 * preferencias.semSaida;
+  const controles = controlesDaMalha(preferencias);
+  const quarteiroes = controles.preferirQuarteiroes ? preferencias.quarteiroes : 0;
+  const becos = controles.preferirBecos ? preferencias.semSaida : 0;
+  const pesoLigacoes = .25 * quarteiroes + .15 * preferencias.cruzamentos - .22 * becos;
   while (fronteira.length && celulas.length < quantidade) {
     let melhor = fronteira[0];
     let pontuacao = -Infinity;
@@ -67,8 +70,10 @@ export function sortearMalha(largura: number, altura: number, quantidade: number
 }
 
 export function escolherMalha(largura: number, altura: number, candidatas: Celula[][], preferencias: PreferenciasMalha): Celula[] {
-  const pesos = [preferencias.quarteiroes, preferencias.semSaida, preferencias.comprimentoRuas,
-    preferencias.cruzamentos, preferencias.orientacao, preferencias.bordas === "preferir" ? .7 : 0];
+  const controles = controlesDaMalha(preferencias);
+  const pesos = [controles.preferirQuarteiroes ? preferencias.quarteiroes : 0,
+    controles.preferirBecos ? preferencias.semSaida : 0, preferencias.comprimentoRuas,
+    preferencias.cruzamentos, preferencias.orientacao, controles.bordas && preferencias.bordas === "preferir" ? .7 : 0];
   const medidas = candidatas.map((celulas) => {
     const { quarteiroes, semSaida, cruzamentos, comprimentoRuas, horizontais, verticais, titulosNaBorda } =
       medirMalha({ largura, altura, celulas });
@@ -82,6 +87,7 @@ export function escolherMalha(largura: number, altura: number, candidatas: Celul
 
   let escolhida = 0;
   let maior = -Infinity;
+  let melhorOcupacao = Infinity;
   for (const [i, medida] of medidas.entries()) {
     const [quarteiroes, becos, comprimento] = medida;
     const perfil = preferencias.modelo === "contorno";
@@ -92,8 +98,14 @@ export function escolherMalha(largura: number, altura: number, candidatas: Celul
     const distanciaBecos = preferencias.modelo !== "sinuoso" && (perfil || preferencias.metaBecos !== undefined) ? Math.abs(becos - metas.becos) : 0;
     const pontos = medida.reduce((soma, valor, eixo) => soma + valor * escalas[eixo], Math.random() * .12) +
       (perfil ? Math.min(comprimento, Math.sqrt(candidatas[i].length) * .72) : 0) - distanciaQuarteiroes * 2 - distanciaBecos;
-    if (pontos > maior) {
+    let ocupacao = 0;
+    if (preferencias.ocuparTabuleiro) {
+      const { maiorVazio, vazios2x2, maiorVazioNoCanto } = medirVazios({ largura, altura, celulas: candidatas[i] });
+      ocupacao = vazios2x2 + maiorVazio ** 2 + 2 * maiorVazioNoCanto ** 2;
+    }
+    if (ocupacao < melhorOcupacao || (ocupacao === melhorOcupacao && pontos > maior)) {
       escolhida = i;
+      melhorOcupacao = ocupacao;
       maior = pontos;
     }
   }
@@ -101,23 +113,76 @@ export function escolherMalha(largura: number, altura: number, candidatas: Celul
 }
 
 function quarteiroesSinuosos(quantidade: number, preferencias: PreferenciasMalha): number {
-  return Math.max(1, preferencias.metaQuarteiroes ?? Math.round(Math.sqrt(quantidade) / 4) +
-    preferencias.quarteiroes + preferencias.cruzamentos);
+  const minimo = preferencias.ocuparTabuleiro && quantidade % 2 ? 2 : 1;
+  const maximo = 1 + Math.floor((preferencias.maximoCruzamentos ?? Infinity) / 2);
+  return Math.min(maximo, Math.max(minimo, preferencias.metaQuarteiroes ?? Math.round(Math.sqrt(quantidade) / 4) +
+    preferencias.quarteiroes + preferencias.cruzamentos));
+}
+
+function abrirCircuito(quantidade: number, preferencias: PreferenciasMalha): boolean {
+  return quantidade % 2 === 1 && (preferencias.maximoCruzamentos ?? Infinity) < 2;
+}
+
+function ajustarParidade(quantidade: number, pares: number, ligacoes: number, compacto?: boolean) {
+  if ((quantidade - ligacoes) % 2 === 0) return { vaoLargo: false, ponteLateral: false, casasExtras: ligacoes };
+  // Uma ligação lateral usa duas casas entre a volta e a rua externa. Recuar a volta tira duas casas.
+  const ponteLateral = !!compacto && pares > 1;
+  return { vaoLargo: !ponteLateral, ponteLateral, casasExtras: ligacoes + (ponteLateral ? -1 : 3) };
+}
+
+export function dimensoesSinuosasCompactas(quantidade: number, proporcao: number, preferencias: PreferenciasMalha) {
+  quantidade += Number(abrirCircuito(quantidade, preferencias));
+  const alvo = quarteiroesSinuosos(quantidade, preferencias) - 1;
+  const dimensoes = new Map<string, { largura: number; altura: number; ligacoes: number }>();
+  for (let pares = 1; pares <= Math.ceil(Math.sqrt(quantidade) / 2) && 16 * pares <= quantidade; pares++) {
+    for (let ligacoes = Math.min(alvo, 2 * pares - 1); ligacoes >= 0; ligacoes--) {
+      const { vaoLargo, ponteLateral, casasExtras } = ajustarParidade(quantidade, pares, ligacoes, true);
+      if (((vaoLargo || ponteLateral) && !ligacoes) || 16 * pares + casasExtras > quantidade) continue;
+      const comprimento = Math.ceil((quantidade - casasExtras) / (2 * pares)) - 1;
+      const profundidade = 4 * pares - 1 + Number(vaoLargo);
+      const largura = Math.max(comprimento, profundidade);
+      const altura = Math.max(Math.min(comprimento, profundidade), Math.ceil(largura / proporcao));
+      const chave = `${largura}:${altura}`;
+      if ((dimensoes.get(chave)?.ligacoes ?? -1) < ligacoes) dimensoes.set(chave, { largura, altura, ligacoes });
+      break;
+    }
+  }
+  const ordem = [...dimensoes.values()].sort((a, b) => a.largura * a.altura - b.largura * b.altura || b.ligacoes - a.ligacoes);
+  if (!ordem.length) return ordem;
+  const [melhor] = ordem;
+  const area = melhor.largura * melhor.altura;
+  // A meta de ligações desempata formatos próximos ao de menor área.
+  const proximas = ordem.filter((item) => item.largura * item.altura <= area * 1.05);
+  const maisLigacoes = Math.max(...proximas.map(({ ligacoes }) => ligacoes));
+  return proximas.filter(({ ligacoes }) => ligacoes === maisLigacoes);
 }
 
 /** Dobra um circuito em pares de ruas e abre poucas ligações entre as dobras. */
-export function sortearCircuitoSinuoso(largura: number, altura: number, quantidade: number, preferencias: PreferenciasMalha): Celula[] {
+export function sortearCircuitoSinuoso(
+  largura: number, altura: number, quantidade: number, preferencias: PreferenciasMalha, favorecerInicio = false,
+): Celula[] {
   if (largura < 7) return [];
+  if (abrirCircuito(quantidade, preferencias)) {
+    const circuito = sortearCircuitoSinuoso(largura, altura, quantidade + 1, preferencias, favorecerInicio);
+    const ocupadas = new Set(circuito.map(({ posX, posY }) => posY * largura + posX));
+    const retas = circuito.filter(({ posX, posY }) => {
+      const i = posY * largura + posX;
+      return (posX > 0 && posX < largura - 1 && ocupadas.has(i - 1) && ocupadas.has(i + 1)) ||
+        (ocupadas.has(i - largura) && ocupadas.has(i + largura));
+    });
+    if (!retas.length) return [];
+    const abertura = retas[randomInt(retas.length)];
+    return circuito.filter((celula) => celula !== abertura);
+  }
   const alvo = quarteiroesSinuosos(quantidade, preferencias) - 1;
-  const opcoes: { pares: number; ligacoes: number; vaoLargo: number; retirar: number }[] = [];
+  const opcoes: { pares: number; ligacoes: number; vaoLargo: boolean; ponteLateral: boolean; retirar: number }[] = [];
   for (let pares = 1; 4 * pares - 1 <= altura && 16 * pares <= quantidade; pares++) {
     for (let ligacoes = Math.min(alvo, 2 * pares - 1); ligacoes >= 0; ligacoes--) {
-      // Um vão mais largo ajusta a paridade do total de casas sem abrir um beco.
-      const vaoLargo = (quantidade - ligacoes) & 1;
-      if ((vaoLargo && !ligacoes) || 4 * pares - 1 + vaoLargo > altura) continue;
-      const retirar = (pares * (2 * largura + 2) + ligacoes + 3 * vaoLargo - quantidade) / 2;
+      const { vaoLargo, ponteLateral, casasExtras } = ajustarParidade(quantidade, pares, ligacoes, preferencias.ocuparTabuleiro);
+      if (((vaoLargo || ponteLateral) && !ligacoes) || 4 * pares - 1 + Number(vaoLargo) > altura) continue;
+      const retirar = (pares * (2 * largura + 2) + casasExtras - quantidade) / 2;
       if (retirar < 0 || retirar > pares * (largura - 7)) continue;
-      opcoes.push({ pares, ligacoes, vaoLargo, retirar });
+      opcoes.push({ pares, ligacoes, vaoLargo, ponteLateral, retirar });
       break;
     }
   }
@@ -139,16 +204,22 @@ export function sortearCircuitoSinuoso(largura: number, altura: number, quantida
   }
   const maximo = Math.max(...opcoes.map(({ ligacoes }) => ligacoes));
   const melhores = opcoes.filter(({ ligacoes }) => ligacoes === maximo);
-  const { pares, ligacoes, vaoLargo, retirar } = melhores[randomInt(melhores.length)];
+  const { pares, ligacoes, vaoLargo, ponteLateral, retirar } = preferencias.ocuparTabuleiro
+    ? melhores.reduce((a, b) => a.retirar <= b.retirar ? a : b) : melhores[randomInt(melhores.length)];
   const ultimaColuna = Array<number>(pares).fill(largura - 1);
   let excesso = retirar;
+  const deslocarCortes = preferencias.ocuparTabuleiro ? randomInt(pares) : 0;
   for (let par = 0; par < pares; par++) {
-    const corte = randomInt(Math.max(0, excesso - (pares - par - 1) * (largura - 7)), Math.min(excesso, largura - 7) + 1);
-    ultimaColuna[par] -= corte;
+    const corte = preferencias.ocuparTabuleiro ? Math.round(excesso / (pares - par))
+      : randomInt(Math.max(0, excesso - (pares - par - 1) * (largura - 7)), Math.min(excesso, largura - 7) + 1);
+    ultimaColuna[(par + deslocarCortes) % pares] -= corte;
     excesso -= corte;
   }
   const vaos = Array.from({ length: 2 * pares - 1 }, (_, i) => i);
-  for (let i = 0; i < ligacoes; i++) {
+  const lateral = ponteLateral
+    ? 2 * (favorecerInicio ? (pares - 2) * randomInt(2) : randomInt(pares - 1)) + 1 : -1;
+  if (ponteLateral) [vaos[0], vaos[lateral]] = [vaos[lateral], vaos[0]];
+  for (let i = Number(ponteLateral); i < ligacoes; i++) {
     const j = randomInt(i, vaos.length);
     [vaos[i], vaos[j]] = [vaos[j], vaos[i]];
   }
@@ -159,14 +230,21 @@ export function sortearCircuitoSinuoso(largura: number, altura: number, quantida
   for (let rua = 0; rua < 2 * pares; rua++) {
     const ultima = rua === 2 * pares - 1;
     const direita = ultimaColuna[rua >> 1];
-    for (let x = rua === 0 || ultima ? 0 : 2; x <= direita; x++) celulas.push({ posX: x, posY: y });
+    const recuo = ponteLateral && (rua === lateral || rua === lateral + 1) ? 1 : 0;
+    for (let x = rua === 0 || ultima ? 0 : 2 + recuo; x <= direita; x++) celulas.push({ posX: x, posY: y });
     if (ultima) break;
-    const curva = rua % 2 ? 2 : direita;
-    const ligacao = conectados.has(rua) ? randomInt(4, Math.min(direita, ultimaColuna[(rua + 1) >> 1]) - 1) : undefined;
+    const curva = rua % 2 ? 2 + recuo : direita;
+    let ligacao;
+    if (conectados.has(rua) && rua !== lateral) {
+      const limite = Math.min(direita, ultimaColuna[(rua + 1) >> 1]) - 2;
+      // Atalhos junto à volta deixam os trechos longos da rua principal intactos.
+      ligacao = favorecerInicio ? (rua % 2 ? 4 : limite) : randomInt(4, limite + 1);
+    }
     for (let linha = 1; linha <= 1 + Number(rua === desvio); linha++) {
       celulas.push({ posX: 0, posY: y + linha }, { posX: curva, posY: y + linha });
       if (ligacao !== undefined) celulas.push({ posX: ligacao, posY: y + linha });
     }
+    if (rua === lateral) celulas.push({ posX: 1, posY: y + 1 }, { posX: 2, posY: y + 1 });
     y += 2 + Number(rua === desvio);
     if (rua < 2 * pares - 2) celulas.push({ posX: 0, posY: y });
   }
@@ -179,10 +257,10 @@ export function sortearCircuitoSinuoso(largura: number, altura: number, quantida
   }));
 }
 
-function metasContorno(quantidade: number, preferencias: PreferenciasMalha) {
+export function metasContorno(quantidade: number, preferencias: PreferenciasMalha) {
   return {
-    quarteiroes: preferencias.metaQuarteiroes ?? Math.max(1, Math.round(quantidade * .024)),
-    becos: preferencias.metaBecos ?? Math.round(quantidade * .08),
+    quarteiroes: preferencias.metaQuarteiroes ?? Math.max(1, Math.round(quantidade * (.024 + .009 * preferencias.quarteiroes))),
+    becos: preferencias.metaBecos ?? Math.round(quantidade * (.08 + .025 * preferencias.semSaida)),
   };
 }
 

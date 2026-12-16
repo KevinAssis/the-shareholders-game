@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { configuracaoPadrao, contagemCasas, limiteValorCentavos, medirMalha, pesoCasas, preferenciasMalhaPadrao,
+import { configuracaoPadrao, contagemCasas, controlesDaMalha, limiteValorCentavos, medirMalha, medirVazios, pesoCasas, preferenciasMalhaPadrao,
   valorFianca, type Titulo } from "@core";
 import type { JogoRecord, JogadorRecord } from "../../types.ts";
 import { executarAcao } from "../partida/acoes.ts";
@@ -20,7 +20,7 @@ import { catalogo, cidades } from "../catalogo.ts";
 import { gerarPropostas } from "../tabuleiro.ts";
 import { adjacencias, gerarGrades, selecionarTitulos, temBlocoInvalido } from "./grade.ts";
 import { espacarTitulos } from "./distribuicaoTitulos.ts";
-import { escolherMalha } from "./malha.ts";
+import { escolherMalha, metasContorno } from "./malha.ts";
 import { avancarTurno, encerrarTurno, proporVoto, votar } from "./governo.ts";
 import { candidatarOlimpiadas, rodadaParaCandidatura } from "./olimpiadas.ts";
 import { aceitarTroca, cancelarOrdem, negociar, publicarOrdem } from "./mercado.ts";
@@ -65,6 +65,81 @@ it.each([224, 225])("gera %i casas em um circuito sinuoso com quatro quarteirõe
     expect(medidas).toMatchObject({ quarteiroes: 4, semSaida: 0 });
     expect(medidas.cruzamentos).toBeLessThanOrEqual(6);
   }
+});
+
+it.each([[224, 2], [225, 0]])("compacta um circuito sinuoso de %i casas com até %i vazios de 2 × 2", (quantidade, maximoVazios) => {
+  const config = validarConfiguracao({ quantidade, propostas: 12, espacoExtra: 50,
+    malha: { modelo: "sinuoso", metaQuarteiroes: 4, metaBecos: 50, semSaida: 2, ocuparTabuleiro: true } }, 2);
+  expect(config.malha.ocuparTabuleiro).toBe(true);
+  for (const grade of gerarGrades(config)) {
+    expect(grade.largura * grade.altura).toBeLessThanOrEqual(440);
+    expect(grade.celulas).toHaveLength(quantidade);
+    expect(temBlocoInvalido(grade.celulas)).toBe(false);
+    const vizinhas = adjacencias(grade.celulas);
+    const alcancadas = new Set([0]);
+    for (const casa of alcancadas) for (const vizinha of vizinhas[casa]) alcancadas.add(vizinha);
+    expect(alcancadas.size).toBe(quantidade);
+    expect(medirMalha(grade)).toMatchObject({ quarteiroes: 4, semSaida: 0 });
+    const vazios = medirVazios(grade);
+    expect(vazios.vazios2x2).toBeLessThanOrEqual(maximoVazios);
+    expect(vazios.maiorVazio).toBeLessThanOrEqual(2);
+    expect(vazios.maiorVazioNoCanto).toBeLessThanOrEqual(1);
+  }
+});
+
+it.each([[224, 6, false], [224, 6, true], [224, 0, true], [225, 0, true], [15, 1, true]] as const)(
+  "limita a %i títulos e %i cruzamentos com ocupação compacta %s", (quantidade, maximoCruzamentos, ocuparTabuleiro) => {
+    const config = validarConfiguracao({ quantidade, minimoPorCompanhia: false, propostas: 8,
+      malha: { modelo: "sinuoso", metaQuarteiroes: 50, maximoCruzamentos, ocuparTabuleiro } }, 2);
+    for (const grade of gerarGrades(config)) {
+      expect(grade.celulas).toHaveLength(quantidade);
+      expect(temBlocoInvalido(grade.celulas)).toBe(false);
+      const vizinhas = adjacencias(grade.celulas);
+      const alcancadas = new Set([0]);
+      for (const casa of alcancadas) for (const vizinha of vizinhas[casa]) alcancadas.add(vizinha);
+      expect(alcancadas.size).toBe(quantidade);
+      const medidas = medirMalha(grade);
+      expect(medidas.cruzamentos).toBeLessThanOrEqual(maximoCruzamentos);
+      if (quantidade === 224 && maximoCruzamentos === 6) expect(medidas.quarteiroes).toBe(4);
+      if (maximoCruzamentos === 0) expect(medidas.quarteiroes).toBe(quantidade % 2 === 0 ? 1 : 0);
+    }
+  });
+
+it("favorece a passagem pelo Início nas travessias mais longas de uma rota aberta", () => {
+  const config = validarConfiguracao({ quantidade: 20, minimoPorCompanhia: false, especiaisNosBecos: "priorizar",
+    priorizarPassagemInicio: true, quantidadesCompanhias: { tipos: { BENEFICIO_SOCIAL: 1 } } }, 2);
+  const grade = { id: 1, largura: 20, altura: 1, celulas: Array.from({ length: 20 }, (_, posX) => ({ posX, posY: 0 })) };
+  const titulos = selecionarTitulos(config, grade, 1, 100, 2);
+  expect(titulos[0].tituloBaseId).toBe(11);
+  expect([9, 10]).toContain(titulos[0].posX);
+  expect([0, 19]).toContain(titulos.find(({ tituloBaseId }) => tituloBaseId === 10)!.posX);
+});
+
+it("mantém desvios longos para contornar o Início no circuito compacto com seis cruzamentos", () => {
+  const config = validarConfiguracao({ quantidade: 224, propostas: 6, especiaisNosCruzamentos: true, priorizarPassagemInicio: true,
+    malha: { modelo: "sinuoso", ocuparTabuleiro: true, maximoCruzamentos: 6, metaQuarteiroes: 100 } }, 2);
+  for (const grade of gerarGrades(config)) {
+    const titulos = selecionarTitulos(config, grade, 1, 100, 2);
+    const vizinhas = adjacencias(titulos);
+    expect(titulos[0].tituloBaseId).toBe(11);
+    expect(vizinhas[0]).toHaveLength(3);
+    const desvios = vizinhas[0].flatMap((origem, i) => {
+      const distancias = new Map([[origem, 0]]);
+      for (const [casa, distancia] of distancias) {
+        for (const vizinha of vizinhas[casa]) {
+          if (vizinha !== 0 && !distancias.has(vizinha)) distancias.set(vizinha, distancia + 1);
+        }
+      }
+      return vizinhas[0].slice(i + 1).map((destino) => distancias.get(destino)!);
+    });
+    expect(desvios.filter((distancia) => distancia > 100)).toHaveLength(2);
+  }
+});
+
+it("mede quadrados vazios na grade e nos cantos", () => {
+  const largura = 8, altura = 7;
+  const celulas = Array.from({ length: altura }, (_, posY) => ({ posX: 3, posY }));
+  expect(medirVazios({ largura, altura, celulas })).toEqual({ maiorVazio: 4, vazios2x2: 30, maiorVazioNoCanto: 4 });
 });
 
 it("reserva cruzamentos para o Início, a Detenção mais próxima e os Bancos Privados", () => {
@@ -689,6 +764,29 @@ it("mede quarteirões, becos e retas e seleciona de acordo com a preferência", 
   expect(escolherMalha(5, 4, candidatas, { ...preferenciasMalhaPadrao, quarteiroes: 2 })).toBe(fechada);
   expect(escolherMalha(5, 4, candidatas, { ...preferenciasMalhaPadrao, quarteiroes: -2, semSaida: 2 })).toBe(aberta);
   expect(escolherMalha(5, 4, candidatas, { ...preferenciasMalhaPadrao, comprimentoRuas: -2 })).toBe(fechada);
+  expect(escolherMalha(5, 4, candidatas, { ...preferenciasMalhaPadrao,
+    metaQuarteiroes: 1, quarteiroes: -2, metaBecos: 0, semSaida: 2 })).toBe(fechada);
+  expect(escolherMalha(5, 4, candidatas, { ...preferenciasMalhaPadrao,
+    metaQuarteiroes: 0, quarteiroes: 2, metaBecos: 2, semSaida: -2 })).toBe(aberta);
+});
+
+it("aplica preferências relativas aos alvos automáticos do contorno", () => {
+  expect(metasContorno(500, preferenciasMalhaPadrao)).toEqual({ quarteiroes: 12, becos: 40 });
+  expect(metasContorno(500, { ...preferenciasMalhaPadrao, quarteiroes: 2, semSaida: -2 })).toEqual({ quarteiroes: 21, becos: 15 });
+  expect(metasContorno(500, { ...preferenciasMalhaPadrao, quarteiroes: 2, semSaida: -2, metaQuarteiroes: 4, metaBecos: 5 }))
+    .toEqual({ quarteiroes: 4, becos: 5 });
+});
+
+it("disponibiliza os controles de becos e bordas conforme o modelo", () => {
+  expect(controlesDaMalha(preferenciasMalhaPadrao)).toEqual({
+    metaBecos: true, preferirBecos: true, preferirQuarteiroes: true, bordas: true,
+  });
+  expect(controlesDaMalha({ ...preferenciasMalhaPadrao, modelo: "contorno", metaBecos: 0 })).toEqual({
+    metaBecos: true, preferirBecos: false, preferirQuarteiroes: true, bordas: false,
+  });
+  expect(controlesDaMalha({ ...preferenciasMalhaPadrao, modelo: "sinuoso", metaQuarteiroes: 4 })).toEqual({
+    metaBecos: false, preferirBecos: false, preferirQuarteiroes: false, bordas: false,
+  });
 });
 
 it("sorteia apenas cidades como lugares e disponibiliza a região administrativa", () => {

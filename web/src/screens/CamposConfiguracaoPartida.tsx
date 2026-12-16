@@ -31,9 +31,9 @@ const camposNumericos: Partial<Record<keyof Configuracao, string>> = {
   segundosPorTurno: 'Zero desativa o relógio. O tempo vale para todo o turno, inclusive duplas. Ao esgotar, o jogo conclui o trajeto já iniciado por sorteio e passa a vez.',
   quantidade: 'Total de títulos do tabuleiro, incluindo cidades, companhias e casas especiais. O mínimo depende das reservas e do número de jogadores.',
   gruposCidades: 'Cada grupo tem sua própria cor. As cidades são divididas de maneira equilibrada e embaralhadas no tabuleiro. Ter mais de uma cidade do mesmo grupo aumenta o aluguel. O padrão é cinco grupos.',
-  propostas: 'Quantidade de alternativas geradas para escolher antes de montar títulos. Entre elas sempre haverá uma grade quadrada e uma retangular.',
+  propostas: 'Quantidade de alternativas geradas antes de distribuir os títulos. Com a ocupação compacta, os formatos com menor área têm prioridade.',
   proporcao: 'Razão máxima entre o lado maior e o menor da grade. Com 1,8, uma grade de 10 casas de altura pode ter até 18 de largura.',
-  espacoExtra: 'Aumenta a área mínima da grade sem acrescentar títulos. Com 50%, a grade tem pelo menos uma vez e meia a área da menor opção do mesmo formato. O espaço extra fica de preferência no interior, para preservar as bordas.',
+  espacoExtra: 'Aumenta a área mínima da grade sem acrescentar títulos. Contorno com ruas longas e Circuito sinuoso já reservam espaço para o desenho das ruas. A opção de ocupação compacta substitui este ajuste.',
   metaInflacao: 'Inflação desejada ao fim de cada rodada, medida pela mudança no saldo médio. A diferença entre a inflação observada e a meta ajusta os juros e o imposto adaptativo.',
   limiteInflacao: 'Quando a inflação observada ultrapassa este limite, o jogo aplica uma correção extra sobre os juros e o imposto adaptativo. A meta precisa ser menor ou igual ao limite.',
   monopolio: 'Percentual de cotas controladas em um mesmo tipo de companhia acima do qual pode haver multa. Ofertas públicas a preço justo reduzem a exposição.',
@@ -152,7 +152,7 @@ export function CamposConfiguracaoPartida({ config, alterar, maximoTitulos = 500
         {numero('gruposCidades', 'Grupos de cidades', 1, limiteGruposDeCidades(config.quantidade, config.reservasCompanhias, 0, config.quantidadesCompanhias))}
         {numero('propostas', 'Número de propostas', 2, limitePropostas(config.quantidade))}
         {numero('proporcao', 'Proporção máxima entre lados', 1.1, 4, .1)}
-        {numero('espacoExtra', 'Espaço extra na grade (%)', 0, maximoEspacoExtra)}
+        {!config.malha.ocuparTabuleiro && numero('espacoExtra', 'Espaço extra na grade (%)', 0, maximoEspacoExtra)}
         <CampoConfiguracao nome="Fórmula do aluguel"
           ajuda="O aluguel parte do percentual configurado do valor do título e considera economia e bônus de cor. A fórmula exponencial amplifica mais rápido cada nível de casas. A logarítmica dá aumentos menores conforme o nível sobe.">
           <select value={config.aluguel} onChange={(e) => atualizar({ ...config, aluguel: e.target.value as Configuracao['aluguel'] })}>
@@ -175,9 +175,11 @@ export function CamposConfiguracaoPartida({ config, alterar, maximoTitulos = 500
       </div>
       <PreferenciasMalha malha={config.malha} especiais={config.especiaisNosBecos}
         cruzamentos={config.especiaisNosCruzamentos}
+        passagemInicio={config.priorizarPassagemInicio}
         alterar={(malha) => atualizar({ ...config, malha })}
         alterarEspeciais={(especiaisNosBecos) => atualizar({ ...config, especiaisNosBecos })}
-        alterarCruzamentos={(especiaisNosCruzamentos) => atualizar({ ...config, especiaisNosCruzamentos })} />
+        alterarCruzamentos={(especiaisNosCruzamentos) => atualizar({ ...config, especiaisNosCruzamentos })}
+        alterarPassagemInicio={(priorizarPassagemInicio) => atualizar({ ...config, priorizarPassagemInicio })} />
       <ReservasDoTabuleiro config={config} alterar={atualizar} />
       </details>
       <details><summary>Posição dos títulos</summary>

@@ -1,12 +1,12 @@
 import { randomInt } from "node:crypto";
-import { companhiaPermitida, companhiasPorNivel, companhiasReservadas, configuracaoPadrao, gruposDeCompanhias, limiteCompanhias, niveisCompanhia,
+import { companhiaPermitida, companhiasPorNivel, companhiasReservadas, configuracaoPadrao, gruposDeCompanhias, limiteCompanhias, medirMalha, niveisCompanhia,
   preferenciasMalhaPadrao, type Celula, type CompanhiaComNivel, type Configuracao, type GradeProposta, type ProibicoesCompanhias,
   type Titulo, type TituloBase } from "@core";
 import { gerarCoresDeGrupos } from "../coresTitulos.ts";
 import { cidades, especiais } from "../catalogo.ts";
 import { sortear } from "./configuracao.ts";
 import { espacarTitulos } from "./distribuicaoTitulos.ts";
-import { escolherMalha, sortearCircuitoSinuoso, sortearContorno, sortearMalha } from "./malha.ts";
+import { dimensoesSinuosasCompactas, escolherMalha, sortearCircuitoSinuoso, sortearContorno, sortearMalha } from "./malha.ts";
 
 export function amostra<T>(lista: readonly T[], n: number): T[] {
   const trocas = new Map<number, number>();
@@ -34,7 +34,7 @@ export function gerarGrades(config: Configuracao): GradeProposta[] {
   const contorno = malha.modelo === "contorno";
   const sinuoso = malha.modelo === "sinuoso";
   const tamanhoPerfil = sinuoso ? 190 : contorno ? 170 : 100;
-  const percentualArea = tamanhoPerfil + (config.espacoExtra ?? configuracaoPadrao.espacoExtra);
+  const percentualArea = malha.ocuparTabuleiro ? 100 : tamanhoPerfil + (config.espacoExtra ?? configuracaoPadrao.espacoExtra);
   const ladoMinimo = Math.max(Math.ceil(Math.sqrt(config.quantidade / 0.7)), Math.ceil(1 / (config.proporcao - 1)));
   const limite = Math.ceil((ladoMinimo + 1) * Math.sqrt(percentualArea / 100)) + 2;
   for (let altura = 3; altura <= limite; altura++) {
@@ -52,19 +52,30 @@ export function gerarGrades(config: Configuracao): GradeProposta[] {
   });
   const quadrada = comEspaco.find((item) => item.altura === item.largura)!;
   const retangular = comEspaco.find((item) => item.altura !== item.largura)!;
-  const opcoes = [quadrada, retangular, ...comEspaco.filter((item) => item !== quadrada && item !== retangular)];
-  const orientar = contorno || malha.metaQuarteiroes !== undefined || malha.metaBecos !== undefined || malha.bordas === "livre" || malha.quarteiroes || malha.semSaida || malha.comprimentoRuas || malha.cruzamentos || malha.orientacao;
+  const maximoCompacto = Math.max(quadrada.largura * quadrada.altura, retangular.largura * retangular.altura) * 1.08;
+  const opcoesBasicas = [quadrada, retangular, ...comEspaco.filter((item) =>
+    item !== quadrada && item !== retangular && (!malha.ocuparTabuleiro || item.largura * item.altura <= maximoCompacto))];
+  const compactas = sinuoso && malha.ocuparTabuleiro ? dimensoesSinuosasCompactas(config.quantidade, config.proporcao, malha) : [];
+  const opcoes = compactas.length ? compactas : opcoesBasicas;
+  const orientar = contorno || malha.ocuparTabuleiro || malha.metaQuarteiroes !== undefined || malha.metaBecos !== undefined || malha.bordas === "livre" || malha.quarteiroes || malha.semSaida || malha.comprimentoRuas || malha.cruzamentos || malha.orientacao;
   const tentativas = Math.min(14, Math.max(3, Math.floor(1_800_000 / (config.quantidade * config.propostas))));
   return Array.from({ length: config.propostas }, (_, i) => {
-    const { largura, altura } = opcoes[i % opcoes.length];
+    let { largura, altura } = opcoes[i % opcoes.length];
     const { quantidade } = config;
     const alternativas: Celula[][] = [];
     if (sinuoso) {
       for (let j = 0; j < tentativas; j++) {
         const vertical = j % 2 === 1;
-        const circuito = vertical ? sortearCircuitoSinuoso(altura, largura, quantidade, malha)
-          .map(({ posX, posY }) => ({ posX: posY, posY: posX })) : sortearCircuitoSinuoso(largura, altura, quantidade, malha);
-        if (circuito.length === quantidade) alternativas.push(circuito);
+        const circuito = vertical ? sortearCircuitoSinuoso(altura, largura, quantidade, malha, config.priorizarPassagemInicio)
+          .map(({ posX, posY }) => ({ posX: posY, posY: posX }))
+          : sortearCircuitoSinuoso(largura, altura, quantidade, malha, config.priorizarPassagemInicio);
+        if (circuito.length === quantidade && (malha.maximoCruzamentos === undefined ||
+          medirMalha({ largura, altura, celulas: circuito }).cruzamentos <= malha.maximoCruzamentos)) alternativas.push(circuito);
+      }
+      if (!alternativas.length && malha.maximoCruzamentos !== undefined) {
+        const trilha = trilhaSemCruzamentos(largura, altura, quantidade);
+        ({ largura, altura } = trilha);
+        alternativas.push(trilha.celulas);
       }
     } else {
       alternativas.push(preencherGrade(largura, altura, quantidade));
@@ -87,8 +98,43 @@ export function gerarGrades(config: Configuracao): GradeProposta[] {
     const celulas = alternativas.length > 1 ? escolherMalha(largura, altura, alternativas, malha)
       : alternativas[0] ?? preencherGrade(largura, altura, quantidade);
     celulas.sort((a, b) => a.posY - b.posY || a.posX - b.posX);
-    return { id: i + 1, largura, altura, celulas };
+    const grade = { id: i + 1, largura, altura, celulas };
+    return malha.ocuparTabuleiro ? recortarMargens(grade, config.proporcao) : grade;
   });
+}
+
+function trilhaSemCruzamentos(largura: number, altura: number, quantidade: number) {
+  // Linhas alternadas com uma única ligação nas voltas formam um caminho sem ramificações.
+  while (Math.ceil(altura / 2) * largura + Math.floor(altura / 2) < quantidade) {
+    largura++;
+    altura++;
+  }
+  const celulas: Celula[] = [];
+  for (let y = 0; celulas.length < quantidade; y++) {
+    const inverter = Math.floor(y / 2) % 2 !== 0;
+    const comprimento = y % 2 === 0 ? largura : 1;
+    for (let x = 0; x < comprimento && celulas.length < quantidade; x++) {
+      celulas.push({ posX: inverter !== (y % 2 === 1) ? largura - 1 - x : x, posY: y });
+    }
+  }
+  return { largura, altura, celulas };
+}
+
+function recortarMargens(grade: GradeProposta, proporcao: number): GradeProposta {
+  let esquerda = grade.largura, direita = 0, topo = grade.altura, base = 0;
+  for (const { posX, posY } of grade.celulas) {
+    esquerda = Math.min(esquerda, posX);
+    direita = Math.max(direita, posX);
+    topo = Math.min(topo, posY);
+    base = Math.max(base, posY);
+  }
+  const larguraOcupada = direita - esquerda + 1;
+  const alturaOcupada = base - topo + 1;
+  const largura = Math.max(larguraOcupada, Math.ceil(alturaOcupada / proporcao));
+  const altura = Math.max(alturaOcupada, Math.ceil(larguraOcupada / proporcao));
+  const deslocarX = Math.floor((largura - larguraOcupada) / 2) - esquerda;
+  const deslocarY = Math.floor((altura - alturaOcupada) / 2) - topo;
+  return { ...grade, largura, altura, celulas: grade.celulas.map(({ posX, posY }) => ({ posX: posX + deslocarX, posY: posY + deslocarY })) };
 }
 
 function preencherGrade(largura: number, altura: number, quantidade: number, espalhar = false): Celula[] {
@@ -244,6 +290,45 @@ function empresasDoJogo(config: Configuracao, capacidade: number): Empresa[] {
   return empresas;
 }
 
+function percorrerRuas(vizinhas: number[][], origem: number, bloqueio?: number) {
+  const distancias = new Int32Array(vizinhas.length).fill(-1);
+  distancias[origem] = 0;
+  const fila = [origem];
+  for (const atual of fila) {
+    for (const vizinha of vizinhas[atual]) {
+      if (vizinha === bloqueio || distancias[vizinha] >= 0) continue;
+      distancias[vizinha] = distancias[atual] + 1;
+      fila.push(vizinha);
+    }
+  }
+  return { distancias, alcance: fila.length };
+}
+
+function inicioComMaiorDesvio(vizinhas: number[][], vagas: number[], preferirCruzamentos: boolean): number {
+  const cruzamentos = preferirCruzamentos ? vagas.filter((i) => vizinhas[i].length >= 3) : [];
+  const candidatas = cruzamentos.length ? cruzamentos : vagas.filter((i) => vizinhas[i].length >= 2);
+  let melhor = vagas[0];
+  let maior = -Infinity;
+  for (const casa of candidatas.slice(0, 64)) {
+    const entradas = vizinhas[casa];
+    let soma = 0;
+    for (let i = 0; i < entradas.length - 1; i++) {
+      const { distancias, alcance } = percorrerRuas(vizinhas, entradas[i], casa);
+      for (const saida of entradas.slice(i + 1)) {
+        const distancia = distancias[saida];
+        // Travessias sem desvio valem mais quando conectam duas partes grandes do mapa.
+        soma += distancia >= 0 ? distancia : vizinhas.length + Math.min(alcance, vizinhas.length - 1 - alcance);
+      }
+    }
+    const media = 2 * soma / (entradas.length * (entradas.length - 1));
+    if (media > maior) {
+      maior = media;
+      melhor = casa;
+    }
+  }
+  return melhor;
+}
+
 export function selecionarTitulos(config: Configuracao, grade: GradeProposta, jogoId: number, idInicial: number, jogadores: number): Titulo[] {
   const capacidade = limiteCompanhias(config.quantidade, jogadores);
   const empresas = empresasDoJogo(config, capacidade);
@@ -266,17 +351,9 @@ export function selecionarTitulos(config: Configuracao, grade: GradeProposta, jo
     const grau = (i: number) => vizinhas[i].length;
     const cruzamento = (i: number) => grau(i) >= 3;
     const valeParaPrioridade = (base: TituloBase) => base === inicio || base === detencao || base === bancoPrivado;
-    const posInicio = vagas.find(cruzamento) ?? vagas.find((i) => grau(i) >= 2) ?? vagas[0];
-    const distancias = new Int32Array(vagas.length).fill(-1);
-    distancias[posInicio] = 0;
-    const fila = [posInicio];
-    for (const atual of fila) {
-      for (const vizinha of vizinhas[atual]) {
-        if (distancias[vizinha] >= 0) continue;
-        distancias[vizinha] = distancias[atual] + 1;
-        fila.push(vizinha);
-      }
-    }
+    const posInicio = config.priorizarPassagemInicio ? inicioComMaiorDesvio(vizinhas, vagas, true)
+      : vagas.find(cruzamento) ?? vagas.find((i) => grau(i) >= 2) ?? vagas[0];
+    const { distancias } = percorrerRuas(vizinhas, posInicio);
     const porCruzamento = (a: number, b: number) => Number(cruzamento(b)) - Number(cruzamento(a));
     const porBeco = (a: number, b: number) => Number(grau(a) === 1) - Number(grau(b) === 1);
     const alcance = (i: number) => distancias[i] < 0 ? Number.MAX_SAFE_INTEGER : distancias[i];
@@ -299,11 +376,17 @@ export function selecionarTitulos(config: Configuracao, grade: GradeProposta, jo
     const ordenados = [posInicio, ...indices.filter((i) => i !== posInicio)];
     posicoes = ordenados.map((i) => grade.celulas[i]);
     modelos = ordenados.map((i) => distribuidos.get(i)!);
-  } else if (config.especiaisNosBecos === "priorizar" || config.especiaisNosBecos === "evitar") {
-    const fimDeRua = adjacencias(posicoes).map((vizinhos) => Number(vizinhos.length === 1));
-    const sinal = config.especiaisNosBecos === "priorizar" ? -1 : 1;
+  } else if (config.priorizarPassagemInicio || config.especiaisNosBecos === "priorizar" || config.especiaisNosBecos === "evitar") {
+    const vizinhas = adjacencias(posicoes);
+    const fimDeRua = vizinhas.map((vizinhos) => Number(vizinhos.length === 1));
+    const sinal = config.especiaisNosBecos === "priorizar" ? -1 : config.especiaisNosBecos === "evitar" ? 1 : 0;
     const indices = posicoes.map((_, i) => i);
     const vagas = amostra(indices, indices.length).sort((a, b) => sinal * (fimDeRua[a] - fimDeRua[b]));
+    if (config.priorizarPassagemInicio) {
+      const posInicio = inicioComMaiorDesvio(vizinhas, vagas, false);
+      vagas.splice(vagas.indexOf(posInicio), 1);
+      vagas.unshift(posInicio);
+    }
     const especiais = modelos.filter(({ base }) => base.tipo === "ESPECIAL");
     const comuns = modelos.filter(({ base }) => base.tipo !== "ESPECIAL");
     const emOrdem = [...especiais, ...comuns];

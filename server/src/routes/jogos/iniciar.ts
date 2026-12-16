@@ -27,7 +27,7 @@ export function iniciarRouter(ctx: RouteContext): Router {
     const mapa = jogo.configuracaoDoMapa;
     const configuracao = mapa ? { ...preferencias, quantidade: mapa.quantidade, gruposCidades: mapa.gruposCidades,
       malha: mapa.malha, proporcao: mapa.proporcao, espacoExtra: mapa.espacoExtra, especiaisNosBecos: mapa.especiaisNosBecos,
-      especiaisNosCruzamentos: mapa.especiaisNosCruzamentos,
+      especiaisNosCruzamentos: mapa.especiaisNosCruzamentos, priorizarPassagemInicio: mapa.priorizarPassagemInicio,
       distribuicaoTitulos: mapa.distribuicaoTitulos, valor: mapa.valor, taxa: mapa.taxa, repasse: mapa.repasse, participacaoSocial: mapa.participacaoSocial,
       reservasCompanhias: mapa.reservasCompanhias, quantidadesCompanhias: mapa.quantidadesCompanhias,
       proibicoesCompanhias: mapa.proibicoesCompanhias, minimoPorCompanhia: mapa.minimoPorCompanhia } : preferencias;

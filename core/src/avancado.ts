@@ -56,6 +56,7 @@ export interface Configuracao {
   };
   especiaisNosBecos: "livre" | "priorizar" | "evitar";
   especiaisNosCruzamentos?: boolean;
+  priorizarPassagemInicio?: boolean;
   valor: Distribuicao;
   taxa: Distribuicao;
   repasse: Distribuicao;
