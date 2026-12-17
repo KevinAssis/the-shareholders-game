@@ -29,7 +29,7 @@ function FormularioBot({ rotulo, travado, humanos, enviar, quantidade }: {
   }
   return <form onSubmit={(evento) => void submeter(evento)}>
     <div className="campos">
-      <label>Nome do bot<input required maxLength={60} value={nome} onChange={(evento) => setNome(evento.target.value)} /></label>
+      <label>Nome do bot<input placeholder="Nome da estratégia" maxLength={60} value={nome} onChange={(evento) => setNome(evento.target.value)} /></label>
       <label>Estratégia<select aria-describedby={dica} value={nivel} onChange={(evento) => setNivel(evento.target.value as NivelBot)}>
         {grupos.map(({ rotulo, niveis }) => <optgroup key={rotulo} label={rotulo}>
           {niveis.map((chave) => <option key={chave} value={chave}>{niveisBot[chave]}</option>)}
@@ -53,7 +53,7 @@ function FormularioBot({ rotulo, travado, humanos, enviar, quantidade }: {
       definirTodos(e.target.checked)
       if (!e.target.checked && outrosBots.includes(nivel)) setNivel('FOCO_TITULOS')
     }} />Mostrar todas as estratégias</label>
-    <button disabled={travado || !nome.trim()}>{rotulo}</button>
+    <button disabled={travado}>{rotulo}</button>
   </form>
 }
 

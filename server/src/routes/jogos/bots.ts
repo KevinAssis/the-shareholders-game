@@ -25,7 +25,7 @@ export function botsRouter(ctx: RouteContext): Router {
     if (!atual) return void res.status(404).json({ erro: "jogo não encontrado" });
     if (atual.ativo || atual.encerrado) return void res.status(409).json({ erro: "durante a partida, proponha a entrada por votação" });
     try {
-      const { nome, bot } = dadosDoBot(req.body?.nome, req.body?.bot);
+      const { nome, bot } = dadosDoBot(atual, req.body?.nome, req.body?.bot);
       const jogo = { ...atual };
       if (req.body?.responsavelBotId !== undefined &&
           !humanos(jogo).some(({ id }) => id === lerSessao(req.get("authorization"), jogo.id))) {

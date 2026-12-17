@@ -765,6 +765,28 @@ it("cadastra bots sem credenciais, inicia com mais bots que cidades e executa tu
   expect(atualizado.jogadores.find(({ id }) => id === bot.id)?.partida?.jogada?.numero).toBeGreaterThan(0);
 });
 
+it("gera nomes de bots por estratégia antes e durante a partida", async () => {
+  const id = await criarJogo("Nomes automáticos");
+  const url = `/jogos/${id}`;
+  const a = await cadastrar(id, "Ana");
+  await cadastrar(id, "Bea");
+  for (const [nome, esperado] of [["", "Básico"], ["  ", "Básico 2"], ["Personalizado", "Personalizado"]]) {
+    const resposta = await jsonPost(`${url}/bots`, { nome, bot: "BASICO" });
+    expect(resposta.status).toBe(201);
+    expect(await resposta.json()).toMatchObject({ nome: esperado });
+  }
+  const configurada = await jsonPost(`${url}/configuracao`, { quantidade: 10, minimoPorCompanhia: false, sortearTurnos: false });
+  const opcoes = await configurada.json() as OpcoesTabuleiro;
+  expect((await jsonPost(`${url}/aprovar-proposta`, { propostaId: opcoes.grades![0].id })).status).toBe(200);
+  expect((await jsonPost(`${url}/iniciar`, {})).status).toBe(200);
+  for (const esperado of ["Básico 3", "Básico 4"]) {
+    const resposta = await jsonPost(`${url}/acoes`, { tipo: "PROPOR_BOT", proposta: { tipo: "ENTRADA", nome: "", bot: "BASICO" } }, a.token);
+    expect(resposta.status).toBe(200);
+    const estado = await resposta.json() as EstadoPartida;
+    expect(estado.votacoesBots!.at(-1)).toMatchObject({ nome: esperado, situacao: "ABERTO" });
+  }
+});
+
 it("exige unanimidade humana para entrada e saída do bot e usa saldo médio e redistribuição", async () => {
   const id = await criarJogo("Votação de bots");
   const url = `/jogos/${id}`;

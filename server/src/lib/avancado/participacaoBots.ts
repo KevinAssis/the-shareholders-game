@@ -7,10 +7,21 @@ import { proximoRegistro } from "./mercado.ts";
 
 export const humanos = (jogo: JogoRecord) => jogo.jogadores.filter(({ bot }) => !bot);
 
-export function dadosDoBot(nome: unknown, nivel: unknown): { nome: string; bot: NivelBot } {
-  exigir(typeof nome === "string" && nome.trim().length > 0 && nome.trim().length <= 60, "informe um nome de até 60 caracteres");
+export function dadosDoBot(jogo: JogoRecord, nome: unknown, nivel: unknown): { nome: string; bot: NivelBot } {
+  exigir(typeof nome === "string" && nome.trim().length <= 60, "informe um nome de até 60 caracteres");
   exigir(typeof nivel === "string" && Object.hasOwn(niveisBot, nivel), "nível de bot inválido");
-  return { nome: nome.trim(), bot: nivel as NivelBot };
+  const bot = nivel as NivelBot;
+  let escolhido = nome.trim();
+  if (!escolhido) {
+    const ocupados = new Set(jogo.jogadores.map((jogador) => jogador.nome));
+    for (const voto of jogo.votacoesBots ?? []) {
+      if (voto.tipo === "ENTRADA" && voto.situacao === "ABERTO") ocupados.add(voto.nome);
+    }
+    const base = niveisBot[bot];
+    escolhido = base;
+    for (let numero = 2; ocupados.has(escolhido); numero++) escolhido = `${base} ${numero}`;
+  }
+  return { nome: escolhido, bot };
 }
 
 export function validarResponsavelBot(jogo: JogoRecord, id: unknown): number | undefined {
@@ -33,7 +44,7 @@ export function proporBot(ctx: ContextoPartida, proposta: PropostaBot): void {
   const votacoes = jogo.votacoesBots ??= [];
   const dadosVoto = { eleitores: humanos(jogo).map(({ id }) => id), aFavor: [jogador.id], situacao: "ABERTO" as const };
   if (proposta.tipo === "ENTRADA") {
-    const dados = dadosDoBot(proposta.nome, proposta.bot);
+    const dados = dadosDoBot(jogo, proposta.nome, proposta.bot);
     exigir(!jogo.jogadores.some(({ nome }) => nome === dados.nome) &&
       !votacoes.some((voto) => voto.tipo === "ENTRADA" && voto.nome === dados.nome && voto.situacao === "ABERTO"), "nome de bot já em uso");
     const responsavelBotId = validarResponsavelBot(jogo, proposta.responsavelBotId);
