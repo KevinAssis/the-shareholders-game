@@ -9,6 +9,7 @@ import { jogoDoJogador } from "../../lib/partida/estado.ts";
 import { toPublicJogo } from "../../lib/public.ts";
 import { salvarPadraoDoServidor, saveJogo } from "../../storage.ts";
 import { protegerEdicoes } from "./edicao.ts";
+import { guardarMontagem } from "../../lib/montagem.ts";
 import type { RouteContext } from "../context.ts";
 
 export function iniciarRouter(ctx: RouteContext): Router {
@@ -43,7 +44,7 @@ export function iniciarRouter(ctx: RouteContext): Router {
         [jogadores[i], jogadores[sorteado]] = [jogadores[sorteado], jogadores[i]];
       }
     }
-    const ativo = { ...jogo, ativo: true, configuracao, jogadores,
+    const ativo = { ...jogo, montagemInicial: guardarMontagem(jogo), ativo: true, configuracao, jogadores,
       turno: novoTurno(configuracao, jogadores[0].id, 1, Date.now()),
       mediaAnterior: saldoInicial, inflacao: 0, versao: 1,
       tesouroSocial: configuracao.beneficioComArrecadacao ? configuracao.saldoInicialTesouroSocialCentavos ?? 0 : undefined,

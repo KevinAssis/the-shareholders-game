@@ -6,6 +6,7 @@ import { toPublicJogo } from "../../lib/public.ts";
 import { percurso } from "@core";
 import { catalogo } from "../../lib/catalogo.ts";
 import { montarGrade } from "../../lib/tabuleiro.ts";
+import { guardarMontagem } from "../../lib/montagem.ts";
 import { saveJogo } from "../../storage.ts";
 import { exigirEdicao, protegerEdicoes } from "./edicao.ts";
 import type { RouteContext } from "../context.ts";
@@ -88,7 +89,8 @@ export function aprovarPropostaRouter(ctx: RouteContext): Router {
     const titulos = grade.flat().map((casa) => ({
       ...casa, id: nextId++, jogoId: id, jogadorId: null, casas: 0, defesas: 0,
     }));
-    const ativo = { ...jogo, ativo: true, titulos, propostas: [] };
+    const ativo = { ...jogo, ativo: true, titulos, propostas: [],
+      montagemInicial: guardarMontagem({ ...jogo, titulos, preparado: true }) };
     saveJogo(ctx.state, ativo, nextId);
     ctx.broadcast({ tipo: "tabuleiro-aprovado", idJogo: id });
     res.json(toPublicJogo(ativo, true));

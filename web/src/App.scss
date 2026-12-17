@@ -675,6 +675,21 @@ details > summary { cursor: pointer; font-weight: 650; }
 .atalho-espectador:hover { background: var(--campo-ativo); border-color: var(--cor-destaque); }
 .lista-jogos li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .4rem; }
 .acoes-lista-jogos { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+.copiar-partida {
+  width: min(28rem, calc(100% - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  padding: 1rem;
+  color: var(--texto);
+  background: var(--papel);
+  border: 1px solid var(--borda);
+  border-radius: .75rem;
+  &::backdrop { background: #0008; }
+  h2, p { margin-top: 0; overflow-wrap: anywhere; }
+  form p { margin-bottom: 0; }
+  fieldset { display: grid; gap: .45rem; min-width: 0; border: 1px solid var(--borda); }
+  fieldset label { display: flex; align-items: center; gap: .5rem; }
+  input[type="checkbox"] { width: 1rem; min-height: 1rem; margin: 0; padding: 0; }
+}
 @media (max-width: 420px) { .lista-jogos li { grid-template-columns: minmax(0, 1fr); } }
 
 .espectador {

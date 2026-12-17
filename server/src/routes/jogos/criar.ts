@@ -8,6 +8,14 @@ import { gerarPropostas } from "../../lib/tabuleiro.ts";
 import { configuracaoPadraoDoServidor, saveJogo } from "../../storage.ts";
 import type { RouteContext } from "../context.ts";
 
+export function configuracaoNova(ctx: RouteContext, entrada?: object) {
+  const definidos = (dados: object | undefined) =>
+    Object.fromEntries(Object.entries(dados ?? {}).filter(([, valor]) => valor !== undefined));
+  return validarConfiguracao({
+    ...precosNovos, ...definidos(configuracaoPadraoDoServidor(ctx.state)), ...definidos(entrada),
+  }, 0);
+}
+
 // POST /api/jogos?nome=... — cria um jogo e responde com o id gerado.
 export function criarJogoRouter(ctx: RouteContext): Router {
   const router = Router();
@@ -21,9 +29,7 @@ export function criarJogoRouter(ctx: RouteContext): Router {
     let configuracao;
     try {
       if (req.body?.usarPadrao === true) {
-        const preferencias = configuracaoPadraoDoServidor(ctx.state);
-        const definidos = (dados: object | undefined) => Object.fromEntries(Object.entries(dados ?? {}).filter(([, valor]) => valor !== undefined));
-        configuracao = validarConfiguracao({ ...precosNovos, ...definidos(preferencias), ...definidos(req.body.configuracao) }, 0);
+        configuracao = configuracaoNova(ctx, req.body.configuracao);
       } else if (req.body?.configuracao !== undefined) {
         configuracao = validarConfiguracao({ ...precosNovos, ...req.body.configuracao }, 0);
       }

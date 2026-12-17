@@ -30,6 +30,13 @@ export interface Jogo {
   encerrado?: boolean;
 }
 
+export interface OpcoesCopiaJogo {
+  configuracao: boolean;
+  tabuleiro: boolean;
+  bots: boolean;
+  jogadores: boolean;
+}
+
 export interface CasaProposta {
   tituloBaseId: number;
   valorCentavos: number;

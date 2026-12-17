@@ -87,6 +87,19 @@ export function regraAnterior(jogo: JogoRecord, regra: MudancaRegra): MudancaReg
   }
 }
 
+export function definirRegraDaConfiguracao(config: Configuracao, regra: Exclude<MudancaRegra, { tipo: "TITULO" }>): void {
+  switch (regra.tipo) {
+    case "NUMERO": config[regra.campo] = regra.valor; break;
+    case "OPCAO": config[regra.campo] = regra.valor; break;
+    case "NIVEIS_ATAQUE": config.regraNiveisAtaque = regra.valor; break;
+    case "ALUGUEL": config.aluguel = regra.valor; break;
+    case "PERIODICIDADE": config.periodicidadeJuros = regra.valor; break;
+    case "MERCADO": config.mercado = regra.valor; break;
+    case "CASAS_DO_BANCO": config.bloquearCasasDoBancoPorCompanhia = regra.valor; break;
+    case "IMPOSTOS": config.impostos = regra.valor; break;
+  }
+}
+
 export function aplicarRegra(ctx: ContextoPartida, regra: MudancaRegra): void {
   const { jogo, agora } = ctx;
   if (["TITULO", "ALUGUEL", "NIVEIS_ATAQUE", "MERCADO", "CASAS_DO_BANCO", "IMPOSTOS"].includes(regra.tipo) ||
@@ -128,25 +141,12 @@ export function aplicarRegra(ctx: ContextoPartida, regra: MudancaRegra): void {
       (regra.tipo === "NUMERO" && regra.campo === "intervaloOlimpiadas")) {
     jogo.rodadaOlimpicaComprometida = rodadaParaCandidatura(jogo);
   }
-  switch (regra.tipo) {
-    case "NUMERO":
-      config[regra.campo] = regra.valor;
-      if (regra.campo === "janelaBonusInicio" && jogo.mediasBonusInicio) {
-        jogo.mediasBonusInicio = regra.valor > 0 ? jogo.mediasBonusInicio.slice(-regra.valor) : undefined;
-      }
-      break;
-    case "OPCAO":
-      config[regra.campo] = regra.valor;
-      if (regra.campo === "beneficioComArrecadacao" && regra.valor) {
-        jogo.tesouroSocial ??= config.saldoInicialTesouroSocialCentavos ?? 0;
-      }
-      break;
-    case "NIVEIS_ATAQUE": config.regraNiveisAtaque = regra.valor; break;
-    case "ALUGUEL": config.aluguel = regra.valor; break;
-    case "PERIODICIDADE": config.periodicidadeJuros = regra.valor; break;
-    case "MERCADO": config.mercado = regra.valor; break;
-    case "CASAS_DO_BANCO": config.bloquearCasasDoBancoPorCompanhia = regra.valor; break;
-    case "IMPOSTOS": config.impostos = regra.valor; break;
+  definirRegraDaConfiguracao(config, regra);
+  if (regra.tipo === "NUMERO" && regra.campo === "janelaBonusInicio" && jogo.mediasBonusInicio) {
+    jogo.mediasBonusInicio = regra.valor > 0 ? jogo.mediasBonusInicio.slice(-regra.valor) : undefined;
+  }
+  if (regra.tipo === "OPCAO" && regra.campo === "beneficioComArrecadacao" && regra.valor) {
+    jogo.tesouroSocial ??= config.saldoInicialTesouroSocialCentavos ?? 0;
   }
   jogo.configuracao = config;
   if (regra.tipo === "OPCAO" && regra.campo === "indiceComReservas") {

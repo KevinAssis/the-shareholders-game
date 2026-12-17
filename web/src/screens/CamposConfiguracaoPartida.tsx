@@ -3,7 +3,7 @@ import { EntradaMonetaria } from './EntradaMonetaria.tsx'
 import { EntradaDecimal } from './EntradaDecimal.tsx'
 import { pesoNivelAluguel, precosNovos, configuracaoPadrao, bloqueiaCasasDoBancoPorCompanhia, bonusInicioPadraoCentavos, limitePropostas, limiteGruposDeCidades, limiteValorCentavos, maximoEspacoExtra, minimoDeTitulos,
   periodosJuros, regrasMercadoPadrao, saldoInicialDaPartida,
-  type Configuracao, type Distribuicao } from '@core'
+  regrasBooleanas, type CampoRegraBooleana, type Configuracao, type Distribuicao } from '@core'
 import { AjudaConfiguracao, CampoConfiguracao } from './AjudaConfiguracao.tsx'
 import { AjudaPrecos } from './AjudaEconomia.tsx'
 import { ConfigImpostos } from './ConfigImpostos.tsx'
@@ -112,8 +112,7 @@ export function CamposConfiguracaoPartida({ config, alterar, maximoTitulos = 500
     </CampoConfiguracao>
   }
 
-  function opcao(chave: 'direitosMovimento' | 'contratosOperacao' | 'acompanharTitulos' | 'liquidarObrasPorCusto' |
-    'candidaturaOlimpiadas' | 'beneficioComArrecadacao' | 'indiceComReservas', nome: string, ajuda: string) {
+  function opcao(chave: CampoRegraBooleana, nome: string, ajuda: string) {
     return <CampoConfiguracao nome={nome} ajuda={ajuda}><input type="checkbox" checked={config[chave] ?? false}
       onChange={(e) => atualizar({ ...config, [chave]: e.target.checked })} /></CampoConfiguracao>
   }
@@ -256,6 +255,7 @@ export function CamposConfiguracaoPartida({ config, alterar, maximoTitulos = 500
           <IndicadorNivel3 config={config} />
         </div>
         <div className="campos">
+          {opcao('comprarComDividas', regrasBooleanas.comprarComDividas, 'Usa o saldo em caixa para autorizar cada transação. Compras em aberto podem acumular dívidas. O saldo só diminui quando o jogador paga, e os juros continuam sujeitos às regras da partida.')}
           {opcao('beneficioComArrecadacao', 'Financiar Bancos Privados com o caixa social', 'Todo imposto cobrado entra no caixa. Cada benefício usa uma fração do saldo atual, ajustada pela tarifa do título.')}
           {numero('saldoInicialTesouroSocialCentavos', 'Saldo inicial do caixa social (centavos)', 0, limiteValorCentavos)}
           {numero('percentualTesouroPorBeneficio', 'Percentual do caixa por benefício (%)', 0, 100, 'any')}

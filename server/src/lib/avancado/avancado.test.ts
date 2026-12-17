@@ -1703,6 +1703,40 @@ it("rateia a cobertura entre os cotistas atuais da emissora e preserva o aluguel
 });
 
 describe("compra de companhia e serviços no balcão", () => {
+  it("usa o mesmo saldo para registrar novas compras em dívida quando a regra é aprovada", () => {
+    const { jogo, contexto } = cenario();
+    const [comprador, outro] = jogo.jogadores.map((_, i) => contexto(i));
+    const primeira = jogo.titulos[4];
+    const segunda = jogo.titulos[3];
+    const terceira = jogo.titulos[2];
+    for (const titulo of [primeira, segunda, terceira]) {
+      Object.assign(titulo, { tituloBaseId: 5, jogadorId: null, cotas: undefined, valorCentavos: 100_000 });
+    }
+    terceira.valorCentavos = 200_000;
+    jogo.configuracao!.impostos = { padrao: 0 };
+    comprador.carteira.posicao = 4;
+    cobrar(comprador, null, 140_000, "Dívida anterior", false);
+    const comprar = (titulo: Titulo) => executarAvancado(comprador, { tipo: "COMPRAR_TITULO", tituloId: titulo.id });
+
+    expect(validarConfiguracao(undefined, 0).comprarComDividas).toBe(false);
+    expect(() => comprar(primeira)).toThrow("saldo insuficiente");
+    proporVoto(comprador, "REGRA", undefined, { tipo: "OPCAO", campo: "comprarComDividas", valor: true });
+    votar(outro, jogo.votos![0].id, true);
+    expect(jogo.configuracao?.comprarComDividas).toBe(true);
+    comprar(primeira);
+    comprador.carteira.posicao = 3;
+    comprar(segunda);
+    expect([primeira.jogadorId, segunda.jogadorId]).toEqual([comprador.jogador.id, comprador.jogador.id]);
+    expect(comprador.carteira.saldoCentavos).toBe(150_000);
+    expect(comprador.carteira.dividas[0].valorCentavos).toBe(340_000);
+
+    aplicarJuros(comprador.carteira, comprador.agora, 0.01, "RODADA", jogo);
+    expect(comprador.carteira.dividas[0].valorCentavos).toBe(343_400);
+    comprador.carteira.posicao = 2;
+    expect(() => comprar(terceira)).toThrow("saldo insuficiente");
+    expect(terceira.jogadorId).toBeNull();
+  });
+
   it("permite comprar o título da última visita após encerrar e impede a compra repetida", () => {
     const { jogo, contexto } = cenario();
     const [primeiro, proximo] = jogo.jogadores.map((_, i) => contexto(i));

@@ -15,6 +15,7 @@ import { Jogo } from './Jogo.tsx'
 import { EscolherPeao } from './EscolherPeao.tsx'
 import { PeaoVisual } from './PeaoVisual.tsx'
 import { RegrasDaPartida } from './RegrasDaPartida.tsx'
+import { CopiarPartida } from './CopiarPartida.tsx'
 
 export function RoteadorJogo({ jogo }: { jogo: DadosJogo }) {
   const mao = usePreferencias(({ dados }) => dados.maoDominante)
@@ -24,6 +25,7 @@ export function RoteadorJogo({ jogo }: { jogo: DadosJogo }) {
   const [peao, setPeao] = useState<{ token: string; dados: Awaited<ReturnType<typeof consultarPeao>> }>()
   const token = jogador?.token
   const [conectados, setConectados] = useState<number[]>([])
+  const [copiando, setCopiando] = useState(false)
 
   useEffect(() => {
     if (!jogo.ativo) return escutarPresenca(jogo.id, token, setConectados)
@@ -75,6 +77,7 @@ export function RoteadorJogo({ jogo }: { jogo: DadosJogo }) {
     {jogador && <EscolherPeao key={jogador.id} idJogo={jogo.id} jogador={jogador}
       aoSalvar={(dados) => setPeao({ token: jogador.token, dados })} />}
     <a className="atalho-espectador" href={enderecoEspectador(jogo.id)}>Assistir</a>
+    <button type="button" aria-haspopup="dialog" onClick={() => setCopiando(true)}>Copiar partida</button>
     {jogador && <button type="button" onClick={encerrarSessao}>Logout · {jogador.nome}</button>}
     <button type="button" onClick={sair}>← Sair do jogo</button>
   </>
@@ -103,5 +106,6 @@ export function RoteadorJogo({ jogo }: { jogo: DadosJogo }) {
     {!jogo.ativo && <Configuracao key={jogo.id} jogo={jogo} />}
     {jogo.ativo && jogador && <Jogo key={jogador.id} jogo={jogo} jogador={jogador} sessaoExpirada={encerrarSessao}
       menu={<><h2>{titulo}</h2><div className="botoes">{comandos}</div></>} />}
+    {copiando && <CopiarPartida jogo={jogo} fechar={() => setCopiando(false)} />}
   </main>
 }

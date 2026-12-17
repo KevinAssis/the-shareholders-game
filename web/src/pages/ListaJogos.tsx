@@ -5,6 +5,7 @@ import { indicacoesBots } from '../forcaBots.ts'
 import { configuracaoPadraoServidor, criar, enderecoEspectador, excluir, getById, listarTodos } from '../repositories/jogo.ts'
 import { HttpError, mensagemErro } from '../repositories/http.ts'
 import { CHAVE_JOGO, useJogo } from '../stores/jogo.ts'
+import { CopiarPartida } from '../screens/CopiarPartida.tsx'
 
 export default function ListaJogos() {
   const selecionar = useJogo((state) => state.selecionar)
@@ -14,6 +15,7 @@ export default function ListaJogos() {
   const [carregando, setCarregando] = useState(true)
   const [criando, setCriando] = useState(false)
   const [excluindo, setExcluindo] = useState<number>()
+  const [origemCopia, setOrigemCopia] = useState<Jogo>()
   const [erro, setErro] = useState('')
 
   useEffect(() => {
@@ -95,6 +97,8 @@ export default function ListaJogos() {
             </button>
             <div className="acoes-lista-jogos">
               <a className="atalho-espectador" href={enderecoEspectador(jogo.id)} aria-label={`Assistir ${jogo.nome}`}>Assistir</a>
+              <button className="atalho-espectador" type="button" aria-haspopup="dialog" disabled={criando || excluindo === jogo.id}
+                aria-label={`Copiar ${jogo.nome}`} onClick={() => setOrigemCopia(jogo)}>Copiar</button>
               {(!jogo.ativo || jogo.encerrado) && <button className="atalho-espectador" type="button" disabled={excluindo !== undefined}
                 aria-label={`Excluir ${jogo.nome}`} onClick={() => void excluirJogo(jogo)}>
                 {excluindo === jogo.id ? 'Excluindo…' : 'Excluir'}
@@ -123,5 +127,6 @@ export default function ListaJogos() {
       </section>
     </div>
     {erro && <p className="erro" role="alert">{erro}</p>}
+    {origemCopia && <CopiarPartida jogo={origemCopia} fechar={() => setOrigemCopia(undefined)} />}
   </main>
 }

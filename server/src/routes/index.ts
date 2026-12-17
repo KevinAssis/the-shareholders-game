@@ -4,6 +4,7 @@ import { helloRouter } from "./hello.ts";
 import { healthRouter } from "./health.ts";
 import { listarJogosRouter } from "./jogos/listar.ts";
 import { criarJogoRouter } from "./jogos/criar.ts";
+import { copiarJogoRouter } from "./jogos/copiar.ts";
 import { getJogoRouter } from "./jogos/getById.ts";
 import { excluirJogoRouter } from "./jogos/excluir.ts";
 import { criarJogadorRouter } from "./jogadores/criar.ts";
@@ -49,6 +50,7 @@ export function registerRoutes(app: Express, ctx: RouteContext): void {
     editarTabuleiroRouter(ctx),
     listarJogosRouter(ctx),
     criarJogoRouter(ctx),
+    copiarJogoRouter(ctx),
     getJogoRouter(ctx),
     excluirJogoRouter(ctx),
   );

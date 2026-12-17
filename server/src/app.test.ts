@@ -120,6 +120,76 @@ describe("jogos", () => {
     const res = await fetch(`${base}/api/jogos/999999`);
     expect(res.status).toBe(404);
   });
+
+  it("copia as opções escolhidas para a montagem e restaura o estado anterior ao início", async () => {
+    const id = await (await jsonPost("/jogos?nome=Origem da cópia", {
+      configuracao: { quantidade: 24, sortearTurnos: false },
+    })).json() as number;
+    const ana = await cadastrar(id, "Ana");
+    const bia = await cadastrar(id, "Bia");
+    const url = `/jogos/${id}`;
+    expect((await jsonPost(`${url}/bots`, { nome: "Robô", bot: "BASICO", responsavelBotId: ana.id }, ana.token)).status).toBe(201);
+    const { grades } = await (await fetch(`${base}/api${url}/propostas`)).json() as OpcoesTabuleiro;
+    expect((await jsonPost(`${url}/aprovar-proposta`, { propostaId: grades![0].id })).ok).toBe(true);
+    expect((await jsonPost(`${url}/iniciar`, {})).ok).toBe(true);
+
+    await cadastrar(id, "Chegou depois");
+    const origem = state.jogos.get(id)!;
+    const inicial = structuredClone(origem.montagemInicial!);
+    origem.jogadores = origem.jogadores.filter(({ id }) => id !== bia.id);
+    origem.configuracao!.sortearTurnos = true;
+    Object.assign(origem.titulos[1], { casas: 5, defesas: 2, jogadorId: ana.id, valorCentavos: 1 });
+    origem.encerrado = true;
+    const copiar = async (opcoes: object) => {
+      const res = await jsonPost(`${url}/copiar`, { nome: "Cópia", ...opcoes });
+      expect(res.status).toBe(201);
+      const dados = await res.json() as Jogo;
+      expect(dados.ativo).toBe(false);
+      expect(JSON.stringify(dados)).not.toContain("senhaHash");
+      return state.jogos.get(dados.id)!;
+    };
+    const copia = await copiar({ configuracao: true, tabuleiro: true, bots: true, jogadores: true });
+    expect(copia).toMatchObject({ preparado: true, configuracao: inicial.configuracao! });
+    expect(copia.encerrado).toBeUndefined();
+    expect(copia.turno).toBeUndefined();
+    expect(copia.jogadores.map(({ nome }) => nome)).toEqual(["Ana", "Bia", "Robô"]);
+    expect(copia.jogadores.every(({ partida, jogoId }) => !partida && jogoId === copia.id)).toBe(true);
+    expect(copia.jogadores[0].id).not.toBe(ana.id);
+    expect(copia.jogadores[2].responsavelBotId).toBe(copia.jogadores[0].id);
+    const semReferencias = ({ id, jogoId, materialId, ...titulo }: Titulo) => titulo;
+    expect(copia.titulos.map(semReferencias)).toEqual(inicial.titulos.map(semReferencias));
+    expect(copia.titulos.every(({ id, jogoId }, i) => jogoId === copia.id && id !== inicial.titulos[i].id)).toBe(true);
+    for (const [indice, titulo] of inicial.titulos.entries()) {
+      if (titulo.materialId === undefined) continue;
+      const material = inicial.titulos.findIndex(({ id }) => id === titulo.materialId);
+      expect(copia.titulos[indice].materialId).toBe(copia.titulos[material].id);
+    }
+    expect((await jsonPost(`/jogadores/${copia.id}/auth`, { nome: "Bia", senha: "senha-teste" })).ok).toBe(true);
+    expect((await jsonPost(`/jogos/${copia.id}/iniciar`, {})).ok).toBe(true);
+    expect(origem.titulos[1].casas).toBe(5);
+
+    const soBots = await copiar({ bots: true });
+    expect(soBots.titulos).toEqual([]);
+    expect(soBots.jogadores).toMatchObject([{ nome: "Robô", bot: "BASICO" }]);
+    expect(soBots.jogadores[0].responsavelBotId).toBeUndefined();
+    const soJogadores = await copiar({ jogadores: true });
+    expect(soJogadores.jogadores.map(({ nome }) => nome)).toEqual(["Ana", "Bia"]);
+    const soConfiguracao = await copiar({ configuracao: true });
+    expect(soConfiguracao.configuracao).toEqual(inicial.configuracao);
+    expect(soConfiguracao.titulos).toEqual([]);
+    const soTabuleiro = await copiar({ tabuleiro: true });
+    expect(soTabuleiro.titulos.map(semReferencias)).toEqual(inicial.titulos.map(semReferencias));
+    expect(soTabuleiro.jogadores).toEqual([]);
+
+    delete origem.montagemInicial;
+    origem.votos = [{ id: 1, autorId: ana.id, tipo: "REGRA", situacao: "APROVADO", aFavor: [ana.id], contra: [],
+      anterior: { tipo: "TITULO", tituloId: origem.titulos[1].id, campo: "valorCentavos",
+        valor: inicial.titulos[1].valorCentavos } }];
+    const antiga = await copiar({ tabuleiro: true, jogadores: true });
+    expect(antiga.jogadores.map(({ nome }) => nome)).toEqual(["Ana"]);
+    expect(antiga.titulos[1]).toMatchObject({ casas: 0, defesas: 0, jogadorId: null,
+      valorCentavos: inicial.titulos[1].valorCentavos });
+  });
 });
 
 describe("jogadores", () => {

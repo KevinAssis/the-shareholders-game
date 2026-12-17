@@ -1,6 +1,7 @@
 import { CAMINHO_BANCO } from './backend.ts';
 import { get, post, del, request } from './http.ts';
 import { empacotarCelulas, type AcaoPartida, type Configuracao, type EstadoEdicao, type GrupoEdicao, type EstadoEspectador, type EstadoPartida, type GradeProposta, type Jogo, type JogadorDTO, type NivelBot, type OpcoesTabuleiro, type Titulo, type TituloBase } from '@core';
+import type { OpcoesCopiaJogo } from '@core';
 
 /**
  * GET /api/jogos
@@ -17,6 +18,10 @@ export function listarTodos(): Promise<Jogo[]> {
  */
 export function criar(nome: string, configuracao?: Partial<Configuracao>): Promise<number> {
   return post<number>('/jogos', { usarPadrao: true, configuracao }, { nome });
+}
+
+export function copiar(id: number, nome: string, opcoes: OpcoesCopiaJogo): Promise<Jogo> {
+  return post<Jogo>(`/jogos/${id}/copiar`, { nome, ...opcoes });
 }
 
 /**

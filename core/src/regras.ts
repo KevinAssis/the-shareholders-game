@@ -64,6 +64,7 @@ export const regrasBooleanas = {
   candidaturaOlimpiadas: "Candidaturas olímpicas",
   beneficioComArrecadacao: "Financiar benefícios com o caixa social",
   indiceComReservas: "Incluir reservas no índice de preços",
+  comprarComDividas: "Permitir compras com dívidas",
   ataqueSuperiorMultiplo: "Permitir remover várias defesas com um ataque",
 } as const;
 export type CampoRegraBooleana = keyof typeof regrasBooleanas;

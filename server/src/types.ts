@@ -15,7 +15,11 @@ export interface JogadorRecord extends JogadorDTO {
 
 export type TituloRecord = Titulo;
 
+export type MontagemInicial = Pick<JogoRecord, "configuracao" | "configuracaoDoMapa" | "grades" |
+  "mapasPorProposta" | "propostaAprovadaId" | "preparado" | "dimensoes" | "titulos" | "jogadores">;
+
 export interface JogoRecord extends Omit<Jogo, "tabuleiro" | "mapa"> {
+  montagemInicial?: MontagemInicial;
   chat?: MensagemChat[];
   movimentos?: Movimento[];
   jogadores: JogadorRecord[];
