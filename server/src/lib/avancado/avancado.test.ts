@@ -201,7 +201,8 @@ function cenario() {
   }));
   const jogo: JogoRecord = {
     id: 1, nome: "Teste", dataCriacao: "", ativo: true, propostas: [], jogadores, titulos,
-    configuracao: { ...configuracaoPadrao }, turno: { jogadorId: 2, fase: "DADO", rodada: 1, duplas: 0 },
+    configuracao: { ...configuracaoPadrao, comprarComDividas: false },
+    turno: { jogadorId: 2, fase: "DADO", rodada: 1, duplas: 0 },
   };
   const agora = Date.now();
   const contexto = (i: number) => ({
@@ -1703,7 +1704,7 @@ it("rateia a cobertura entre os cotistas atuais da emissora e preserva o aluguel
 });
 
 describe("compra de companhia e serviços no balcão", () => {
-  it("usa o mesmo saldo para registrar novas compras em dívida quando a regra é aprovada", () => {
+  it("permite acumular compras em dívida em partidas salvas sem a opção e permite desativar por voto", () => {
     const { jogo, contexto } = cenario();
     const [comprador, outro] = jogo.jogadores.map((_, i) => contexto(i));
     const primeira = jogo.titulos[4];
@@ -1718,11 +1719,8 @@ describe("compra de companhia e serviços no balcão", () => {
     cobrar(comprador, null, 140_000, "Dívida anterior", false);
     const comprar = (titulo: Titulo) => executarAvancado(comprador, { tipo: "COMPRAR_TITULO", tituloId: titulo.id });
 
-    expect(validarConfiguracao(undefined, 0).comprarComDividas).toBe(false);
-    expect(() => comprar(primeira)).toThrow("saldo insuficiente");
-    proporVoto(comprador, "REGRA", undefined, { tipo: "OPCAO", campo: "comprarComDividas", valor: true });
-    votar(outro, jogo.votos![0].id, true);
-    expect(jogo.configuracao?.comprarComDividas).toBe(true);
+    expect(validarConfiguracao(undefined, 0).comprarComDividas).toBe(true);
+    delete jogo.configuracao!.comprarComDividas;
     comprar(primeira);
     comprador.carteira.posicao = 3;
     comprar(segunda);
@@ -1735,6 +1733,13 @@ describe("compra de companhia e serviços no balcão", () => {
     comprador.carteira.posicao = 2;
     expect(() => comprar(terceira)).toThrow("saldo insuficiente");
     expect(terceira.jogadorId).toBeNull();
+
+    terceira.valorCentavos = 100_000;
+    proporVoto(comprador, "REGRA", undefined, { tipo: "OPCAO", campo: "comprarComDividas", valor: false });
+    expect(jogo.votos![0].anterior).toMatchObject({ valor: true });
+    votar(outro, jogo.votos![0].id, true);
+    expect(jogo.configuracao?.comprarComDividas).toBe(false);
+    expect(() => comprar(terceira)).toThrow("saldo insuficiente");
   });
 
   it("permite comprar o título da última visita após encerrar e impede a compra repetida", () => {

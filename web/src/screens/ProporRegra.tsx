@@ -49,6 +49,7 @@ export function ProporRegra({ config, titulos, bases, travado, executar }: {
   const EntradaNumero = definicao?.unidade === 'centavos' ? EntradaMonetaria : 'input'
   const EntradaTitulo = campoTitulo === 'repasse' ? 'input' : EntradaMonetaria
   const campoBooleano = booleanas.find((campo) => campo === opcao)
+  const opcaoAtiva = campoBooleano && (config[campoBooleano] ?? configuracaoPadrao[campoBooleano] ?? false)
   const numero = Number(valor.replace(',', '.'))
   const atualTitulo = titulo && valorRegraDeTitulo(titulo, campoTitulo, bases.get(titulo.tituloBaseId))
   const padraoNumero = opcao === 'baseAluguelExponencial' ? 1.75 : opcao === 'baseAluguelLogaritmico' ? Math.E : opcao === 'multiplicadorNiveisAluguel' ? 0 : undefined
@@ -118,11 +119,11 @@ export function ProporRegra({ config, titulos, bases, travado, executar }: {
       <optgroup label="Valores e limites">{numeros.filter(campo => !precos.includes(campo) && manter(campo, regrasNumericas[campo].nome)).map((campo) => <option key={campo} value={campo}>{regrasNumericas[campo].nome}</option>)}</optgroup>
     </select></label>
     {campoBooleano && <>
-      <p>Em vigor · {config[campoBooleano] ? 'Ativada' : 'Desativada'}</p>
+      <p>Em vigor · {opcaoAtiva ? 'Ativada' : 'Desativada'}</p>
       <label>Nova opção<select required value={valor} onChange={(e) => setValor(e.target.value)}>
         <option value="">Selecione</option>
-        <option value="sim" disabled={config[campoBooleano] === true}>Ativar</option>
-        <option value="nao" disabled={config[campoBooleano] !== true}>Desativar</option>
+        <option value="sim" disabled={opcaoAtiva}>Ativar</option>
+        <option value="nao" disabled={!opcaoAtiva}>Desativar</option>
       </select></label>
     </>}
     {opcao === 'NIVEIS_ATAQUE' && <p>Ignorar: cada ataque destrói uma proteção. Bloquear: rejeita lotes inferiores à primeira proteção e soma a força dos demais. Somar força: sempre permite atacar. Defesas vêm antes das casas; os níveis têm a mesma pontuação para todos.</p>}

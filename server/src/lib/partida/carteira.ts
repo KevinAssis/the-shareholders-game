@@ -1,6 +1,6 @@
 import { pagarAlugueisVinculados } from "../avancado/historicoTitulos.ts";
 import { economia, saldoDoTesouroSocial, taxaImposto } from "../avancado/economia.ts";
-import { adicionalPorIdadeDaDivida, type Divida, limiteValorCentavos as LIMITE, periodosJuros, type Carteira, type Economia, type ExtratoItem, type PeriodicidadeJuros,
+import { adicionalPorIdadeDaDivida, configuracaoPadrao, type Divida, limiteValorCentavos as LIMITE, periodosJuros, type Carteira, type Economia, type ExtratoItem, type PeriodicidadeJuros,
   type Titulo, type TransacaoTributavel } from "@core";
 import type { JogoRecord } from "../../types.ts";
 import { exigir, jogoDoJogador, type ContextoPartida } from "./estado.ts";
@@ -73,7 +73,7 @@ export function saldoDisponivel({ jogo, carteira, agora }: ContextoPartida): num
     carteira.dividas.some((divida) => minutosPendentes(divida.atualizadoEm, agora) > 0);
   const atualizada = pendentes ? { ...carteira, dividas: carteira.dividas.map((divida) => ({ ...divida })), extrato: [] } : carteira;
   if (pendentes) jurosPorMinuto(jogo, atualizada, agora);
-  if (jogo.configuracao?.comprarComDividas) return atualizada.saldoCentavos;
+  if (jogo.configuracao?.comprarComDividas ?? configuracaoPadrao.comprarComDividas) return atualizada.saldoCentavos;
   // Novas compras respeitam os compromissos já assumidos, embora o caixa só mude no pagamento.
   return atualizada.dividas.reduce((saldo, divida) => divida.jurosEmprestimoPercentual === undefined
     ? saldo - (divida.naoReservadoCentavos ?? 0) : saldo, atualizada.saldoCentavos);

@@ -72,7 +72,7 @@ export function regraAnterior(jogo: JogoRecord, regra: MudancaRegra): MudancaReg
   switch (regra.tipo) {
     case "NUMERO":
       return { ...regra, valor: config[regra.campo] ?? configuracaoPadrao[regra.campo] ?? 0 };
-    case "OPCAO": return { ...regra, valor: config[regra.campo] ?? false };
+    case "OPCAO": return { ...regra, valor: config[regra.campo] ?? configuracaoPadrao[regra.campo] ?? false };
     case "NIVEIS_ATAQUE": return { ...regra, valor: config.regraNiveisAtaque ?? "IGNORAR" };
     case "ALUGUEL": return { ...regra, valor: config.aluguel };
     case "PERIODICIDADE": return { ...regra, valor: config.periodicidadeJuros ?? configuracaoPadrao.periodicidadeJuros };

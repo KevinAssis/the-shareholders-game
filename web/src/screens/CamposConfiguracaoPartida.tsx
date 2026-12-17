@@ -113,7 +113,7 @@ export function CamposConfiguracaoPartida({ config, alterar, maximoTitulos = 500
   }
 
   function opcao(chave: CampoRegraBooleana, nome: string, ajuda: string) {
-    return <CampoConfiguracao nome={nome} ajuda={ajuda}><input type="checkbox" checked={config[chave] ?? false}
+    return <CampoConfiguracao nome={nome} ajuda={ajuda}><input type="checkbox" checked={config[chave] ?? configuracaoPadrao[chave] ?? false}
       onChange={(e) => atualizar({ ...config, [chave]: e.target.checked })} /></CampoConfiguracao>
   }
 
