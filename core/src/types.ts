@@ -25,6 +25,7 @@ export interface Jogo {
   mapa?: Mapa;
   revisaoMapa?: number;
   configuracao?: Configuracao;
+  configuracaoDoMapa?: Configuracao;
   preparado?: boolean;
   jogadores?: JogadorDTO[];
   encerrado?: boolean;

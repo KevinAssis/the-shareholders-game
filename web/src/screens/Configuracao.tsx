@@ -10,6 +10,15 @@ import type { GrupoEdicao } from '@core'
 import { EditorProposta } from './EditorProposta.tsx'
 import { EditorTabuleiroAprovado } from './EditorTabuleiroAprovado.tsx'
 
+function composicaoDiferente(a: Dados, b: Dados) {
+  const ordenar = (valor: unknown): unknown => Array.isArray(valor) ? valor.map(ordenar)
+    : valor && typeof valor === 'object' ? Object.fromEntries(Object.entries(valor).sort(([x], [y]) => x.localeCompare(y))
+      .map(([chave, item]) => [chave, ordenar(item)])) : valor
+  const composicao = (config: Dados) => ordenar({ quantidades: config.quantidadesCompanhias,
+    reservas: config.reservasCompanhias, proibicoes: config.proibicoesCompanhias, minimo: config.minimoPorCompanhia })
+  return JSON.stringify(composicao(a)) !== JSON.stringify(composicao(b))
+}
+
 export function Configuracao({ jogo }: { jogo: Jogo }) {
   function ajustarGrupos(dados: Dados): Dados {
     return { ...dados, gruposCidades: Math.min(dados.gruposCidades,
@@ -91,6 +100,10 @@ export function Configuracao({ jogo }: { jogo: Jogo }) {
       const resultado = await configurar(jogo.id, dadosSalvos, edicao.sessao, modo)
       mutacaoOpcoes.current++
       setOpcoes(resultado)
+      if (modo === 'gerar' && resultado.grades?.length) {
+        const novas = resultado.grades.slice(-resultado.configuracao!.propostas)
+        setSelecionada(novas[0].id)
+      }
       if (revisaoSalva === revisaoRascunho.current) {
         const salva = resultado.configuracao ?? dadosSalvos
         configAtual.current = salva
@@ -198,6 +211,8 @@ export function Configuracao({ jogo }: { jogo: Jogo }) {
           Próximas propostas
         </button>}
       </div>
+      {grade.configuracaoDaProposta && composicaoDiferente(grade.configuracaoDaProposta, config) &&
+        <p role="status">Esta proposta usa uma configuração anterior de companhias. Gere e escolha uma proposta nova para usar a configuração atual.</p>}
       <EditorProposta key={`${grade.id}:${reiniciarEditor}`} grade={grade} ocupado={ocupado || !possoEditarPropostas} preparado={jogo.preparado}
         iniciarEdicao={async () => {
           if (!await edicao.marcar('propostas', true, grade.id)) {
@@ -224,6 +239,8 @@ export function Configuracao({ jogo }: { jogo: Jogo }) {
     </>}
     {jogo.preparado && <>
       <p role="status">Tabuleiro aprovado com {jogo.mapa?.titulos.length ?? jogo.configuracao?.quantidade} títulos. Quem se cadastrar após o início recebe o saldo médio da partida.</p>
+      {jogo.configuracaoDoMapa && composicaoDiferente(jogo.configuracaoDoMapa, config) &&
+        <p role="status">O tabuleiro aprovado usa uma configuração anterior de companhias. Para aplicar a configuração atual, gere e aprove uma proposta nova.</p>}
       {controle('titulos')}
       <EditorTabuleiroAprovado key={reiniciarEditor} jogo={jogo} ocupado={ocupado || !possoEditarTitulos}
         marcar={(sujo) => { void edicao.marcar('titulos', sujo) }}
