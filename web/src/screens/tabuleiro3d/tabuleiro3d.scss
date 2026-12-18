@@ -52,6 +52,7 @@
 }
 
 .controles-3d .grupo-controles {
+  flex-wrap: wrap;
   display: inline-flex;
   gap: .15rem;
 }

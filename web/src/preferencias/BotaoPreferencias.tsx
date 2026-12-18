@@ -91,6 +91,13 @@ export function BotaoPreferencias({ secaoInicial = 'jogabilidade' }: { secaoInic
               <input type="checkbox" checked={dados.aparenciaTabuleiro[chave]}
                 onChange={(event) => atualizar({ aparenciaTabuleiro: { ...dados.aparenciaTabuleiro, [chave]: event.target.checked } })} />{rotulo}
             </label>)}
+          <label>Andares por torre de casas ou defesas no 3D
+            <select value={dados.aparenciaTabuleiro.limiteAndares} onChange={(event) =>
+              atualizar({ aparenciaTabuleiro: { ...dados.aparenciaTabuleiro, limiteAndares: Number(event.target.value) } })}>
+              {[8, 20, 50, 100, 200, 500, 1000].map((n) => <option key={n} value={n}>Até {n}</option>)}
+              <option value={0}>Todos</option>
+            </select>
+          </label>
           <label>Limite de caracteres do nome da cidade
             <input type="number" min={minCaracteresCidade} max={maxCaracteresCidade} step="1"
               key={dados.aparenciaTabuleiro.limiteNomeCidade} defaultValue={dados.aparenciaTabuleiro.limiteNomeCidade}

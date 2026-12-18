@@ -19,6 +19,7 @@ export interface AparenciaTabuleiro {
   ilustracoes: boolean
   peaoGrande: boolean
   limiteNomeCidade: number
+  limiteAndares: number
 }
 
 interface LayoutTabuleiro {
@@ -66,7 +67,7 @@ const padrao: Preferencias = {
   tamanhoGradeCelular: 1,
   placarCompleto: false, titulosDetalhados: false,
   animacoes: animacoesPadrao, seguirPeao: true, cameraJogada: false, maoDominante: "destro", dadosAutomaticos: false, roletaAutomatica: false, encerrarTurnoAutomaticamente: false,
-  aparenciaTabuleiro: { bandeiras: true, ruas: true, parques: true, ilustracoes: true, peaoGrande: false, limiteNomeCidade: 14 },
+  aparenciaTabuleiro: { bandeiras: true, ruas: true, parques: true, ilustracoes: true, peaoGrande: false, limiteNomeCidade: 14, limiteAndares: 8 },
   layoutTabuleiro: { controlesPaisagem: 'direita', controlesEmpilhados: 'acima', larguraPaisagem: larguraPadraoTabuleiro,
     alturaPaisagem: 100, abrirMapaCompleto: false },
   tema: 'festa', paleta: temas.festa.paleta, animar: [], coresTitulos: null, coresEspeciais: {}, periodo: 8, ciclo: null, temasSalvos: [],
@@ -140,6 +141,7 @@ function carregar(): Preferencias {
       parques: dados.aparenciaTabuleiro?.parques !== false,
       ilustracoes: dados.aparenciaTabuleiro?.ilustracoes !== false,
       peaoGrande: dados.aparenciaTabuleiro?.peaoGrande === true,
+      limiteAndares: Math.round(numero(dados.aparenciaTabuleiro?.limiteAndares, 0, 1000, padrao.aparenciaTabuleiro.limiteAndares)),
       limiteNomeCidade: Math.round(numero(dados.aparenciaTabuleiro?.limiteNomeCidade, minCaracteresCidade, maxCaracteresCidade,
         padrao.aparenciaTabuleiro.limiteNomeCidade)),
     },

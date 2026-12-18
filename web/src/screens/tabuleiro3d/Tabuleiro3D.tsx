@@ -8,7 +8,7 @@ import { corDoParque, criarTerreno, sementeDaPaisagem, terreno, tipoParque } fro
 import { encurtarNomeCidade, localCidade, nomeCasa, rotuloCasas, rotuloDefesas } from '../formatos.ts'
 import { figuraPeao, urlArquivoPeao } from '../imagemPeao.ts'
 import type { PropsTabuleiro } from '../Tabuleiro.tsx'
-import { criarCena, type Lote3D } from './cena.ts'
+import { criarCena, torreAlta, type Lote3D } from './cena.ts'
 import type { Face3D } from './faces.ts'
 import './tabuleiro3d.scss'
 
@@ -43,7 +43,7 @@ export default function Tabuleiro3D({ casas, bases, selecionada, jogadores, meuI
       const nome = nomeCasa(base, casa.nivel)
       indices.set(indice, i)
       return {
-        x: casa.posX, z: casa.posY, nome, marca: marca?.rotulo,
+        x: casa.posX, z: casa.posY, limite: aparencia.limiteAndares, nome, marca: marca?.rotulo,
         nomeImpresso: base?.tipo === 'CIDADE' ? encurtarNomeCidade(nome, aparencia.limiteNomeCidade) : nome,
         tipo: tipoVisualTitulo(base, localCidade(base)),
         linhas: base?.tipo === 'CIDADE' ? 1 : undefined,
@@ -93,13 +93,15 @@ export default function Tabuleiro3D({ casas, bases, selecionada, jogadores, meuI
     try {
       const criada = criarCena(caixa.current, rotulos.current, largura, altura, () => falhar.current())
       cena.current = criada
-      criada.centralizar(inicial.current.overview ? undefined : inicial.current.lote, true)
       return () => { cena.current = null; criada.destruir() }
     } catch {
       falhar.current()
     }
   }, [largura, altura])
   useLayoutEffect(() => { cena.current?.atualizarLotes(lotes, parques, aparencia.ruas) }, [lotes, parques, aparencia.ruas, largura, altura])
+  useLayoutEffect(() => {
+    cena.current?.centralizar(inicial.current.overview ? undefined : inicial.current.lote, true)
+  }, [largura, altura])
   useLayoutEffect(() => {
     cena.current?.atualizarPeoes((jogadores ?? []).flatMap((peao, i) => {
       const indice = indices.get(peao.posicao)
@@ -197,6 +199,11 @@ export default function Tabuleiro3D({ casas, bases, selecionada, jogadores, meuI
           cena.current?.centralizar(undefined, true)
         }}>⤢</button>
       </div>
+      {lote && torreAlta(lote) && <div className="grupo-controles">
+        <button type="button" onClick={() => cena.current?.enquadrarTorre(lote)}>Ver torre inteira</button>
+        <button type="button" onClick={() => cena.current?.olharParaCima(lote)}>Olhar para cima</button>
+        <button type="button" onClick={() => cena.current?.centralizar(lote, true)}>Ver base</button>
+      </div>}
       <label className="peoes-semi-3d"><input type="checkbox" checked={semi} onChange={(evento) => setSemi(evento.target.checked)} />Peões em relevo</label>
     </div>
     <div ref={caixa} className="visor-3d" role="group" tabIndex={0}
@@ -219,7 +226,7 @@ export default function Tabuleiro3D({ casas, bases, selecionada, jogadores, meuI
     {lote && casaAlvo && alvo !== undefined && <div className="lote-em-foco-3d">
       <button type="button" onClick={() => clicar(casaAlvo, alvo)}>{lote.nome}</button>
       <span aria-live="polite">
-        {[lote.marca, casaAlvo.casas ? `Casas ${rotuloCasas(casaAlvo)}` : undefined,
+        {[lote.sede && '🏅 Sede das Olimpíadas', lote.marca, casaAlvo.casas ? `Casas ${rotuloCasas(casaAlvo)}` : undefined,
           casaAlvo.defesas ? `Defesas ${rotuloDefesas(casaAlvo)}` : undefined].filter(Boolean).join(' · ')}
       </span>
     </div>}

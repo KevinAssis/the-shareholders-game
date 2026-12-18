@@ -16,6 +16,7 @@ export interface Lote3D extends Face3D {
   caminho?: string
   destino?: boolean
   sede?: boolean
+  limite: number
   casas: QuantidadesPorNivel
   defesas: QuantidadesPorNivel
 }
@@ -41,7 +42,10 @@ type MatrizPecas = Partial<Record<keyof Geometrias, Peca[]>>
 
 const chave = (x: number, z: number) => `${x},${z}`
 const soma = (niveis: QuantidadesPorNivel) => niveis.reduce((total, atual) => total + atual, 0)
-const alturaPilha = (niveis: QuantidadesPorNivel) => Math.min(8, soma(niveis)) * .135
+const andares = (lote: Lote3D, tipo: 'casas' | 'defesas') => Math.min(lote.limite || Infinity, soma(lote[tipo]))
+const alturaPilha = (lote: Lote3D, tipo: 'casas' | 'defesas') => andares(lote, tipo) * .135
+const alturaTorre = (lote: Lote3D) => Math.max(alturaPilha(lote, 'casas'), alturaPilha(lote, 'defesas'))
+export const torreAlta = (lote: Lote3D) => alturaTorre(lote) > 2
 
 function montarParque(lote: Face3D, pecas: MatrizPecas) {
   if (!lote.parque) return
@@ -76,18 +80,23 @@ function montarParque(lote: Face3D, pecas: MatrizPecas) {
 function pilha(lote: Lote3D, tipo: 'casas' | 'defesas', pecas: MatrizPecas) {
   const niveis = lote[tipo]
   const defesa = tipo === 'defesas'
-  const total = Math.min(8, soma(niveis))
+  const total = andares(lote, tipo)
   const x = lote.x * passo + (defesa ? .245 : -.245)
   const z = lote.z * passo - .235
   const corpo = defesa ? (pecas.torre ??= []) : (pecas.bloco ??= [])
   let indice = 0
   for (let nivel = 4; nivel >= 0 && indice < total; nivel--) {
     const cor = (defesa ? coresDefesas : coresCasas)[nivel]
-    for (let i = 0; i < niveis[nivel] && indice < total; i++, indice++) {
+    // Em pilhas gigantes, agrupe andares da mesma cor preservando a altura real.
+    const grupo = Math.ceil(total / 1000)
+    const fim = Math.min(total, indice + niveis[nivel])
+    while (indice < fim) {
+      const espessura = Math.min(grupo, fim - indice) * .135
       const y = topo + indice * .135
-      corpo.push([x, y + .052, z, defesa ? 1 : .272, .105, defesa ? 1 : .272, cor])
-      if (defesa) (pecas.aro ??= []).push([x, y + .111, z, 1, .027, 1, '#344761'])
-      else (pecas.bloco ??= []).push([x, y + .111, z, .288, .024, .288, '#40394d'])
+      corpo.push([x, y + (espessura - .03) / 2, z, defesa ? 1 : .272, espessura - .03, defesa ? 1 : .272, cor])
+      indice = Math.min(indice + grupo, fim)
+      if (defesa) (pecas.aro ??= []).push([x, y + espessura - .024, z, 1, .027, 1, '#344761'])
+      else (pecas.bloco ??= []).push([x, y + espessura - .024, z, .288, .024, .288, '#40394d'])
     }
   }
   if (!indice) return
@@ -173,6 +182,9 @@ export function criarCena(area: HTMLDivElement, texto: HTMLCanvasElement, largur
 
   let lotes = new Map<string, Lote3D>()
   let rotulos: { lote?: Lote3D; x: number; y: number; z: number; texto: string; cor: string }[] = []
+  let sede: Lote3D | undefined
+  let torres: Lote3D[] = []
+  let alturaMaxima = 0
   let selecionada: Lote3D | undefined
   let px = 1
   let w = 1
@@ -204,6 +216,10 @@ export function criarCena(area: HTMLDivElement, texto: HTMLCanvasElement, largur
     frame = 0
     const distancia = camera.position.distanceTo(controle.target)
     faces.desenharPerto(controle.target.x, controle.target.z, distancia, controle.getAzimuthalAngle())
+    if (camera.position.y < .2) {
+      camera.position.y = .2
+      camera.lookAt(controle.target)
+    }
     renderer.render(cena, camera)
     if (!contexto) return
     contexto.setTransform(px, 0, 0, px, 0, 0)
@@ -225,8 +241,18 @@ export function criarCena(area: HTMLDivElement, texto: HTMLCanvasElement, largur
     contexto.font = '600 11px system-ui'
     contexto.textAlign = 'center'
     contexto.textBaseline = 'middle'
-    if (selecionada) rotulo(selecionada.x * passo, topo + .05, selecionada.z * passo + .37,
+    if (sede) rotulo(sede.x * passo, topo + .12, sede.z * passo + .18, '🏅 Olimpíadas', '#84420b', true)
+    if (selecionada && selecionada !== sede) rotulo(selecionada.x * passo, topo + .05, selecionada.z * passo + .37,
       selecionada.marca ?? selecionada.nome, '#382a44', true)
+    if (distancia >= 22 && selecionada && torreAlta(selecionada)) {
+      for (const tipo of ['casas', 'defesas'] as const) {
+        const quantidade = soma(selecionada[tipo])
+        if (!quantidade) continue
+        rotulo(selecionada.x * passo + (tipo === 'casas' ? -.245 : .245),
+          topo + alturaPilha(selecionada, tipo), selecionada.z * passo - .235,
+          quantidade + ' ' + tipo, tipo === 'casas' ? '#286549' : '#344b70')
+      }
+    }
     if (distancia < 22) {
       for (const peca of pecasJogadores.values()) {
         if (!peca.rotulo) continue
@@ -267,6 +293,12 @@ export function criarCena(area: HTMLDivElement, texto: HTMLCanvasElement, largur
       if (objeto instanceof InstancedMesh) objeto.dispose()
     }
     lotes = new Map(dados.map((lote) => [chave(lote.x, lote.z), lote]))
+    sede = dados.find((lote) => lote.sede)
+    torres = dados.filter((lote) => alturaTorre(lote) > 0)
+    alturaMaxima = torres.reduce((h, lote) => Math.max(h, alturaTorre(lote)), 0)
+    controle.maxDistance = Math.max(maximo, alturaMaxima * 5)
+    camera.far = controle.maxDistance * 2
+    camera.updateProjectionMatrix()
     rotulos = []
     const pecas: MatrizPecas = { bloco: [] }
     const blocos = pecas.bloco!
@@ -296,9 +328,9 @@ export function criarCena(area: HTMLDivElement, texto: HTMLCanvasElement, largur
       const defesas = soma(lote.defesas)
       rotulos.push({ lote, x, y: topo, z: z + .37, texto: lote.marca ?? lote.nome, cor: '#233145' })
       if (lote.caminho) rotulos.push({ x: x + .38, y: topo + .025, z: z + .43, texto: lote.caminho, cor: '#5b4321' })
-      if (casas) rotulos.push({ x: x - .245, y: topo + alturaPilha(lote.casas) + .15, z: z - .235,
+      if (casas) rotulos.push({ x: x - .245, y: topo + alturaPilha(lote, 'casas') + .15, z: z - .235,
         texto: `⌂ ${casas}`, cor: '#3f3250' })
-      if (defesas) rotulos.push({ x: x + .245, y: topo + alturaPilha(lote.defesas) + .14, z: z - .235,
+      if (defesas) rotulos.push({ x: x + .245, y: topo + alturaPilha(lote, 'defesas') + .14, z: z - .235,
         texto: `⬟ ${defesas}`, cor: '#344b70' })
     }
     for (const [nome, itens] of Object.entries(pecas)) {
@@ -418,6 +450,8 @@ export function criarCena(area: HTMLDivElement, texto: HTMLCanvasElement, largur
   }
 
   function centralizar(lote?: Pick<Lote3D, 'x' | 'z'>, reiniciar = false) {
+    if (controle.maxPolarAngle > Math.PI / 2) reiniciar = true
+    controle.maxPolarAngle = Math.PI * .455
     const deslocamento = camera.position.clone().sub(controle.target)
     controle.target.set((lote?.x ?? (largura - 1) / 2) * passo, 0, (lote?.z ?? (altura - 1) / 2) * passo)
     if (reiniciar) {
@@ -427,9 +461,11 @@ export function criarCena(area: HTMLDivElement, texto: HTMLCanvasElement, largur
         if (lateral.lengthSq() > .2) deslocamento.copy(lateral.setLength(1.22)).setY(1.08)
         deslocamento.multiplyScalar(4.7)
       } else {
-        const diagonal = Math.hypot(largura, altura) * passo
+        const vertical = alturaMaxima > 2 ? alturaMaxima : 0
+        controle.target.y = vertical / 2
+        const diagonal = Math.hypot(largura * passo, altura * passo, vertical)
         const ajuste = Math.min(1, Math.max(.38, area.clientWidth / Math.max(1, area.clientHeight)))
-        deslocamento.setLength(Math.min(maximo, Math.max(6, diagonal * 1.28 / ajuste)))
+        deslocamento.setLength(Math.min(controle.maxDistance, Math.max(6, diagonal * 1.28 / ajuste)))
       }
     }
     camera.position.copy(controle.target).add(deslocamento)
@@ -440,41 +476,27 @@ export function criarCena(area: HTMLDivElement, texto: HTMLCanvasElement, largur
   const raio = new Raycaster()
   const mouse = new Vector2()
   const caixaPilha = new Box3()
-  const alturaMaximaPilha = topo + 8 * .135 + .1
-  const limitePilha = new Plane(chao.normal, -alturaMaximaPilha)
-  const alto = new Vector3()
   const acertou = new Vector3()
   function localizar(x: number, y: number) {
     const limites = area.getBoundingClientRect()
     mouse.set((x - limites.left) / limites.width * 2 - 1, 1 - (y - limites.top) / limites.height * 2)
     raio.setFromCamera(mouse, camera)
     const local = raio.ray.intersectPlane(chao, ponto)
-    if (!local) return
-    const pisoX = Math.round(local.x / passo)
-    const pisoZ = Math.round(local.z / passo)
-    const casaDoPiso = lotes.get(chave(pisoX, pisoZ))
-    if (!raio.ray.intersectPlane(limitePilha, alto)) return casaDoPiso
-    const altoX = Math.round(alto.x / passo)
-    const altoZ = Math.round(alto.z / passo)
-    let maisProxima = raio.ray.origin.distanceToSquared(local)
-    let destino = casaDoPiso
-    for (let x = Math.min(pisoX, altoX); x <= Math.max(pisoX, altoX); x++) {
-      for (let z = Math.min(pisoZ, altoZ); z <= Math.max(pisoZ, altoZ); z++) {
-        const lote = lotes.get(chave(x, z))
-        if (!lote) continue
-        for (const tipo of ['casas', 'defesas'] as const) {
-          const pilha = alturaPilha(lote[tipo])
-          if (!pilha) continue
-          const cx = x * passo + (tipo === 'casas' ? -.245 : .245)
-          const cz = z * passo - .235
-          caixaPilha.min.set(cx - .17, topo, cz - .17)
-          caixaPilha.max.set(cx + .17, topo + pilha + .075, cz + .17)
-          if (!raio.ray.intersectBox(caixaPilha, acertou)) continue
-          const distancia = raio.ray.origin.distanceToSquared(acertou)
-          if (distancia < maisProxima) {
-            maisProxima = distancia
-            destino = lote
-          }
+    let maisProxima = local ? raio.ray.origin.distanceToSquared(local) : Infinity
+    let destino = local ? lotes.get(chave(Math.round(local.x / passo), Math.round(local.z / passo))) : undefined
+    for (const lote of torres) {
+      for (const tipo of ['casas', 'defesas'] as const) {
+        const altura = alturaPilha(lote, tipo)
+        if (!altura) continue
+        const cx = lote.x * passo + (tipo === 'casas' ? -.245 : .245)
+        const cz = lote.z * passo - .235
+        caixaPilha.min.set(cx - .17, topo, cz - .17)
+        caixaPilha.max.set(cx + .17, topo + altura + .075, cz + .17)
+        if (!raio.ray.intersectBox(caixaPilha, acertou)) continue
+        const distancia = raio.ray.origin.distanceToSquared(acertou)
+        if (distancia < maisProxima) {
+          maisProxima = distancia
+          destino = lote
         }
       }
     }
@@ -483,6 +505,23 @@ export function criarCena(area: HTMLDivElement, texto: HTMLCanvasElement, largur
 
   return {
     controle, atualizarLotes, atualizarPeoes, centralizar, selecionar, localizar,
+    olharParaCima(lote: Lote3D) {
+      const x = lote.x * passo
+      const z = lote.z * passo - .235
+      controle.target.set(x, 2.4, z)
+      camera.position.set(x + .16, .45, z + .7)
+      controle.maxPolarAngle = Math.acos((camera.position.y - controle.target.y) / camera.position.distanceTo(controle.target))
+      controle.update()
+      solicitar()
+    },
+    enquadrarTorre(lote: Lote3D) {
+      controle.maxPolarAngle = Math.PI * .455
+      const altura = alturaTorre(lote)
+      controle.target.set(lote.x * passo, topo + altura / 2, lote.z * passo - .235)
+      camera.position.set(.28, .18, 1).setLength((altura + 1) * 1.55).add(controle.target)
+      controle.update()
+      solicitar()
+    },
     deslocar(x: number, z: number) {
       const frente = camera.position.clone().sub(controle.target).setY(0).normalize()
       const passo = Math.max(.25, camera.position.distanceTo(controle.target) * .095)
