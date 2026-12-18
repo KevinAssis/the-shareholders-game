@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 
-const excluir = '.mapa-tabuleiro, .divisor-jogada, .abas-partida, dialog, input, textarea, select, [contenteditable]'
+const excluir = '.mapa-tabuleiro, .tabuleiro-3d, .divisor-jogada, .abas-partida, dialog, input, textarea, select, [contenteditable]'
 
 export function useDeslizeAbas(navegar: (direcao: -1 | 1) => void) {
   const navegarRef = useRef(navegar)

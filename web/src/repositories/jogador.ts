@@ -1,4 +1,4 @@
-import type { PreferenciaPeao, SessaoJogador } from '@core'
+import type { EspacoPeoesSalvos, PreferenciaPeao, SessaoJogador } from '@core'
 import { bancoAndroid } from '../android.ts'
 import { post, request } from './http.ts'
 
@@ -15,6 +15,15 @@ export function consultarPeao(idJogo: number, token: string): Promise<Preferenci
 }
 
 export function salvarPeao(idJogo: number, token: string, aparencia: Omit<PreferenciaPeao, 'fotoPeao'>,
-  pixelsFoto?: string | null): Promise<PreferenciaPeao> {
-  return request({ method: 'PUT', path: `/jogadores/${idJogo}/peao`, token, body: { ...aparencia, pixelsFoto } })
+  imagem: { pixelsFoto?: string | null; fotoSalva?: string; arquivarFoto?: boolean }): Promise<PreferenciaPeao> {
+  return request({ method: 'PUT', path: `/jogadores/${idJogo}/peao`, token, body: { ...aparencia, ...imagem } })
+}
+
+export function enviarModeloPeao(idJogo: number, token: string, arquivo: File): Promise<{ modeloPeao: string }> {
+  const body = new Blob([arquivo], { type: 'model/gltf-binary' })
+  return request({ method: 'POST', path: `/jogadores/${idJogo}/peao/modelo`, token, body })
+}
+
+export function consultarEspacoPeoes(): Promise<EspacoPeoesSalvos> {
+  return request({ method: 'GET', path: '/jogadores/peoes-salvos/espaco' })
 }

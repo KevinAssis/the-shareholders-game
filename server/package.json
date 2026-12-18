@@ -12,6 +12,8 @@
   },
   "dependencies": {
     "express": "^4.22.3",
+    "gltf-validator": "^2.0.0-dev.3.10",
+    "image-size": "^2.4.0",
     "pngjs": "^7.0.0",
     "ws": "^8.18.0"
   },

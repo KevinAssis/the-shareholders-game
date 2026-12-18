@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { once } from "node:events";
 import { WebSocket, type WebSocketServer } from "ws";
-import type { EstadoEspectador, EstadoPartida, GradeProposta, Jogo, OpcoesTabuleiro, SessaoJogador, Titulo, TrabalhoBot } from "@core";
+import type { EspacoPeoesSalvos, EstadoEspectador, EstadoPartida, GradeProposta, Jogo, OpcoesTabuleiro, SessaoJogador, Titulo, TrabalhoBot } from "@core";
 import { empacotarCelulas } from "@core";
 import { adjacencias } from "./lib/avancado/grade.ts";
 import { catalogo } from "./lib/catalogo.ts";
@@ -643,6 +643,40 @@ it("salva o peão do jogador autenticado e preserva seu nome com emojis", async 
   const estado = await (await fetch(espectadores)).json() as EstadoEspectador;
   expect(estado.jogadores[0]).toMatchObject({ nome });
   expect(estado.jogadores[0].iconePeao).toBeUndefined();
+});
+
+it("arquiva peões fora da partida, reaproveita arquivos iguais e respeita a cota", async () => {
+  const origem = await criarJogo("Origem da imagem");
+  const destino = await criarJogo("Destino da imagem");
+  const ana = await cadastrar(origem, "Ana");
+  const bia = await cadastrar(destino, "Bia");
+  const biblioteca = `${base}/api/jogadores/peoes-salvos`;
+  const espaco = async () => (await (await fetch(`${biblioteca}/espaco`)).json()) as EspacoPeoesSalvos;
+  const alterar = (id: number, token: string, dados: object) => fetch(`${base}/api/jogadores/${id}/peao`, {
+    method: "PUT", headers: { ...jsonHeaders, authorization: `Bearer ${token}` },
+    body: JSON.stringify({ iconePeao: null, ...dados }),
+  });
+  const pixelsFoto = Buffer.alloc(64 * 64 * 4, 128).toString("base64");
+  const antes = await espaco();
+  const primeiro = await alterar(origem, ana.token, { pixelsFoto, arquivarFoto: true });
+  expect(primeiro.status).toBe(200);
+  const { fotoPeao } = await primeiro.json() as { fotoPeao: string };
+  expect(fotoPeao).toMatch(/^\/api\/jogadores\/peoes-salvos\/[a-f0-9]{64}\.png$/);
+  expect(await espaco()).toMatchObject({ arquivos: antes.arquivos + 1 });
+  expect((await fetch(`${base}/api/jogos/${origem}`, { method: "DELETE" })).status).toBe(200);
+  expect((await fetch(base + fotoPeao)).headers.get("content-type")).toBe("image/png");
+
+  vi.stubEnv("BANCO_PEOES_LIMITE_MIB", "0");
+  try {
+    expect(await espaco()).toMatchObject({ limiteBytes: 0, restanteBytes: 0 });
+    expect((await alterar(destino, bia.token, { fotoSalva: fotoPeao })).status).toBe(200);
+    expect(await (await alterar(destino, bia.token, { pixelsFoto, arquivarFoto: true })).json()).toMatchObject({ fotoPeao });
+    const outra = Buffer.alloc(64 * 64 * 4, 255).toString("base64");
+    expect((await alterar(destino, bia.token, { pixelsFoto: outra, arquivarFoto: true })).status).toBe(507);
+    expect(await espaco()).toMatchObject({ arquivos: antes.arquivos + 1 });
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
 
 it("edita uma proposta, prioriza especiais nos becos e troca títulos antes do início", async () => {

@@ -10,11 +10,13 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.util.Locale;
 import java.util.Map;
 
 final class GamePage {
     final WebView view;
     final String server;
+    final GameWebUpdate updates;
     private final Uri root;
 
     GamePage(Context context, String server, Object controls) {
@@ -26,11 +28,13 @@ final class GamePage {
         Map<String, String> headers = new java.util.HashMap<>();
         headers.put("Content-Security-Policy",
             "default-src 'none'; script-src " + root + "; style-src " + root + " 'unsafe-inline'; "
-                + "img-src " + root + " data: blob:; font-src " + root + "; worker-src " + root + "; "
-                + "connect-src " + server + "/api/ " + websocket + "/api/; form-action 'none'; base-uri 'none'");
+                + "img-src " + root + " " + server + "/api/jogadores/ data: blob:; font-src " + root + "; worker-src " + root + "; "
+                + "connect-src blob: " + server + "/api/ " + websocket + "/api/; form-action 'none'; base-uri 'none'");
         headers.put("X-Content-Type-Options", "nosniff");
+        headers.put("Cache-Control", "no-store");
 
         view = new WebView(context);
+        updates = new GameWebUpdate(context, server, view::reload);
         view.setWebChromeClient(new WebChromeClient());
         view.getSettings().setJavaScriptEnabled(true);
         view.getSettings().setDomStorageEnabled(true);
@@ -51,14 +55,14 @@ final class GamePage {
                         String asset = path.substring(assetPrefix.length());
                         if (asset.isEmpty()) asset = "index.html";
                         if ((!request.isForMainFrame() || asset.equals("index.html")) &&
-                            asset.matches("[a-zA-Z0-9_./-]+") && !asset.contains("..")) {
+                            asset.matches("[a-zA-Z0-9_./-]+") && !asset.contains("..") && !asset.toUpperCase(Locale.ROOT).startsWith("META-INF/")) {
                             String extension = asset.substring(asset.lastIndexOf('.') + 1);
                             String mime = "js".equals(extension) ? "application/javascript"
                                 : MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension);
                             if (mime != null) {
                                 try {
                                     return new WebResourceResponse(mime, "UTF-8", 200, "OK", headers,
-                                        context.getAssets().open("game/" + asset));
+                                        updates.open(asset));
                                 } catch (IOException ignored) { }
                             }
                         }

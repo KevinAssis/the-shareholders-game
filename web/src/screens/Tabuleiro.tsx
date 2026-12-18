@@ -1,5 +1,5 @@
 import { COLUNAS, LINHAS, indiceCasa, percurso, type CasaProposta, type Celula, type Titulo, type TituloBase } from '@core'
-import { useCallback, useLayoutEffect, useMemo, useRef, useState,
+import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState,
   type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 
 import { encurtarNomeCidade, localCidade, nomeCasa, rotuloCasas, rotuloDefesas } from './formatos.ts'
@@ -10,9 +10,9 @@ import { VisaoGeral, type Peao } from './VisaoGeral.tsx'
 import { figuraPeao } from './imagemPeao.ts'
 import { PeaoVisual } from './PeaoVisual.tsx'
 import { ResumoCasas, ResumoDefesas } from './Construcoes.tsx'
-import { bandeiraTitulo, ilustracaoTitulo } from './arteTabuleiro.ts'
+import { bandeiraTitulo, ilustracaoTitulo, tipoVisualTitulo } from './arteTabuleiro.ts'
 import { PaisagemTabuleiro, type JanelaTabuleiro } from './PaisagemTabuleiro.tsx'
-import { criarTerreno } from './terrenoTabuleiro.ts'
+import { criarTerreno, sementeDaPaisagem } from './terrenoTabuleiro.ts'
 
 export interface MarcaTabuleiro { cor: string; rotulo: string }
 
@@ -20,9 +20,8 @@ const TAMANHO_CASA = 104
 const TAMANHO_LOTE = 32
 const ESPACO = 6
 
-export function Tabuleiro<T extends CasaProposta>({ casas, bases, selecionada, jogadores = [], meuId, clicar, grade, destinos, caminho,
-  modelo, editarCelulas, seguirPeao = true, focoNaSelecao, ajustarTela, visivel = true, comecarComMapaCompleto = false, posicaoOlimpiadas, camera, camada,
-  recorte }: {
+export interface PropsTabuleiro<T extends CasaProposta> {
+  tridimensional?: boolean
   casas: T[]
   bases: Map<number, TituloBase>
   selecionada: number | null
@@ -43,7 +42,24 @@ export function Tabuleiro<T extends CasaProposta>({ casas, bases, selecionada, j
   camada?: ReadonlyMap<number, MarcaTabuleiro>
   recorte?: JanelaTabuleiro
   clicar: (casa: T, indice: number) => void
-}) {
+}
+
+const Tabuleiro3D = lazy(() => import('./tabuleiro3d/Tabuleiro3D.tsx'))
+
+export function Tabuleiro<T extends CasaProposta>(props: PropsTabuleiro<T>) {
+  const [falhou, setFalhou] = useState(false)
+  if (!props.tridimensional || props.visivel === false || props.recorte || props.editarCelulas || props.modelo) return <TabuleiroPlano {...props} />
+
+  return falhou
+    ? <><p role="status">O 3D está indisponível neste dispositivo. Exibindo o mapa plano.</p><TabuleiroPlano {...props} /></>
+    : <Suspense fallback={<p role="status">Carregando tabuleiro 3D…</p>}>
+      <Tabuleiro3D {...props} clicar={(_, indice) => props.clicar(props.casas[indice], indice)} aoFalhar={() => setFalhou(true)} />
+    </Suspense>
+}
+
+function TabuleiroPlano<T extends CasaProposta>({ casas, bases, selecionada, jogadores = [], meuId, clicar, grade, destinos, caminho,
+  modelo, editarCelulas, seguirPeao = true, focoNaSelecao, ajustarTela, visivel = true, comecarComMapaCompleto = false, posicaoOlimpiadas, camera, camada,
+  recorte }: PropsTabuleiro<T>) {
   const rolo = useRef<HTMLDivElement>(null)
   const gradeFixa = useRef<HTMLDivElement>(null)
   const centroPedido = useRef<{ x: number; y: number } | null>(null)
@@ -64,7 +80,7 @@ export function Tabuleiro<T extends CasaProposta>({ casas, bases, selecionada, j
   const terreno = useMemo(() => ruas || parques ? criarTerreno(largura, altura, casas, parques) : undefined,
     [ruas, parques, largura, altura, casas])
   const sementeParques = useMemo(() => parques
-    ? casas.reduce((soma, casa) => (soma + Math.imul(casa.tituloBaseId, 83_492_791)) | 0, largura * altura) : 0,
+    ? sementeDaPaisagem(casas, largura, altura) : 0,
   [parques, casas, largura, altura])
   const tamanho = modelo ? TAMANHO_LOTE : TAMANHO_CASA
   const espaco = ruas ? ESPACO + (modelo ? 2 : 5) : ESPACO
@@ -290,9 +306,7 @@ export function Tabuleiro<T extends CasaProposta>({ casas, bases, selecionada, j
           {ilustracao && <span className="ilustracao-titulo" aria-hidden="true" style={{ maskImage: `url("${ilustracao}")` }} />}
           {peaoGrande && <PeaoVisual jogador={peaoGrande} classe="peao-central-tabuleiro" />}
           <span className="linha-casa">{sede && <span aria-hidden="true">🏅</span>}{bandeira && <img className="bandeira-titulo" src={bandeira} alt="" />}
-            <span className="tipo-casa">{base?.tipo === 'PAIS' ? 'País' :
-            base?.tipo === 'CIDADE' ? local || 'Cidade' :
-            base?.tipo === 'COMPANHIA' ? 'Companhia' : 'Especial'}</span>
+            <span className="tipo-casa">{tipoVisualTitulo(base, local)}</span>
           </span>
           <strong className={base?.tipo === 'CIDADE' ? 'nome-cidade-tabuleiro' : undefined}>
             {base?.tipo === 'CIDADE' ? encurtarNomeCidade(descricao, aparencia.limiteNomeCidade) : descricao}

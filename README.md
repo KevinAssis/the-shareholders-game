@@ -32,6 +32,14 @@ The Vite development server forwards HTTP requests under `/api` and WebSocket co
 
 The workspaces are `core/` for shared types and rules, `server/` for the API and persistence, and `web/` for the React client. The [bot simulations](docs/simulacoes-bots.md) and [training experiments](docs/treino-bots.md) are documented in Portuguese.
 
+### 3D board and pawn library
+
+In a match, use the board's **Visualização** selector for the 3D board, ownership, or rent view. Drag to orbit, use the scroll wheel or pinch to zoom, and use the arrows to browse the sequence of tiles or pan with the camera in free mode.
+
+In **Meu peão**, upload a static glTF 2.0 binary file (`.glb`, up to 2 MiB), or save a custom image for reuse in another match. Files are stored in `peoes-salvos/` inside the server data directory. The browser remembers your library shortcuts. **Preferências → Tabuleiro** displays the server's storage usage and free space.
+
+`BANCO_PEOES_LIMITE_MIB` sets the shared quota (default 64 MiB). `BANCO_PEOES_RESERVA_DISCO_MIB` sets the free disk space the library should leave available (default 32 MiB). Both settings use whole MiB.
+
 ### Android
 
 Install the APK from the [latest release](https://github.com/KevinAssis/the-shareholders-game/releases/latest) on Android 8 or later. The app uses the same interface and Waifly matches as the browser. Sign in to a match, then open **Notificações** to enable background monitoring indefinitely. Turn and clock notifications open the match in the app.
@@ -71,6 +79,14 @@ O servidor de desenvolvimento do Vite encaminha as requisições HTTP de `/api` 
 - `npm run build` gera o frontend em `web/dist`. Para jogar, é preciso ter o backend rodando.
 
 Os workspaces são `core/` para tipos e regras compartilhados, `server/` para a API e a persistência e `web/` para o cliente React. Veja também as [simulações dos bots](docs/simulacoes-bots.md) e os [experimentos de treinamento](docs/treino-bots.md).
+
+### Tabuleiro 3D e biblioteca de peões
+
+Em uma partida, escolha o tabuleiro 3D padrão, por proprietário ou de aluguéis no seletor **Visualização**. Arraste para girar, use a roda do mouse ou a pinça para aproximar e use as setas para percorrer a sequência de títulos ou deslocar a câmera no modo livre.
+
+Em **Meu peão**, envie um modelo estático no formato binário glTF 2.0 (`.glb`, até 2 MiB) ou guarde uma imagem customizada para reutilizar em outras partidas. Os arquivos ficam em `peoes-salvos/` dentro do diretório de dados do servidor. O navegador guarda os atalhos da sua biblioteca. **Preferências → Tabuleiro** mostra o uso do armazenamento e o espaço disponível no servidor.
+
+`BANCO_PEOES_LIMITE_MIB` define a cota compartilhada (padrão de 64 MiB). `BANCO_PEOES_RESERVA_DISCO_MIB` define quanto espaço livre a biblioteca deve reservar no disco (padrão de 32 MiB). As duas variáveis aceitam valores inteiros em MiB.
 
 ### Android
 

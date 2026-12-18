@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { BotaoNotificacoes } from '../preferencias/BotaoNotificacoes.tsx'
-import { indiceCasa, origemAceitaPeloBilhete, valorFianca, type AcaoPartida, type EstadoPartida, type Jogo as DadosJogo,
+import { indiceCasa, limiteValorCentavos, pesoCasas, origemAceitaPeloBilhete, valorFianca, type AcaoPartida, type EstadoPartida, type Jogo as DadosJogo,
   type SessaoJogador, type Titulo, type TituloBase } from '@core'
 import { acao, bases, partida, titulos } from '../repositories/jogo.ts'
 import { HttpError, mensagemErro } from '../repositories/http.ts'
@@ -14,10 +14,11 @@ import { Admissoes } from './Admissoes.tsx'
 import { Desistencia } from './Desistencia.tsx'
 import { RegrasDaPartida } from './RegrasDaPartida.tsx'
 import type { EfeitoJogada as Efeito, PassoAnimado } from './animacoes.ts'
-import { usePreferencias } from '../preferencias/store.ts'
+import { usePreferencias, visoes3D, type VisaoTabuleiro } from '../preferencias/store.ts'
 import { EfeitoJogada } from './EfeitoJogada.tsx'
 import { useTrilha } from './Movimentos.tsx'
 import { Tabuleiro } from './Tabuleiro.tsx'
+import { dadosDaCamada, LegendaCamada } from './CamadasTabuleiro.tsx'
 import { InspecaoTitulo } from './Construcoes.tsx'
 import { nomeCasa } from './formatos.ts'
 
@@ -30,6 +31,8 @@ export function Jogo({ jogo, jogador, sessaoExpirada, menu }: {
   menu: ReactNode
 }) {
   const { animacoes, dadosAutomaticos, roletaAutomatica, encerrarTurnoAutomaticamente } = usePreferencias(({ dados }) => dados)
+  const visaoTabuleiro = usePreferencias(({ dados }) => dados.visaoTabuleiro)
+  const atualizarPreferencias = usePreferencias(({ atualizar }) => atualizar)
   const preferenciasAbertas = usePreferencias(({ painelAberto }) => painelAberto)
   const [estado, setEstado] = useState<EstadoPartida>()
   const [casas, setCasas] = useState<Titulo[]>(jogo.tabuleiro?.flat() ?? [])
@@ -253,6 +256,14 @@ export function Jogo({ jogo, jogador, sessaoExpirada, menu }: {
   const detalhe = casa && <DetalheTitulo titulo={casa} casas={casas} bases={modelos} estado={estado} meuId={jogador.id}
     estouAqui={indiceCasa(casa.posX, casa.posY) === posicao} travado={travado} executar={executar} mostrarNome={!inspecao} />
 
+  const tridimensional = visaoTabuleiro.startsWith('3d')
+  const alugueis = new Map(visaoTabuleiro === '3d-aluguel' ? casas.flatMap((titulo) => {
+    const tipo = modelos.get(titulo.tituloBaseId)?.tipo
+    return titulo.jogadorId !== null && (tipo === 'CIDADE' || tipo === 'PAIS') ?
+      [[titulo.id, { aluguelCentavos: Math.min(limiteValorCentavos, Math.round(titulo.valorCentavos * .1 * (1 + pesoCasas(titulo)))) }] as const] : []
+  }) : [])
+  const { camada, legenda } = dadosDaCamada(tridimensional ? visaoTabuleiro : 'normal', casas, modelos, alugueis, estado.jogadores)
+
   return <div className="partida">{avisosAtaque}
     <section className="painel arena">
       <div className="cabecalho-painel">
@@ -268,8 +279,16 @@ export function Jogo({ jogo, jogador, sessaoExpirada, menu }: {
       </div>
       <EfeitoJogada efeito={animacao} />
       {erro && <p className="erro" role="alert">{erro}</p>}
+      <div className="botoes">
+        <label>Visualização<select aria-label="Visualização" value={tridimensional ? visaoTabuleiro : 'normal'}
+          onChange={(event) => atualizarPreferencias({ visaoTabuleiro: event.target.value as VisaoTabuleiro })}>
+          <option value="normal">Mapa padrão</option>
+          {visoes3D.map(({ valor, rotulo }) => <option key={valor} value={valor}>{rotulo}</option>)}
+        </select></label>
+      </div>
+      <LegendaCamada marcas={legenda} />
       {trilha.controle}
-      <Tabuleiro caminho={trilha.caminho} ajustarTela casas={casas} bases={modelos} selecionada={selecionado ?? posicao} jogadores={jogadores} meuId={jogador.id}
+      <Tabuleiro tridimensional={tridimensional} camada={camada} caminho={trilha.caminho} ajustarTela casas={casas} bases={modelos} selecionada={selecionado ?? posicao} jogadores={jogadores} meuId={jogador.id}
         clicar={(item) => { setSelecionado(indiceCasa(item.posX, item.posY)); setInspecao(true) }} />
     </section>
     <div className="colunas-partida">

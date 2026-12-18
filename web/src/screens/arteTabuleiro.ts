@@ -18,3 +18,9 @@ export function bandeiraTitulo(base?: TituloBase): string | undefined {
 export function ilustracaoTitulo(base?: TituloBase): string | undefined {
   return base && 'subtipo' in base ? artes[`../assets/tabuleiro/${desenhos[base.subtipo]}.svg`] : undefined
 }
+
+export function tipoVisualTitulo(base: TituloBase | undefined, local?: string) {
+  if (base?.tipo === 'PAIS') return 'País'
+  if (base?.tipo === 'CIDADE') return local || 'Cidade'
+  return base?.tipo === 'COMPANHIA' ? 'Companhia' : 'Especial'
+}

@@ -66,6 +66,7 @@ export function Espectador({ id }: { id: number }) {
   const [erro, setErro] = useState('')
   const [selecionada, setSelecionada] = useState<{ mapaId?: number; posicao: number }>()
   const [telaCheia, setTelaCheia] = useState(!!document.fullscreenElement)
+  const [tridimensional, setTridimensional] = useState(false)
   const [placarRecolhido, setPlacarRecolhido] = useState(false)
   const placarId = useId()
 
@@ -144,7 +145,7 @@ export function Espectador({ id }: { id: number }) {
     }
   })
   const peoes = entradas.map((item) => ({
-    id: item.jogadorId, nome: item.nome, posicao: item.posicao, iconePeao: item.iconePeao, fotoPeao: item.fotoPeao,
+    id: item.jogadorId, nome: item.nome, posicao: item.posicao, iconePeao: item.iconePeao, fotoPeao: item.fotoPeao, modeloPeao: item.modeloPeao,
     corPeao: item.corPeao, nomeComIcone: item.nomeComIcone,
     marcador: { numero: item.numero, cor: item.cor, destaque: item.jogadorId === turno?.jogadorId },
   }))
@@ -198,7 +199,8 @@ export function Espectador({ id }: { id: number }) {
         <div className="cabecalho-painel"><h2>Tabuleiro</h2><span>{estado.totalTitulos} casas no mapa</span></div>
         {evento && cidadeSede && <p className="selo-olimpiadas">🏅 Olimpíadas em {nomeCasa(bases.get(cidadeSede.tituloBaseId))} · +{numeroDePainel(evento.bonus)}% no aluguel</p>}
         {trilha.controle}
-        {mapa ? <Tabuleiro posicaoOlimpiadas={evento?.posicao} key={estado.mapaId} comecarComMapaCompleto casas={casas} bases={bases} grade={mapa}
+        {mapa && <button type="button" aria-pressed={tridimensional} onClick={() => setTridimensional(!tridimensional)}>Tabuleiro 3D</button>}
+        {mapa ? <Tabuleiro tridimensional={tridimensional} posicaoOlimpiadas={evento?.posicao} key={estado.mapaId} comecarComMapaCompleto casas={casas} bases={bases} grade={mapa}
           selecionada={titular ?? null} jogadores={peoes} seguirPeao={false}
           caminho={trilha.caminho ?? (atual?.jogada?.percurso.length ? numerarPassos(atual.jogada.percurso, 1) : undefined)}
           clicar={(_, posicao) => setSelecionada({ mapaId: estado.mapaId, posicao })} />

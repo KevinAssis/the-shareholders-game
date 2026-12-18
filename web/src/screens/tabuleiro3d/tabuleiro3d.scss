@@ -1,0 +1,77 @@
+.tabuleiro-3d {
+  min-width: 0;
+  display: grid;
+  gap: .5rem;
+}
+
+.controles-3d, .lote-em-foco-3d {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem .75rem;
+}
+
+.controles-3d label {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+}
+
+.controles-3d select {
+  max-width: min(52vw, 18rem);
+}
+
+.visor-3d {
+  position: relative;
+  overflow: hidden;
+  border-radius: .7rem;
+  min-width: 0;
+  height: clamp(18rem, 57dvh, 49rem);
+  isolation: isolate;
+  background: #253349;
+}
+
+.tabuleiro-3d-ajustado .visor-3d {
+  height: clamp(16rem, calc(var(--altura-paisagem-3d) - 13rem), 47rem);
+}
+
+.visor-3d > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.visor-3d .rotulos-3d {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.controles-3d select {
+  color: var(--texto-painel);
+}
+
+.controles-3d .grupo-controles {
+  display: inline-flex;
+  gap: .15rem;
+}
+
+.controles-3d .grupo-controles button {
+  min-width: 2.4rem;
+  padding-inline: .55rem;
+}
+
+.controles-3d .peoes-semi-3d {
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.peoes-semi-3d input {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  min-height: 1rem;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--primaria);
+}

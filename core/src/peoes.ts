@@ -25,6 +25,7 @@ export type IconePeao = { [C in keyof Categorias]: keyof Categorias[C] }[keyof C
 export interface AparenciaPeao {
   iconePeao?: IconePeao;
   fotoPeao?: string;
+  modeloPeao?: string;
   corPeao?: string;
   nomeComIcone?: boolean;
 }
@@ -32,12 +33,22 @@ export interface AparenciaPeao {
 export interface PreferenciaPeao {
   iconePeao: IconePeao | null;
   fotoPeao: string | null;
+  modeloPeao?: string | null;
   corPeao: string | null;
   nomeComIcone: boolean;
 }
 
 export const preferenciaPeaoPadrao: PreferenciaPeao = { iconePeao: null, fotoPeao: null, corPeao: null, nomeComIcone: false };
 export const ladoFotoPeao = 64;
+
+export interface EspacoPeoesSalvos {
+  arquivos: number;
+  usoBytes: number;
+  limiteBytes: number;
+  reservaDiscoBytes: number;
+  livreDiscoBytes: number;
+  restanteBytes: number;
+}
 
 export function ehIconePeao(valor: unknown): valor is IconePeao {
   return typeof valor === "string" && Object.values(iconesPeao).some((grupo) => Object.hasOwn(grupo, valor));

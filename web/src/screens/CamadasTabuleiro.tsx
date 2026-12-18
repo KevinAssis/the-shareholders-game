@@ -5,10 +5,10 @@ import { dinheiro } from './formatos.ts'
 import { coresPeoes } from './Placar.tsx'
 
 export function dadosDaCamada(visao: VisaoTabuleiro, casas: Titulo[], bases: Map<number, TituloBase>,
-  cotacoes: Map<number, Cotacao>, jogadores: JogadorDTO[]) {
+  cotacoes: ReadonlyMap<number, Pick<Cotacao, 'aluguelCentavos'>>, jogadores: JogadorDTO[]) {
   const camada = new Map<number, MarcaTabuleiro>()
   const legenda: MarcaTabuleiro[] = []
-  if (visao === 'controle') {
+  if (visao === 'controle' || visao === '3d-controle') {
     legenda.push({ cor: '#dedce5', rotulo: 'Banco' })
     const donos = new Map(jogadores.map((item, i) => [
       item.id, { cor: item.corPeao ?? coresPeoes[i % coresPeoes.length], rotulo: item.nome },
@@ -23,7 +23,7 @@ export function dadosDaCamada(visao: VisaoTabuleiro, casas: Titulo[], bases: Map
       const marca = donos.get(id)
       if (marca) legenda.push(marca)
     }
-  } else if (visao === 'aluguel') {
+  } else if (visao === 'aluguel' || visao === '3d-aluguel') {
     const valores = [...new Set(casas.map(({ id }) => cotacoes.get(id)?.aluguelCentavos ?? 0).filter((n) => n > 0))].sort((a, b) => a - b)
     const faixas = Math.min(valores.length, 4)
     const cores = ['#d6f2d6', '#f0e6a6', '#f8b175', '#ed817a']

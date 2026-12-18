@@ -23,8 +23,8 @@ export function consultarPartida(jogo: JogoRecord, jogador: JogadorRecord, desde
   jurosPorMinuto(jogo, partida, Date.now());
   const { posicao: _posicao, posicaoAnterior: _anterior, jogada: _jogada, ...carteira } = partida;
   return {
-    jogadores: jogo.jogadores.map(({ id, nome, iconePeao, fotoPeao, corPeao, nomeComIcone, bot, responsavelBotId, partida }) => ({
-      id, nome, iconePeao, fotoPeao, corPeao, nomeComIcone, bot, responsavelBotId, posicao: partida?.posicao ?? 0, jogada: partida?.jogada,
+    jogadores: jogo.jogadores.map(({ id, nome, iconePeao, fotoPeao, modeloPeao, corPeao, nomeComIcone, bot, responsavelBotId, partida }) => ({
+      id, nome, iconePeao, fotoPeao, modeloPeao, corPeao, nomeComIcone, bot, responsavelBotId, posicao: partida?.posicao ?? 0, jogada: partida?.jogada,
     })),
     carteira,
     agora: Date.now(), movimentos: jogo.movimentos,

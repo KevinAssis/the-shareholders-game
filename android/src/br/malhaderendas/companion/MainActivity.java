@@ -14,6 +14,7 @@ import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -21,22 +22,27 @@ import org.json.JSONObject;
 public final class MainActivity extends Activity {
     static final String OPEN_NOTIFICATIONS = "br.malhaderendas.companion.OPEN_NOTIFICATIONS";
     private FrameLayout content;
+    private LinearLayout layout;
     private LocalPage options;
     private GamePage game;
     private WebView visible;
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
         content = new FrameLayout(this);
+        layout.addView(content, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
         if (Build.VERSION.SDK_INT >= 35) {
-            content.setOnApplyWindowInsetsListener((view, insets) -> {
+            layout.setOnApplyWindowInsetsListener((view, insets) -> {
                 android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars()
                     | android.view.WindowInsets.Type.displayCutout() | android.view.WindowInsets.Type.ime());
                 view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
                 return insets;
             });
         }
-        setContentView(content);
+        setContentView(layout);
         openIntent(getIntent(), saved);
     }
 
@@ -94,11 +100,12 @@ public final class MainActivity extends Activity {
 
     private void showGame(String server, String id, String spectator, boolean navigate) {
         if (game != null && !game.server.equals(server)) {
-            destroy(game.view);
-            game = null;
+            destroyGame();
         }
         if (game == null) {
             game = new GamePage(this, server, new GameControls(server));
+            layout.addView(game.updates.bar, 0);
+            game.updates.bar.setVisibility(View.GONE);
             game.show(id, spectator);
         } else if (navigate) {
             game.show(id, spectator);
@@ -114,6 +121,7 @@ public final class MainActivity extends Activity {
 
     private void reveal(WebView view) {
         if (visible == view) return;
+        if (game != null) game.updates.visible(view == game.view);
         if (visible != null) {
             visible.onPause();
             visible.setVisibility(View.GONE);
@@ -127,6 +135,14 @@ public final class MainActivity extends Activity {
         view.onResume();
     }
 
+    private void destroyGame() {
+        if (game == null) return;
+        game.updates.close();
+        layout.removeView(game.updates.bar);
+        destroy(game.view);
+        game = null;
+    }
+
     private void destroy(WebView view) {
         if (visible == view) visible = null;
         content.removeView(view);
@@ -135,11 +151,13 @@ public final class MainActivity extends Activity {
 
     @Override protected void onPause() {
         if (visible != null) visible.onPause();
+        if (game != null) game.updates.visible(false);
         super.onPause();
     }
 
     @Override protected void onResume() {
         super.onResume();
+        if (game != null) game.updates.visible(visible == game.view);
         if (visible != null) visible.onResume();
     }
 
@@ -214,7 +232,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (options != null) destroy(options.view);
-        if (game != null) destroy(game.view);
+        destroyGame();
         super.onDestroy();
     }
 

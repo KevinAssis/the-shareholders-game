@@ -10,7 +10,7 @@ export type QueryParams = Record<
 >;
 
 // Corpo aceito: objeto JS comum ou array (não é JSON string)
-export type RequestBody = Record<string, unknown> | unknown[] | null;
+export type RequestBody = Record<string, unknown> | unknown[] | Blob | null;
 
 // Opções aceitas pelo método request
 export interface RequestOptions {
@@ -73,10 +73,10 @@ export async function request<TResponse = unknown>(
   if (sessaoEdicao) headers["X-Sessao-Edicao"] = sessaoEdicao;
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  let payload: string | undefined;
+  let payload: string | Blob | undefined;
   if (body !== undefined && body !== null && method !== 'GET') {
-    headers['Content-Type'] = 'application/json';
-    payload = JSON.stringify(body);
+    headers['Content-Type'] = body instanceof Blob ? body.type : 'application/json';
+    payload = body instanceof Blob ? body : JSON.stringify(body);
   }
 
   const response = await fetch(buildUrl(path, query), {

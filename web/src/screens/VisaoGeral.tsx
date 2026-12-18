@@ -7,7 +7,7 @@ import defesaSvg from '../assets/tabuleiro/shield.svg'
 import { encurtarNomeCidade, indicadorQuantidade } from './formatos.ts'
 import { ilustracaoTitulo } from './arteTabuleiro.ts'
 import type { MarcaTabuleiro } from './Tabuleiro.tsx'
-import { terreno, tipoParque } from './terrenoTabuleiro.ts'
+import { desenharParque, terreno, tipoParque } from './terrenoTabuleiro.ts'
 
 const coresConstrucoes = ['#43c982', '#52c8f8', '#f8cf49', '#ff8fb0', '#a797fe']
 
@@ -179,30 +179,6 @@ function desenharIndicador(ctx: CanvasRenderingContext2D, quantidade: number, ni
       xNivel -= 4
     })
   }
-}
-
-function desenharParque(ctx: CanvasRenderingContext2D, x: number, y: number, lado: number, tipo: ReturnType<typeof tipoParque>) {
-  ctx.fillStyle = tipo === 'praca' ? '#dce8ae' : '#adc884'
-  ctx.fillRect(x, y, lado, lado)
-  if (lado < 10) return
-  const arvore = (a: number, b: number, cor = '#407e4f', raio = .15) => {
-    ctx.beginPath()
-    ctx.arc(x + a * lado, y + b * lado, raio * lado, 0, Math.PI * 2)
-    ctx.fillStyle = cor
-    ctx.fill()
-  }
-  ctx.fillStyle = '#f1dab0'
-  if (tipo !== 'bosque') ctx.fillRect(x + lado * .43, y, lado * .14, lado)
-  if (tipo === 'praca') {
-    ctx.fillRect(x, y + lado * .43, lado, lado * .14)
-    arvore(.5, .5, '#6aaeb3', .21)
-    arvore(.5, .5, '#baeced', .10)
-  }
-  arvore(.23, .26)
-  arvore(.74, .29, '#649754')
-  arvore(.25, .73, '#649754')
-  arvore(.74, .73)
-  if (tipo === 'bosque') arvore(.52, .52, '#347552', .22)
 }
 
 export function VisaoGeral({ casas, colunas, linhas, peoes, meuId, selecionada, caminho, paleta, cores, bases, rotular, coresEspeciais,

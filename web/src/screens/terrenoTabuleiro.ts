@@ -39,8 +39,47 @@ export function criarTerreno(largura: number, altura: number, casas: readonly Ce
 }
 
 const parques = ['bosque', 'praca', 'jardim'] as const
+type Parque = typeof parques[number]
+type Arvore = [x: number, y: number, cor: string, raio: number]
+const arvoresDasEsquinas: Arvore[] = [
+  [.23, .26, '#407e4f', .15], [.74, .29, '#649754', .15],
+  [.25, .73, '#649754', .15], [.74, .73, '#407e4f', .15],
+]
+
+export function arvoresDoParque(tipo: Parque): readonly Arvore[] {
+  return tipo === 'bosque' ? [...arvoresDasEsquinas, [.52, .52, '#347552', .22]] : arvoresDasEsquinas
+}
+
+export function corDoParque(tipo: Parque) {
+  return tipo === 'praca' ? '#dce8ae' : '#adc884'
+}
 
 export function tipoParque(x: number, y: number, semente: number) {
   const sorteio = Math.imul(x + 1, 73_856_093) ^ Math.imul(y + 1, 19_349_663) ^ semente
   return parques[(sorteio >>> 0) % parques.length]
+}
+
+export function desenharParque(ctx: CanvasRenderingContext2D, x: number, y: number, lado: number, tipo: Parque, plano = true) {
+  ctx.fillStyle = corDoParque(tipo)
+  ctx.fillRect(x, y, lado, lado)
+  if (lado < 10 || !plano) return
+  const circulo = (a: number, b: number, cor: string, raio: number) => {
+    ctx.beginPath()
+    ctx.arc(x + a * lado, y + b * lado, raio * lado, 0, Math.PI * 2)
+    ctx.fillStyle = cor
+    ctx.fill()
+  }
+  ctx.fillStyle = '#f1dab0'
+  if (tipo !== 'bosque') ctx.fillRect(x + lado * .43, y, lado * .14, lado)
+  if (tipo === 'praca') {
+    ctx.fillRect(x, y + lado * .43, lado, lado * .14)
+    circulo(.5, .5, '#6aaeb3', .21)
+    circulo(.5, .5, '#baeced', .10)
+  }
+  for (const arvore of arvoresDoParque(tipo)) circulo(...arvore)
+}
+
+
+export function sementeDaPaisagem(casas: readonly { tituloBaseId: number }[], largura: number, altura: number) {
+  return casas.reduce((soma, casa) => (soma + Math.imul(casa.tituloBaseId, 83_492_791)) | 0, largura * altura)
 }

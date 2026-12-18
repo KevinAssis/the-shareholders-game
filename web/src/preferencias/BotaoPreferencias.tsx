@@ -1,5 +1,6 @@
 import type { SubtipoTitulo } from '@core'
 import { useId, useRef, useState } from 'react'
+import { EspacoBibliotecaPeoes } from '../screens/BibliotecaPeoes.tsx'
 import { bancoAndroid } from '../android.ts'
 import { camposTema, coresDoCiclo, coresTemaPadrao, nomesGrupos, temas, titulosEspeciais, type Animar, type Papel, type Tema } from './cores.ts'
 import { larguraMaximaTabuleiro, larguraMinimaTabuleiro, maxCaracteresCidade, minCaracteresCidade, usePreferencias } from './store.ts'
@@ -12,7 +13,7 @@ export function BotaoPreferencias({ secaoInicial = 'jogabilidade' }: { secaoInic
   const [aba, setAba] = useState<Secao>(secaoInicial)
   const [nomeTema, setNomeTema] = useState('')
   const [temaSalvo, setTemaSalvo] = useState('')
-  const { dados, atualizar, restaurar, abrirPainel } = usePreferencias()
+  const { dados, atualizar, restaurar, abrirPainel, painelAberto } = usePreferencias()
   const trocarTema = (tema: Tema) => atualizar({ tema })
   const ciclo = coresDoCiclo(dados.tema, dados.paleta, dados.ciclo)
   const layout = dados.layoutTabuleiro
@@ -102,7 +103,10 @@ export function BotaoPreferencias({ secaoInicial = 'jogabilidade' }: { secaoInic
                 atualizar({ aparenciaTabuleiro: { ...dados.aparenciaTabuleiro, limiteNomeCidade: valor } })
               }} />
           </label>
-        </fieldset></> : aba === 'jogabilidade' ? <>
+        </fieldset>{painelAberto && <fieldset>
+          <legend>Armazenamento de peões no servidor</legend>
+          <EspacoBibliotecaPeoes configuracao />
+        </fieldset>}</> : aba === 'jogabilidade' ? <>
           <div className="campos">
             {([['dado', 'Duração dos dados'], ['roleta', 'Duração da roleta'],
               ['passo', 'Duração por casa']] as const).map(([chave, rotulo]) =>

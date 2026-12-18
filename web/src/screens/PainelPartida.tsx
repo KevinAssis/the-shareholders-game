@@ -1,6 +1,6 @@
 import { AtaqueLote } from './AtaqueLote.tsx'
 import { BotaoNotificacoes } from '../preferencias/BotaoNotificacoes.tsx'
-import { usePreferencias, type VisaoTabuleiro } from '../preferencias/store.ts'
+import { usePreferencias, visoes3D, type VisaoTabuleiro } from '../preferencias/store.ts'
 import { corExibida } from '../preferencias/cores.ts'
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { precoServicoCompanhia, beneficioSocialDoTitulo, bloqueiaCasasDoBancoPorCompanhia, companhiasComCompraDireta, direitosMovimento, escolherBalcao, podeAcessarBalcao,
@@ -72,6 +72,7 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
 }) {
   const { coresTitulos, coresEspeciais, cameraJogada } = usePreferencias(({ dados }) => dados)
   const visaoTabuleiro = usePreferencias(({ dados }) => dados.visaoTabuleiro)
+  const tridimensional = visaoTabuleiro.startsWith('3d')
   const placarCompleto = usePreferencias(({ dados }) => dados.placarCompleto)
   const atualizarPreferencias = usePreferencias(({ atualizar }) => atualizar)
   const [aba, setAba] = useState<Aba>('Tabuleiro')
@@ -403,7 +404,7 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
             </>}
           </div>}
         </>} tabuleiro={
-          <Tabuleiro camada={camada} posicaoOlimpiadas={posicaoOlimpiadas} ajustarTela visivel={!recolhida} grade={grade} casas={casas} bases={bases} selecionada={passoAnimado?.posicao ?? posicao} jogadores={jogadores} meuId={jogadorId}
+          <Tabuleiro tridimensional={tridimensional} camada={camada} posicaoOlimpiadas={posicaoOlimpiadas} ajustarTela visivel={!recolhida} grade={grade} casas={casas} bases={bases} selecionada={passoAnimado?.posicao ?? posicao} jogadores={jogadores} meuId={jogadorId}
             camera={recolhida ? undefined : camera}
             destinos={destinos} caminho={visualizacao && numerarPassos(visualizacao, 1)} clicar={(_, indice) => {
               const caminho = caminhos?.destinos.find((item) => item.posicao === indice)?.caminho
@@ -424,11 +425,12 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
         {aba === 'Tabuleiro' && <section className="painel painel-tabuleiro">
           <h2>Tabuleiro</h2>
           <div className="botoes">
-            <label>Visualização<select value={visaoTabuleiro} onChange={(e) =>
+            <label>Visualização<select aria-label="Visualização" value={visaoTabuleiro} onChange={(e) =>
               atualizarPreferencias({ visaoTabuleiro: e.target.value as VisaoTabuleiro })}>
               <option value="normal">Mapa padrão</option>
               <option value="controle">Mapa por proprietário</option>
               <option value="aluguel">Mapa de aluguéis</option>
+              {visoes3D.map(({ valor, rotulo }) => <option key={valor} value={valor}>{rotulo}</option>)}
               <option value="lista">Lista de títulos</option>
               <option value="celular">Casa a casa (celular)</option>
             </select></label>
@@ -444,9 +446,9 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
               proprietario={referenciaDoDestino(selecionada ?? posicao)} detalhe={!inspecao && detalhe} />
             : visaoTabuleiro === 'lista'
             ? <ListaTitulos {...dadosLista} selecionar={(titulo) => abrirTitulo(posicoes.get(titulo.id)!)} />
-            : <Tabuleiro camada={camada} caminho={trilha.caminho} posicaoOlimpiadas={posicaoOlimpiadas} ajustarTela
+            : <Tabuleiro tridimensional={tridimensional} camada={camada} caminho={trilha.caminho} posicaoOlimpiadas={posicaoOlimpiadas} ajustarTela
               grade={grade} casas={casas} bases={bases} selecionada={selecionada ?? posicao} jogadores={estado.jogadores}
-              meuId={jogadorId} seguirPeao={false} focoNaSelecao={selecionada !== null} clicar={(_, indice) => abrirTitulo(indice)} />}
+              meuId={jogadorId} seguirPeao={tridimensional} focoNaSelecao={selecionada !== null} clicar={(_, indice) => abrirTitulo(indice)} />}
           {!inspecao && visaoTabuleiro !== 'lista' && visaoTabuleiro !== 'celular' && detalhe}
         </section>}
         {aba === 'Carteira' && <Carteira estado={estado} titulos={casas} bases={bases} meuId={jogadorId} travado={bloqueado} executar={executar} />}

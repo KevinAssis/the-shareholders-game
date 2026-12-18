@@ -29,7 +29,13 @@ interface LayoutTabuleiro {
   abrirMapaCompleto: boolean
 }
 
-export type VisaoTabuleiro = 'normal' | 'controle' | 'aluguel' | 'lista' | 'celular'
+export const visoes3D = [
+  { valor: '3d', rotulo: 'Tabuleiro 3D' },
+  { valor: '3d-controle', rotulo: 'Tabuleiro 3D por proprietário' },
+  { valor: '3d-aluguel', rotulo: 'Tabuleiro 3D de aluguéis' },
+] as const
+
+export type VisaoTabuleiro = 'normal' | 'controle' | 'aluguel' | 'lista' | 'celular' | typeof visoes3D[number]['valor']
 
 interface Preferencias {
   visaoTabuleiro: VisaoTabuleiro
@@ -118,7 +124,8 @@ function carregar(): Preferencias {
       passo: numero(animacoes.passo, 0, LIMITE, padrao.animacoes.passo),
     },
     visaoTabuleiro: dados.visaoTabuleiro === 'controle' || dados.visaoTabuleiro === 'aluguel' ||
-      dados.visaoTabuleiro === 'lista' || dados.visaoTabuleiro === 'celular' ? dados.visaoTabuleiro : 'normal',
+      dados.visaoTabuleiro === 'lista' || dados.visaoTabuleiro === 'celular' || dados.visaoTabuleiro &&
+      visoes3D.some(({ valor }) => valor === dados.visaoTabuleiro) ? dados.visaoTabuleiro : 'normal',
     tamanhoGradeCelular: dados.tamanhoGradeCelular === 3 || dados.tamanhoGradeCelular === 4 ? dados.tamanhoGradeCelular : 1,
     placarCompleto: dados.placarCompleto === true, titulosDetalhados: dados.titulosDetalhados === true,
     seguirPeao: dados.seguirPeao !== false,

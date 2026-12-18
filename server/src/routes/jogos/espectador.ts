@@ -37,6 +37,7 @@ export function espectadorRouter(ctx: RouteContext): Router {
       bot: jogador.bot,
       iconePeao: jogador.iconePeao,
       fotoPeao: jogador.fotoPeao,
+      modeloPeao: jogador.modeloPeao,
       corPeao: jogador.corPeao,
       nomeComIcone: jogador.nomeComIcone,
       posicao: jogador.partida?.posicao ?? 0,

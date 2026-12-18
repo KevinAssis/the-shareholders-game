@@ -39,10 +39,10 @@ export function copiarMontagem(origem: JogoRecord, id: number, nome: string, opc
     (bot ? opcoes.bots : opcoes.jogadores));
   const ids = new Map(participantes.map(({ id, bot }) => [id, bot ? --proximoIdBot : nextId++]));
   jogo.jogadores = participantes.map(({ id: anterior, nome, bot, responsavelBotId, senhaHash, salt,
-    iconePeao, fotoPeao, corPeao, nomeComIcone, pixelsPeaoPng }) => ({
+    iconePeao, fotoPeao, modeloPeao, corPeao, nomeComIcone, pixelsPeaoPng }) => ({
     id: ids.get(anterior)!, jogoId: id, nome, bot, senhaHash, salt,
     responsavelBotId: responsavelBotId === undefined ? undefined : ids.get(responsavelBotId),
-    iconePeao, fotoPeao, corPeao, nomeComIcone, pixelsPeaoPng,
+    iconePeao, fotoPeao, modeloPeao, corPeao, nomeComIcone, pixelsPeaoPng,
   }));
   jogo.proximoIdBot = proximoIdBot || undefined;
 
