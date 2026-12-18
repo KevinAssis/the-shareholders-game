@@ -1,4 +1,4 @@
-import { podeAcessarBalcao, contagemCasas, contagemDefesas, saldoInicialDaPartida, type EstadoPartida, type Titulo } from "@core";
+import { lotesDaTroca, podeAcessarBalcao, contagemCasas, contagemDefesas, saldoInicialDaPartida, type EstadoPartida, type Titulo } from "@core";
 import type { JogoRecord, JogadorRecord } from "../../types.ts";
 import { comJurosPendentes } from "../partida/carteira.ts";
 import { geografico, jogoDoJogador, subtipo } from "../partida/estado.ts";
@@ -68,10 +68,16 @@ export function negocios(jogo: JogoRecord, jogador: JogadorRecord, desde?: numbe
     patrimonios: patrimonios(atualizado),
     ordens: (jogo.ordens ?? []).filter((ordem) => ordemVisivel(ordem, jogador.id))
       .map((ordem) => {
-        if (ordem.troca) return { ...ordem, impostosTroca: {
-          autor: custoTroca(atualizado, titulos.get(ordem.troca.tituloId)!, ordem.troca.quantidade, mercado).imposto,
-          destinatario: custoTroca(atualizado, titulos.get(ordem.tituloId!)!, ordem.quantidade, mercado).imposto,
-        }, podeNegociar: podeNegociar(contexto, ordem, propriedades, mercado, titulos) };
+        if (ordem.troca) {
+          const impostosTroca = { autor: 0, destinatario: 0 };
+          for (const lote of lotesDaTroca(ordem)) {
+            const titulo = titulos.get(lote.tituloId);
+            if (titulo && lote.produto === "COTA") {
+              impostosTroca[lote.doAutor ? "destinatario" : "autor"] += custoTroca(atualizado, titulo, lote.quantidade, mercado).imposto;
+            }
+          }
+          return { ...ordem, impostosTroca, podeNegociar: podeNegociar(contexto, ordem, propriedades, mercado, titulos) };
+        }
         const referencia = referenciaOrdem(atualizado, ordem, mercado, titulos);
         const precoAtualCentavos = precoOrdem(atualizado, ordem, mercado, titulos);
         return { ...ordem, nivelCasa: nivelDaOrdem(jogo, ordem, titulos), justo: precoJusto(atualizado, ordem, referencia, precoAtualCentavos),

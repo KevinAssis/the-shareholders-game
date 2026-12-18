@@ -466,7 +466,7 @@ describe("Estrategista", () => {
   });
 });
 
-describe("troca privada de cotas", () => {
+describe("trocas privadas", () => {
   function mesa() {
     const { jogo, contexto } = cenario();
     const [autor, destino, terceiro] = jogo.jogadores.map((_, i) => contexto(i));
@@ -538,6 +538,77 @@ describe("troca privada de cotas", () => {
     for (let i = 0; i < 3; i++) avancarTurno(autor, 2, true);
     expect(jogo.ordens).toHaveLength(0);
     publicarOrdem(autor, { ...oferta, quantidade: 1000 });
+  });
+
+  it("cede a administração, conserva 900 cotas e aplica o bônus de cor ao novo administrador", () => {
+    const { jogo, autor, destino, terceiro, a, b, oferta } = mesa();
+    jogo.titulos[3].cor = null;
+    const proposta = { ...oferta, produto: "PROPRIEDADE", quantidade: 1,
+      troca: { tituloId: a.id, quantidade: 900, manterCotas: true } } as const;
+    const aluguelAntes = aluguel(jogo, b, economia(jogo));
+    executarAvancado(autor, { tipo: "ORDEM", oferta: proposta });
+    const ordem = jogo.ordens![0];
+    expect(negocios(jogo, terceiro.jogador).ordens).toEqual([]);
+    expect(negocios(jogo, destino.jogador).ordens?.[0]).toMatchObject({
+      cotasTransferidas: 100, podeNegociar: true, impostosTroca: { autor: 0, destinatario: 200 },
+    });
+    expect(() => publicarOrdem(autor, { ...oferta, troca: undefined, precoCentavos: 1 })).toThrow("cotas insuficientes");
+    a.operadorId = terceiro.jogador.id;
+    expect(() => aceitarTroca(destino, ordem.id)).toThrow("contrato ativo");
+    delete a.operadorId;
+    destino.carteira.saldoCentavos = 0;
+    expect(() => aceitarTroca(destino, ordem.id)).toThrow("imposto");
+    expect(a).toMatchObject({ jogadorId: autor.jogador.id });
+    expect(a.cotas).toBeUndefined();
+    destino.carteira.saldoCentavos = 150_000;
+    executarAvancado(destino, { tipo: "ACEITAR_TROCA", ordemId: ordem.id });
+    expect(a).toMatchObject({ jogadorId: destino.jogador.id, cotas: { 2: 900, 3: 100 } });
+    expect(b.cotas).toBeUndefined();
+    expect(aluguel(jogo, b, economia(jogo))).toBe(Math.round(aluguelAntes * 1.15));
+    expect(saldoDisponivel(destino)).toBe(149_800);
+    expect(jogo.ordens).toHaveLength(0);
+  });
+
+  it.each([true, false])("troca administração por cotas de outro título (oferece administração: %s)", ofereceControle => {
+    const { jogo, autor, destino, a, b, oferta } = mesa();
+    publicarOrdem(autor, ofereceControle
+      ? { ...oferta, produto: "PROPRIEDADE", quantidade: 1 }
+      : { ...oferta, troca: { produto: "PROPRIEDADE", tituloId: b.id, quantidade: 1 } });
+    aceitarTroca(destino, jogo.ordens![0].id);
+    if (ofereceControle) {
+      expect(a).toMatchObject({ jogadorId: 3, cotas: { 2: 1000 } });
+      expect(b).toMatchObject({ jogadorId: 3, cotas: { 2: 150, 3: 850 } });
+    } else {
+      expect(a).toMatchObject({ jogadorId: 2, cotas: { 2: 900, 3: 100 } });
+      expect(b).toMatchObject({ jogadorId: 2, cotas: { 3: 1000 } });
+    }
+  });
+
+  it("os bots negociam administração da mesma cor e recusam ceder controle por uma cota", () => {
+    const { jogo, autor, destino, a, b, oferta } = mesa();
+    jogo.titulos[3].cor = null;
+    jogo.configuracao!.impostos = { padrao: 0 };
+    jogo.configuracao!.monopolio = 100;
+    jogo.configuracao!.percentualAluguel = 15;
+    autor.jogador.bot = "NEGOCIADOR";
+    destino.jogador.bot = "ESTRATEGISTA";
+    const decidir = (ctx: typeof autor) => trocaDoBot(ctx, economia(jogo), saldoDisponivel(ctx))!;
+    b.cor = "abcdef";
+    publicarOrdem(autor, { ...oferta, quantidade: 1, troca: { produto: "PROPRIEDADE", tituloId: b.id, quantidade: 1 } });
+    expect(decidir(destino).tipo).toBe("CANCELAR_ORDEM");
+    executarAvancado(destino, decidir(destino));
+    autor.jogador.ultimaTrocaBot = undefined;
+    autor.jogador.negociacoesBot = undefined;
+    b.cor = a.cor;
+    const proposta = decidir(autor);
+    expect(proposta).toMatchObject({ tipo: "ORDEM", oferta: { produto: "PROPRIEDADE", tituloId: a.id,
+      troca: { manterCotas: true, tituloId: a.id } } });
+    executarAvancado(autor, proposta);
+    const mantidas = jogo.ordens![0].troca!.quantidade;
+    expect(mantidas).toBeGreaterThanOrEqual(900);
+    expect(decidir(destino).tipo).toBe("ACEITAR_TROCA");
+    executarAvancado(destino, decidir(destino));
+    expect(a).toMatchObject({ jogadorId: destino.jogador.id, cotas: { 2: mantidas } });
   });
 
   it("aceita diversificação equilibrada e rejeita ceder um lote valioso por uma cota", () => {

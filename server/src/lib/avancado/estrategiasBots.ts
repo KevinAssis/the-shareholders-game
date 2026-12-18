@@ -102,8 +102,7 @@ export function ofertaAntimonopolio(ctx: ContextoPartida, mercado: Economia): Of
   let melhor: { oferta: OfertaMercado; reducao: number } | undefined;
   for (const id of risco.titulos.slice(0, 6)) {
     const titulo = titulos.get(id)!;
-    const ofertadas = (jogo.ordens ?? []).filter((ordem) => ordem.autorId === jogador.id &&
-      ordem.produto === "COTA" && ordem.lado === "VENDA" && ordem.tituloId === id).reduce((soma, ordem) => soma + ordem.quantidade, 0);
+    const ofertadas = cotasAnunciadas(jogo, id, jogador.id);
     const livres = (cotas(titulo)[jogador.id] ?? 0) - ofertadas;
     if (livres <= 0) continue;
     const base = { produto: "COTA", lado: "VENDA", tituloId: id, acompanharReferencia: true } as const;

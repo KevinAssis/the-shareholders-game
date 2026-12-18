@@ -287,9 +287,11 @@ export function precoReferenciaMercado(produto: Produto, dados: {
 
 export const duracaoTroca = 3;
 
+export type ProdutoTroca = "COTA" | "PROPRIEDADE";
+
 export interface OfertaMercado {
-  /** Lote pedido em troca da venda privada de cotas, sem pagamento em dinheiro. */
-  troca?: { tituloId: number; quantidade: number };
+  /** Contrapartida da proposta privada. Propostas antigas pedem cotas por padrão. */
+  troca?: { tituloId: number; quantidade: number; produto?: ProdutoTroca; manterCotas?: boolean };
   produto: Produto;
   lado: "COMPRA" | "VENDA";
   /** Preço por unidade em centavos, com frações de centavo. */
@@ -308,6 +310,8 @@ export interface OfertaMercado {
 
 export interface Ordem extends OfertaMercado {
   impostosTroca?: { autor: number; destinatario: number };
+  /** Cotas cedidas junto com a administração, fixadas ao publicar a proposta. */
+  cotasTransferidas?: number;
   id: number;
   autorId: number;
   rodadaPublicacao?: number;
@@ -318,6 +322,22 @@ export interface Ordem extends OfertaMercado {
   precoNoBalcaoCentavos?: number;
   proporcaoReferencia?: number;
   podeNegociar?: boolean;
+}
+
+export function cotasReservadasPelaOrdem(ordem: Ordem): number {
+  if (ordem.lado !== "VENDA") return 0;
+  if (ordem.produto === "COTA") return ordem.quantidade;
+  if (ordem.troca?.manterCotas) return ordem.troca.quantidade + (ordem.cotasTransferidas ?? 0);
+  return 0;
+}
+
+export function lotesDaTroca(ordem: Ordem) {
+  const pedido = ordem.troca!;
+  const oferecido = { tituloId: ordem.tituloId!, quantidade: ordem.quantidade, produto: ordem.produto as ProdutoTroca, doAutor: true };
+  if (pedido.manterCotas) {
+    return ordem.cotasTransferidas ? [oferecido, { ...oferecido, produto: "COTA" as const, quantidade: ordem.cotasTransferidas }] : [oferecido];
+  }
+  return [oferecido, { tituloId: pedido.tituloId, quantidade: pedido.quantidade, produto: pedido.produto ?? "COTA", doAutor: false }];
 }
 
 export function cotacaoPorReferencia(ordem: Pick<Ordem, "acompanharReferencia" | "proporcaoReferencia">, referencia?: number) {

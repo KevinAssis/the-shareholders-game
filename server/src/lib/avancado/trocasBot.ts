@@ -1,28 +1,106 @@
-import { companhiasComCompraDireta, duracaoTroca, type AcaoPartida, type Economia, type Titulo } from "@core";
+import { companhiasComCompraDireta, duracaoTroca, lotesDaTroca, type AcaoPartida, type Economia, type Ordem, type Titulo } from "@core";
 import { liquidando, observarParceiro } from "./adaptacaoBot.ts";
-import { subtipo, type ContextoPartida } from "../partida/estado.ts";
+import { saldoDisponivel } from "../partida/carteira.ts";
+import { geografico, subtipo, type ContextoPartida } from "../partida/estado.ts";
 import { preverMulta } from "./antimonopolio.ts";
-import { aluguel, cotas, FRACOES, patrimonioTitulo } from "./economia.ts";
+import { aluguel, bonusCor, cotas, FRACOES, patrimonioTitulo } from "./economia.ts";
 import { cotasAnunciadas, custoTroca, ordemVisivel, podeNegociar } from "./mercado.ts";
+import { contextoPara } from "./transacoes.ts";
 
 type Lote = { titulo: Titulo; quantidade: number };
 
-function ganho(ctx: ContextoPartida, mercado: Economia, id: number, entrega: Lote, recebe: Lote) {
+function valorDasCotas(ctx: ContextoPartida, mercado: Economia, id: number, { titulo, quantidade }: Lote, entrando: boolean) {
   const { jogo } = ctx;
   const minimo = jogo.configuracao?.cotasParaBalcao ?? 100;
-  function valor({ titulo, quantidade }: Lote, entrando: boolean) {
-    const atuais = cotas(titulo)[id] ?? 0;
-    const final = atuais + (entrando ? quantidade : -quantidade);
-    const base = custoTroca(jogo, titulo, quantidade, mercado);
-    const visitas = (titulo.historico?.chegadas ?? 0) / (jogo.turno!.rodada + 8);
-    const renda = Math.min(base.valor * .25, aluguel(jogo, titulo, mercado) * visitas * 4 * quantidade / FRACOES);
-    const acesso = titulo.jogadorId !== id && titulo.operadorId !== id && companhiasComCompraDireta.has(subtipo(titulo)!) &&
-      Math.min(atuais, final) < minimo && Math.max(atuais, final) >= minimo;
-    // Valor adicional só quando o lote abre o balcão ou diversifica uma posição concentrada.
-    const diversifica = entrando ? atuais === 0 : final === 0;
-    return base.valor * (1 + (acesso ? .18 : 0) + (diversifica ? .05 : 0)) + renda - (entrando ? base.imposto : 0);
+  const atuais = cotas(titulo)[id] ?? 0;
+  const final = atuais + (entrando ? quantidade : -quantidade);
+  const base = custoTroca(jogo, titulo, quantidade, mercado);
+  const visitas = (titulo.historico?.chegadas ?? 0) / (jogo.turno!.rodada + 8);
+  const renda = Math.min(base.valor * .25, aluguel(jogo, titulo, mercado) * visitas * 4 * quantidade / FRACOES);
+  const acesso = titulo.jogadorId !== id && titulo.operadorId !== id && companhiasComCompraDireta.has(subtipo(titulo)!) &&
+    Math.min(atuais, final) < minimo && Math.max(atuais, final) >= minimo;
+  const diversifica = entrando ? atuais === 0 : final === 0;
+  return base.valor * (1 + (acesso ? .18 : 0) + (diversifica ? .05 : 0)) + renda - (entrando ? base.imposto : 0);
+}
+
+function ganho(ctx: ContextoPartida, mercado: Economia, id: number, entrega: Lote, recebe: Lote) {
+  return valorDasCotas(ctx, mercado, id, recebe, true) - valorDasCotas(ctx, mercado, id, entrega, false);
+}
+
+function avaliarAdministracao(ctx: ContextoPartida, mercado: Economia, ordem: Ordem, titulos: ReadonlyMap<number, Titulo>, id: number) {
+  const { jogo } = ctx;
+  const destino = ordem.destinatarios![0];
+  const lotes = lotesDaTroca(ordem);
+  const alterados = new Map<number, Titulo>();
+  const cores = new Set<string>();
+  let beneficio = 0;
+  let imposto = 0;
+  for (const lote of lotes) {
+    const titulo = titulos.get(lote.tituloId)!;
+    const atual = alterados.get(titulo.id) ?? { ...titulo, cotas: { ...cotas(titulo) } };
+    const [de, para] = lote.doAutor ? [ordem.autorId, destino] : [destino, ordem.autorId];
+    const entrando = para === id;
+    if (lote.produto === "PROPRIEDADE") {
+      atual.jogadorId = para;
+      if (titulo.cor) cores.add(titulo.cor);
+      // Estima o valor de decidir sobre obras, tarifas e serviços do título.
+      beneficio += (entrando ? 1 : -1) * patrimonioTitulo(titulo, mercado) * (geografico(titulo) ? .02 : .10);
+    } else {
+      const quantidade = lote.quantidade;
+      atual.cotas![de] = (atual.cotas![de] ?? 0) - quantidade;
+      atual.cotas![para] = (atual.cotas![para] ?? 0) + quantidade;
+      beneficio += (entrando ? 1 : -1) * valorDasCotas(ctx, mercado, id, { titulo, quantidade }, entrando);
+      if (entrando) imposto += custoTroca(jogo, titulo, quantidade, mercado).imposto;
+    }
+    alterados.set(titulo.id, atual);
   }
-  return valor(recebe, true) - valor(entrega, false);
+  const depois = { ...jogo, titulos: jogo.titulos.map(t => alterados.get(t.id) ?? t) };
+  for (const titulo of depois.titulos) {
+    if (!titulo.cor || !cores.has(titulo.cor)) continue;
+    const partes = cotas(titulo)[id] ?? 0;
+    if (!partes) continue;
+    const anterior = bonusCor(jogo, titulos.get(titulo.id)!);
+    const atual = bonusCor(depois, titulo);
+    beneficio += (aluguel(depois, titulo, mercado, atual) - aluguel(depois, titulo, mercado, anterior)) * 3 * partes / FRACOES;
+  }
+  const multa = preverMulta(depois, id, mercado.indice).valorCentavos > preverMulta(jogo, id, mercado.indice).valorCentavos;
+  return { beneficio, imposto, multa };
+}
+
+function proporAdministracao(ctx: ContextoPartida, mercado: Economia, lider?: number): AcaoPartida | undefined {
+  const { jogo, jogador } = ctx;
+  const id = jogador.id;
+  const titulos = new Map(jogo.titulos.map(t => [t.id, t]));
+  let melhor: { ordem: Ordem; beneficio: number } | undefined;
+  for (const titulo of jogo.titulos) {
+    if (titulo.jogadorId !== id || titulo.operadorId !== undefined || !titulo.cor || !geografico(titulo) ||
+        cotasAnunciadas(jogo, titulo.id, id) || jogo.ordens?.some(o => o.produto === "PROPRIEDADE" && o.lado === "VENDA" && o.tituloId === titulo.id)) continue;
+    const minhasCotas = cotas(titulo)[id] ?? 0;
+    if (!minhasCotas) continue;
+    const parceiros = new Set(jogo.titulos.filter(t => t.cor === titulo.cor && t.jogadorId !== null).map(t => t.jogadorId!));
+    for (const parceiro of parceiros) {
+      if (parceiro === id || parceiro === lider ||
+          jogador.negociacoesBot?.some(n => n.parceiro === parceiro && n.tituloId === titulo.id && n.tipo === "RECUSA" &&
+            jogo.turno!.rodada - n.rodada <= 12)) continue;
+      const caixa = saldoDisponivel(contextoPara(ctx, parceiro, true));
+      for (const cedidas of [0, 10, 25, 50, 100]) {
+        if (cedidas >= minhasCotas) break;
+        const ordem: Ordem = { id: 0, autorId: id, produto: "PROPRIEDADE", lado: "VENDA", tituloId: titulo.id,
+          quantidade: 1, precoCentavos: 0, destinatarios: [parceiro], cotasTransferidas: cedidas,
+          troca: { produto: "COTA", tituloId: titulo.id, quantidade: minhasCotas - cedidas, manterCotas: true } };
+        const autor = avaliarAdministracao(ctx, mercado, ordem, titulos, id);
+        if (autor.beneficio <= 0) break;
+        if (autor.multa) continue;
+        const destino = avaliarAdministracao(ctx, mercado, ordem, titulos, parceiro);
+        if (destino.beneficio <= 0 || destino.multa || destino.imposto > caixa) continue;
+        const beneficio = Math.min(autor.beneficio, destino.beneficio);
+        if (!melhor || beneficio > melhor.beneficio) melhor = { ordem, beneficio };
+      }
+    }
+  }
+  if (!melhor) return;
+  const { produto, lado, tituloId, quantidade, precoCentavos, destinatarios, troca } = melhor.ordem;
+  return { tipo: "ORDEM", oferta: { produto, lado, tituloId, quantidade, precoCentavos, destinatarios, troca } };
 }
 
 function aumentaMulta(ctx: ContextoPartida, mercado: Economia, outro: number, entrega: Lote, recebe: Lote) {
@@ -46,6 +124,14 @@ export function trocaDoBot(ctx: ContextoPartida, mercado: Economia, disponivel: 
   const recebida = ordens.find(o => o.troca && o.autorId !== id);
   if (recebida?.troca) {
     const titulos = new Map(jogo.titulos.map(t => [t.id, t]));
+    if (recebida.produto === "PROPRIEDADE" || recebida.troca.produto === "PROPRIEDADE") {
+      if (podeNegociar(ctx, recebida, [], mercado, titulos)) {
+        const { beneficio, imposto, multa } = avaliarAdministracao(ctx, mercado, recebida, titulos, id);
+        if (recebida.autorId !== lider && beneficio > 0 && imposto <= disponivel && !multa)
+          return { tipo: "ACEITAR_TROCA", ordemId: recebida.id };
+      }
+      return { tipo: "CANCELAR_ORDEM", ordemId: recebida.id };
+    }
     const entrega = { titulo: titulos.get(recebida.troca.tituloId)!, quantidade: recebida.troca.quantidade };
     const recebe = { titulo: titulos.get(recebida.tituloId!)!, quantidade: recebida.quantidade };
     if (recebida.autorId !== lider && podeNegociar(ctx, recebida, [], mercado, titulos) &&
@@ -58,6 +144,8 @@ export function trocaDoBot(ctx: ContextoPartida, mercado: Economia, disponivel: 
   const ultima = jogador.ultimaTrocaBot;
   const intervalo = jogador.bot === "NEGOCIADOR" ? duracaoTroca : 5;
   if (ordens.some(o => o.troca) || (ultima && rodada - ultima.rodada < intervalo)) return;
+  const administracao = proporAdministracao(ctx, mercado, lider);
+  if (administracao) return administracao;
   const minimo = jogo.configuracao?.cotasParaBalcao ?? 100;
   const padrao = Math.min(200, minimo || 100);
   const adaptar = jogador.bot === "ESTRATEGISTA" || jogador.bot === "NEGOCIADOR";
