@@ -32,6 +32,7 @@ export interface Peao3D {
   mostrarNome?: boolean
 }
 
+const corExcedente = '#754407'
 const coresCasas = ['#70d69e', '#6bcced', '#ffd97b', '#fca28b', '#cbb9ff']
 const coresDefesas = ['#a0b6cb', '#7a9cba', '#6283ae', '#5669ab', '#6652a1']
 const passo = 1.24
@@ -43,6 +44,7 @@ type MatrizPecas = Partial<Record<keyof Geometrias, Peca[]>>
 const chave = (x: number, z: number) => `${x},${z}`
 const soma = (niveis: QuantidadesPorNivel) => niveis.reduce((total, atual) => total + atual, 0)
 const andares = (lote: Lote3D, tipo: 'casas' | 'defesas') => Math.min(lote.limite || Infinity, soma(lote[tipo]))
+export const excedente = (lote: Lote3D, tipo: 'casas' | 'defesas') => soma(lote[tipo]) - andares(lote, tipo)
 const alturaPilha = (lote: Lote3D, tipo: 'casas' | 'defesas') => andares(lote, tipo) * .135
 const alturaTorre = (lote: Lote3D) => Math.max(alturaPilha(lote, 'casas'), alturaPilha(lote, 'defesas'))
 export const torreAlta = (lote: Lote3D) => alturaTorre(lote) > 2
@@ -101,6 +103,14 @@ function pilha(lote: Lote3D, tipo: 'casas' | 'defesas', pecas: MatrizPecas) {
   }
   if (!indice) return
   const y = topo + indice * .135
+  const extra = excedente(lote, tipo)
+  // Um aro para unidades, dois para dezenas, três para centenas e quatro para milhares.
+  const aros = extra > 0 ? Math.min(4, Math.floor(Math.log10(extra)) + 1) : 0
+  for (let i = 0; i < aros; i++) {
+    const centro = y - .02 - i * .047
+    if (defesa) (pecas.aro ??= []).push([x, centro, z, 1.12, .03, 1.12, '#ffcb45'])
+    else (pecas.bloco ??= []).push([x, centro, z, .325, .03, .325, '#ffcb45'])
+  }
   if (defesa) {
     for (const dx of [-.087, .087]) for (const dz of [-.087, .087]) {
       (pecas.bloco ??= []).push([x + dx, y + .027, z + dz, .065, .054, .065, '#b3c5d6'])
@@ -229,9 +239,16 @@ export function criarCena(area: HTMLDivElement, texto: HTMLCanvasElement, largur
       if (!contexto) return
       const pos = projetar(x, y, z)
       if (!pos) return
-      const [u, v] = pos
+      const [u, yTela] = pos
       const meio = Math.min(77, contexto.measureText(valor).width / 2) + 4
-      if (!prioridade && ocupados.some(([a, b, c, d]) => u + meio > a && u - meio < b && v + 8 > c && v - 8 < d)) return
+      const livre = (v: number) => !ocupados.some(([a, b, c, d]) =>
+        u + meio > a && u - meio < b && v + 8 > c && v - 8 < d)
+      let v = yTela
+      if (!prioridade && !livre(v)) {
+        if (fundo !== corExcedente) return
+        v -= 20
+        if (v < 8 || !livre(v)) return
+      }
       ocupados.push([u - meio - 2, u + meio + 2, v - 9, v + 9])
       contexto.fillStyle = fundo
       contexto.fillRect(u - meio, v - 8, meio * 2, 16)
@@ -328,10 +345,12 @@ export function criarCena(area: HTMLDivElement, texto: HTMLCanvasElement, largur
       const defesas = soma(lote.defesas)
       rotulos.push({ lote, x, y: topo, z: z + .37, texto: lote.marca ?? lote.nome, cor: '#233145' })
       if (lote.caminho) rotulos.push({ x: x + .38, y: topo + .025, z: z + .43, texto: lote.caminho, cor: '#5b4321' })
+      const casasExtras = excedente(lote, 'casas')
+      const defesasExtras = excedente(lote, 'defesas')
       if (casas) rotulos.push({ x: x - .245, y: topo + alturaPilha(lote, 'casas') + .15, z: z - .235,
-        texto: `⌂ ${casas}`, cor: '#3f3250' })
+        texto: casasExtras ? `⌂ +${casasExtras}` : `⌂ ${casas}`, cor: casasExtras ? corExcedente : '#3f3250' })
       if (defesas) rotulos.push({ x: x + .245, y: topo + alturaPilha(lote, 'defesas') + .14, z: z - .235,
-        texto: `⬟ ${defesas}`, cor: '#344b70' })
+        texto: defesasExtras ? `⬟ +${defesasExtras}` : `⬟ ${defesas}`, cor: defesasExtras ? corExcedente : '#344b70' })
     }
     for (const [nome, itens] of Object.entries(pecas)) {
       if (!itens.length) continue

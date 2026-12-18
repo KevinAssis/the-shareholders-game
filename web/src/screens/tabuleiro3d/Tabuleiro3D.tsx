@@ -8,7 +8,7 @@ import { corDoParque, criarTerreno, sementeDaPaisagem, terreno, tipoParque } fro
 import { encurtarNomeCidade, localCidade, nomeCasa, rotuloCasas, rotuloDefesas } from '../formatos.ts'
 import { figuraPeao, urlArquivoPeao } from '../imagemPeao.ts'
 import type { PropsTabuleiro } from '../Tabuleiro.tsx'
-import { criarCena, torreAlta, type Lote3D } from './cena.ts'
+import { criarCena, excedente, torreAlta, type Lote3D } from './cena.ts'
 import type { Face3D } from './faces.ts'
 import './tabuleiro3d.scss'
 
@@ -82,6 +82,8 @@ export default function Tabuleiro3D({ casas, bases, selecionada, jogadores, meuI
   const alvo = navegacao.modo === 'peao' ? posicaoPeao ?? posicaoSelecionada : navegacao.modo === 'trilha'
     ? indiceTrilha ?? posicaoSelecionada : posicaoSelecionada
   const lote = alvo === undefined ? undefined : lotes[alvo]
+  const casasExtras = lote && excedente(lote, 'casas')
+  const defesasExtras = lote && excedente(lote, 'defesas')
   const casaAlvo = alvo === undefined ? undefined : casas[alvo]
   const overview = comecarComMapaCompleto || ajustarTela && preferencias.layoutTabuleiro.abrirMapaCompleto
   const inicial = useRef({ lote, overview })
@@ -226,7 +228,10 @@ export default function Tabuleiro3D({ casas, bases, selecionada, jogadores, meuI
     {lote && casaAlvo && alvo !== undefined && <div className="lote-em-foco-3d">
       <button type="button" onClick={() => clicar(casaAlvo, alvo)}>{lote.nome}</button>
       <span aria-live="polite">
-        {[lote.sede && '🏅 Sede das Olimpíadas', lote.marca, casaAlvo.casas ? `Casas ${rotuloCasas(casaAlvo)}` : undefined,
+        {[lote.sede && '🏅 Sede das Olimpíadas', lote.marca,
+          casasExtras ? `Casas: ${lote.limite + casasExtras} (${lote.limite} visíveis + ${casasExtras})` : undefined,
+          defesasExtras ? `Defesas: ${lote.limite + defesasExtras} (${lote.limite} visíveis + ${defesasExtras})` : undefined,
+          casaAlvo.casas ? `Casas ${rotuloCasas(casaAlvo)}` : undefined,
           casaAlvo.defesas ? `Defesas ${rotuloDefesas(casaAlvo)}` : undefined].filter(Boolean).join(' · ')}
       </span>
     </div>}
