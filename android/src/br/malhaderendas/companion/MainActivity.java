@@ -43,6 +43,7 @@ public final class MainActivity extends Activity {
             });
         }
         setContentView(layout);
+        AppUpdatesJob.schedule(this);
         openIntent(getIntent(), saved);
     }
 
@@ -66,7 +67,11 @@ public final class MainActivity extends Activity {
     }
 
     private String server() throws Exception {
-        JSONObject config = settings();
+        return approvedServer(this);
+    }
+
+    static String approvedServer(android.content.Context context) throws Exception {
+        JSONObject config = new JSONObject(Vault.read(context));
         String server = LocalPage.origin(config.optString("server"));
         if (!LocalPage.canConnect(server, config)) throw new IllegalStateException("Confirme o servidor HTTP.");
         return server;
@@ -105,7 +110,6 @@ public final class MainActivity extends Activity {
         if (game == null) {
             game = new GamePage(this, server, new GameControls(server));
             layout.addView(game.updates.bar, 0);
-            game.updates.bar.setVisibility(View.GONE);
             game.show(id, spectator);
         } else if (navigate) {
             game.show(id, spectator);
@@ -191,6 +195,14 @@ public final class MainActivity extends Activity {
         GameControls(String server) { this.server = server; }
 
         @JavascriptInterface public String server() { return server; }
+        @JavascriptInterface public String availableApk() { return ApkUpdate.available(MainActivity.this, server); }
+
+        @JavascriptInterface public void installApk() {
+            runOnUiThread(() -> {
+                if (game != null && visible == game.view && server.equals(game.server)) installLatestApk();
+            });
+        }
+
         @JavascriptInterface public void openOptions() { runOnUiThread(MainActivity.this::showOptions); }
 
         @JavascriptInterface public boolean savePlayer(String id, String name, String token) {
@@ -223,6 +235,19 @@ public final class MainActivity extends Activity {
                 return false;
             }
         }
+    }
+
+    private void installLatestApk() {
+        GamePage page = game;
+        ApkUpdate.install(this, page.server, () -> {
+            if (page == game) page.apkChecked();
+        });
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == ApkUpdate.INSTALL_PERMISSION && getPackageManager().canRequestPackageInstalls()
+            && game != null && visible == game.view) installLatestApk();
     }
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {

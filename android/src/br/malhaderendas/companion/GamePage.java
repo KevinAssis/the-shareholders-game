@@ -34,7 +34,7 @@ final class GamePage {
         headers.put("Cache-Control", "no-store");
 
         view = new WebView(context);
-        updates = new GameWebUpdate(context, server, view::reload);
+        updates = new GameWebUpdate(context, server, view::reload, this::apkChecked);
         view.setWebChromeClient(new WebChromeClient());
         view.getSettings().setJavaScriptEnabled(true);
         view.getSettings().setDomStorageEnabled(true);
@@ -78,6 +78,10 @@ final class GamePage {
 
     private boolean sameOrigin(Uri url) {
         return root.getScheme().equals(url.getScheme()) && root.getEncodedAuthority().equals(url.getEncodedAuthority());
+    }
+
+    void apkChecked() {
+        view.evaluateJavascript("window.dispatchEvent(new Event('android-apk-update'))", null);
     }
 
     void show(String game, String spectator) {

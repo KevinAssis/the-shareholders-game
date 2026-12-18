@@ -1,4 +1,5 @@
 import type { Express } from "express";
+import { androidApkRouter } from "./android-apk.ts";
 import type { RouteContext } from "./context.ts";
 import { helloRouter } from "./hello.ts";
 import { healthRouter } from "./health.ts";
@@ -33,7 +34,7 @@ import { iniciarRouter } from "./jogos/iniciar.ts";
 // Monta todos os endpoints sob /api. Cada arquivo em routes/ é um endpoint
 // (ou um health-check) — um arquivo por responsabilidade.
 export function registerRoutes(app: Express, ctx: RouteContext): void {
-  app.use("/api", helloRouter(), healthRouter(), avisosRouter(ctx));
+  app.use("/api", helloRouter(), healthRouter(), avisosRouter(ctx), androidApkRouter());
   app.use("/api/titulos", listarTitulosRouter(ctx), criarTituloRouter(ctx), basesTitulosRouter(ctx));
   app.use(
     "/api/jogos",

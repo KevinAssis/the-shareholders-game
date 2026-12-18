@@ -92,6 +92,10 @@ Em **Meu peão**, envie um modelo estático no formato binário glTF 2.0 (`.glb`
 
 Instale o APK da [release mais recente](https://github.com/KevinAssis/the-shareholders-game/releases/latest) no Android 8 ou superior. O app usa a mesma interface e as mesmas partidas do Waifly que o navegador. Entre em uma partida e abra **Notificações** para ativar o monitoramento em segundo plano por tempo ilimitado. Os avisos de turno e relógio abrem a partida no próprio app.
 
+O botão **Atualizar interface** aparece quando o servidor oferece uma revisão mais nova. Quando há um APK novo, toque em **Baixar e instalar** e confirme a instalação no Android. Na primeira migração, a interface dos APKs anteriores oferece um endereço para abrir no navegador.
+
+Para publicar uma atualização, gere o APK e a interface assinada a partir do mesmo commit da `main`. Anexe o APK à release pública estável no GitHub com o nome `banco-android-v<versionName>.apk`, usando três componentes na versão. Incremente também o `versionCode` do Android a cada APK distribuído.
+
 Para gerar o APK, instale o Android SDK Platform 36, o Build Tools 36.0.0 e um JDK e execute `npm run android:build`. O APK inclui o cliente React e fica em `android/dist/the-shareholders-game.apk`.
 
 ### Licença

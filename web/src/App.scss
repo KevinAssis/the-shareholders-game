@@ -1017,3 +1017,15 @@ details > summary { cursor: pointer; font-weight: 650; }
 .entrada-monetaria-conversao { position: absolute; right: 1.8rem; top: .05rem; max-width: calc(100% - 2rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .69rem; line-height: 1; color: var(--texto-painel); pointer-events: none; }
 .indicador-nivel-3 { border: 1px solid var(--borda); border-radius: .5rem; padding: .65rem .75rem; background: var(--papel); font-size: .9rem; }
 .indicador-nivel-3 p { margin: .3rem 0; }
+
+.android-apk-update {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+  padding: .4rem .6rem;
+
+  label { flex-basis: 100%; text-align: center; }
+  input { display: block; margin: .25rem auto; width: min(100%, 30rem); }
+}
