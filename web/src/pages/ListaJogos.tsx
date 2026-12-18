@@ -1,5 +1,4 @@
 import { BotaoPreferencias } from '../preferencias/BotaoPreferencias.tsx'
-import { BotaoNotificacoes } from '../preferencias/BotaoNotificacoes.tsx'
 import { useEffect, useState, type FormEvent } from 'react'
 import { niveisBot, type Jogo } from '@core'
 import { indicacoesBots } from '../forcaBots.ts'
@@ -82,7 +81,7 @@ export default function ListaJogos() {
   return <main className="pagina inicio">
     <header className="barra-jogo">
       <div className="marca"><span className="selo" aria-hidden="true">S</span><span>The Shareholder’s Game</span></div>
-      <div className="botoes"><BotaoNotificacoes /><BotaoPreferencias /></div>
+      <div className="botoes"><BotaoPreferencias /></div>
     </header>
     <div className="cabecalho-painel">
       <h1>Partidas</h1>

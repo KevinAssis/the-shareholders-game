@@ -100,6 +100,7 @@ export default function Tabuleiro3D({ casas, bases, selecionada, jogadores, meuI
       falhar.current()
     }
   }, [largura, altura])
+  useLayoutEffect(() => { cena.current?.atualizarCorTabuleiro(paleta.tabuleiro) }, [paleta.tabuleiro, largura, altura])
   useLayoutEffect(() => { cena.current?.atualizarLotes(lotes, parques, aparencia.ruas) }, [lotes, parques, aparencia.ruas, largura, altura])
   useLayoutEffect(() => {
     cena.current?.centralizar(inicial.current.overview ? undefined : inicial.current.lote, true)

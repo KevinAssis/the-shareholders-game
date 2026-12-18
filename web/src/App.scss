@@ -19,6 +19,15 @@ h1 { font-size: clamp(2.25rem, 7vw, 4.25rem); margin: 1rem 0; line-height: 1.05;
 .forca-bots li span { display: block; }
 .login { max-width: 31rem; margin-bottom: .8rem; }
 .botoes { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+.botao-notificacoes {
+  border-color: transparent;
+  background: transparent;
+  padding-inline: .45rem;
+  font-size: .9rem;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}
 .erro { padding: .55rem .7rem; color: #782821; background: #f9e6e0; border-radius: .4rem; }
 .pagina > .erro { margin: .8rem 0; }
 .cabecalho-painel { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .7rem; }
@@ -627,7 +636,8 @@ details > summary { cursor: pointer; font-weight: 650; }
   inherits: true;
   initial-value: #ffc9de;
 }
-:root[data-animacoes-tema~='fundo'] {
+:root[data-animacoes-tema~='fundo'],
+:root[data-animacoes-tema~='fundo'] .visor-3d {
   background-color: color-mix(in srgb, var(--cor-fundo) 72%, var(--cor-ciclo));
 }
 :root[data-animacoes-tema~='tabuleiro'] :is(.grade, .visao-geral, .camera-jogada) {

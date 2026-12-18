@@ -1,5 +1,4 @@
 import { AtaqueLote } from './AtaqueLote.tsx'
-import { BotaoNotificacoes } from '../preferencias/BotaoNotificacoes.tsx'
 import { usePreferencias, visoes3D, type VisaoTabuleiro } from '../preferencias/store.ts'
 import { corExibida } from '../preferencias/cores.ts'
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -313,7 +312,6 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
   </article>
 
   return <div className="partida ampliada">
-    <BotaoNotificacoes />
     {!final && avisoJuros && <p className="aviso-economico" role="status">
       Juros {avisoJuros.variacaoSazonal > 0 ? 'sobem' : 'caem'} por sazonalidade na rodada {avisoJuros.rodada}.
       {' '}Projeção de {numeroDePainel(avisoJuros.taxaProjetada * 100)}% por {periodoJuros}.

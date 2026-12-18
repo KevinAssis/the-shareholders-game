@@ -140,7 +140,7 @@ function liberarModelo(objeto: Object3D) {
 }
 
 export function criarCena(area: HTMLDivElement, texto: HTMLCanvasElement, largura: number, altura: number, aoPerderContexto: () => void) {
-  const renderer = new WebGLRenderer({ antialias: true, powerPreference: 'low-power' })
+  const renderer = new WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' })
   const contexto = texto.getContext('2d')
   const cena = new Scene()
   const perspectiva = 43
@@ -157,15 +157,14 @@ export function criarCena(area: HTMLDivElement, texto: HTMLCanvasElement, largur
   renderer.domElement.addEventListener('webglcontextlost', aoPerderContexto)
   area.prepend(renderer.domElement)
 
-  cena.background = new Color('#202b3b')
   cena.add(new HemisphereLight('#f5f8ff', '#8d9bb6', 1.72))
   const sol = new DirectionalLight('#fff1d8', 1.5)
   sol.position.set(-8, 14, -5)
   cena.add(sol)
   const geometrias = modelosDoTabuleiro()
   const material = new MeshLambertMaterial({ color: '#ffffff' })
-  const piso = new Mesh(geometrias.bloco, new MeshLambertMaterial({ color: '#45556a' }))
-  const base = new Mesh(geometrias.bloco, new MeshLambertMaterial({ color: '#263244' }))
+  const piso = new Mesh(geometrias.bloco, new MeshLambertMaterial())
+  const base = new Mesh(geometrias.bloco, new MeshLambertMaterial())
   const centroX = (largura - 1) * passo / 2
   const centroZ = (altura - 1) * passo / 2
   piso.scale.set(largura * passo + .18, .1, altura * passo + .18)
@@ -524,6 +523,11 @@ export function criarCena(area: HTMLDivElement, texto: HTMLCanvasElement, largur
 
   return {
     controle, atualizarLotes, atualizarPeoes, centralizar, selecionar, localizar,
+    atualizarCorTabuleiro(tabuleiro: string) {
+      piso.material.color.set(tabuleiro)
+      base.material.color.copy(piso.material.color).multiplyScalar(.62)
+      solicitar()
+    },
     olharParaCima(lote: Lote3D) {
       const x = lote.x * passo
       const z = lote.z * passo - .235

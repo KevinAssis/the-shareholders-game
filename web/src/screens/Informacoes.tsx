@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { configuracaoPadrao, periodosJuros, type AcaoPartida, type Configuracao, type EstadoPartida, type TituloBase } from '@core'
+import { BotaoNotificacoes } from '../preferencias/BotaoNotificacoes.tsx'
 import { dinheiro, dinheiroCompleto, nomeCasa, numeroDePainel } from './formatos.ts'
 
 import { Desistencia } from './Desistencia.tsx'
@@ -31,6 +32,7 @@ export function Informacoes({ menu, estado, configuracao, bases, meuId, travado,
   const percentual = (n: number) => `${numeroDePainel(n)}%`
   return <section className="painel">
     {menu}
+    <BotaoNotificacoes />
     {taxas && <dl className="indicadores">
       <div><dt>Saldo total</dt><dd title={dinheiroCompleto(taxas.totalCentavos)}>{dinheiro(taxas.totalCentavos)}</dd></div>
       <div><dt>Saldo médio</dt><dd title={dinheiroCompleto(taxas.mediaCentavos)}>{dinheiro(taxas.mediaCentavos)}</dd></div>

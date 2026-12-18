@@ -28,7 +28,7 @@
   min-width: 0;
   height: clamp(18rem, 57dvh, 49rem);
   isolation: isolate;
-  background: #253349;
+  background-color: var(--cor-fundo);
 }
 
 .tabuleiro-3d-ajustado .visor-3d {

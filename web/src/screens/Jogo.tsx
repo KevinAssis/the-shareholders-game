@@ -270,7 +270,6 @@ export function Jogo({ jogo, jogador, sessaoExpirada, menu }: {
         <div><h2>Tabuleiro</h2><p>{estado.carteira.detido ? 'Você está em detenção.' :
           `Dado D${estado.carteira.dado} · ${estado.carteira.ataques.length} permissões de ataque`}</p></div>
         <div className="botoes">
-          <BotaoNotificacoes />
           <button className="primario" disabled={travado} onClick={() => void executar({ tipo: 'DADO' })}>
             {estado.carteira.detido ? 'Cumprir detenção' : 'Lançar dado'}
           </button>
@@ -297,6 +296,7 @@ export function Jogo({ jogo, jogador, sessaoExpirada, menu }: {
     </div>
     <section className="painel">
       {menu}
+      <BotaoNotificacoes />
       <Chat id={jogo.id} jogador={jogador} />
       <RegrasDaPartida configuracao={jogo.configuracao} />
       <Admissoes admissoes={estado.admissoes ?? []} jogadores={estado.jogadores} meuId={jogador.id}

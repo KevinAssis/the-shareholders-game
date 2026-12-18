@@ -1,6 +1,5 @@
 import { usePreferencias } from '../preferencias/store.ts'
 import { BotaoPreferencias } from '../preferencias/BotaoPreferencias.tsx'
-import { BotaoNotificacoes } from '../preferencias/BotaoNotificacoes.tsx'
 import { useEffect, useState } from 'react'
 import type { Jogo as DadosJogo } from '@core'
 import { escutarJogo, escutarPresenca } from '../repositories/websocket.ts'
@@ -88,7 +87,6 @@ export function RoteadorJogo({ jogo }: { jogo: DadosJogo }) {
       <header className="barra-jogo">
         {!jogo.ativo && <div className="marca"><span className="selo" aria-hidden="true">S</span><span>The Shareholder’s Game</span></div>}
         <div className="botoes">
-          <BotaoNotificacoes />
           {jogador && <Chat key={jogador.id} id={jogo.id} jogador={jogador} />}
           {comandos}
         </div>
