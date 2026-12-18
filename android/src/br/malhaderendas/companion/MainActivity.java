@@ -5,27 +5,206 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+import android.widget.FrameLayout;
+import android.widget.Toast;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 public final class MainActivity extends Activity {
-    private LocalPage page;
+    static final String OPEN_NOTIFICATIONS = "br.malhaderendas.companion.OPEN_NOTIFICATIONS";
+    private FrameLayout content;
+    private LocalPage options;
+    private GamePage game;
+    private WebView visible;
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
-        page = new LocalPage(this, new Controls(), false);
+        content = new FrameLayout(this);
         if (Build.VERSION.SDK_INT >= 35) {
-            page.view.setOnApplyWindowInsetsListener((view, insets) -> {
-                android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars());
+            content.setOnApplyWindowInsetsListener((view, insets) -> {
+                android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars()
+                    | android.view.WindowInsets.Type.displayCutout() | android.view.WindowInsets.Type.ime());
                 view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
                 return insets;
             });
         }
-        setContentView(page.view);
-        page.show("ui.html");
+        setContentView(content);
+        openIntent(getIntent(), saved);
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        openIntent(intent, null);
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (game != null && game.view.getUrl() != null) {
+            Uri url = Uri.parse(game.view.getUrl());
+            state.putString("game", url.getQueryParameter("jogo"));
+            state.putString("spectator", url.getQueryParameter("assistir"));
+        }
+        state.putBoolean("options", options != null && visible == options.view);
+    }
+
+    private JSONObject settings() throws Exception {
+        return new JSONObject(Vault.read(this));
+    }
+
+    private String server() throws Exception {
+        JSONObject config = settings();
+        String server = LocalPage.origin(config.optString("server"));
+        if (!LocalPage.canConnect(server, config)) throw new IllegalStateException("Confirme o servidor HTTP.");
+        return server;
+    }
+
+    private void openIntent(Intent intent, Bundle saved) {
+        if (OPEN_NOTIFICATIONS.equals(intent.getAction())) {
+            showOptions();
+            setIntent(new Intent(this, MainActivity.class));
+            return;
+        }
+        try {
+            String server = server();
+            Uri target = intent.getData();
+            String id = saved == null ? null : saved.getString("game");
+            String spectator = saved == null ? null : saved.getString("spectator");
+            boolean fromNotification = target != null && target.isHierarchical()
+                && server.equals(target.buildUpon().clearQuery().fragment(null).build().toString());
+            if (fromNotification) id = target.getQueryParameter("jogo");
+            showGame(server, gameId(id), gameId(spectator), fromNotification);
+            if (target != null) setIntent(new Intent(this, MainActivity.class));
+            if (saved != null && saved.getBoolean("options")) showOptions();
+        } catch (Exception error) {
+            showOptions();
+        }
+    }
+
+    private static String gameId(String value) {
+        return value != null && value.matches("[1-9][0-9]{0,15}") ? value : null;
+    }
+
+    private void showGame(String server, String id, String spectator, boolean navigate) {
+        if (game != null && !game.server.equals(server)) {
+            destroy(game.view);
+            game = null;
+        }
+        if (game == null) {
+            game = new GamePage(this, server, new GameControls(server));
+            game.show(id, spectator);
+        } else if (navigate) {
+            game.show(id, spectator);
+        }
+        reveal(game.view);
+    }
+
+    private void showOptions() {
+        if (options == null) options = new LocalPage(this, new Controls(), false);
+        reveal(options.view);
+        options.show("ui.html");
+    }
+
+    private void reveal(WebView view) {
+        if (visible == view) return;
+        if (visible != null) {
+            visible.onPause();
+            visible.setVisibility(View.GONE);
+        }
+        if (view.getParent() == null) {
+            content.addView(view, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        visible = view;
+        view.setVisibility(View.VISIBLE);
+        view.onResume();
+    }
+
+    private void destroy(WebView view) {
+        if (visible == view) visible = null;
+        content.removeView(view);
+        view.destroy();
+    }
+
+    @Override protected void onPause() {
+        if (visible != null) visible.onPause();
+        super.onPause();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (visible != null) visible.onResume();
+    }
+
+    @Override public void onBackPressed() {
+        if (options != null && visible == options.view && returnToGame()) return;
+        if (game != null && visible == game.view && game.view.canGoBack()) {
+            game.view.goBack();
+        } else {
+            moveTaskToBack(true);
+        }
+    }
+
+    private boolean returnToGame() {
+        try {
+            showGame(server(), null, null, false);
+            return true;
+        } catch (Exception error) {
+            return false;
+        }
+    }
+
+    private void settingsChanged() {
+        runOnUiThread(() -> {
+            MonitorService.reload();
+            DailyJob.schedule(this, false);
+        });
+    }
+
+    private final class GameControls {
+        private final String server;
+        GameControls(String server) { this.server = server; }
+
+        @JavascriptInterface public String server() { return server; }
+        @JavascriptInterface public void openOptions() { runOnUiThread(MainActivity.this::showOptions); }
+
+        @JavascriptInterface public boolean savePlayer(String id, String name, String token) {
+            synchronized (MainActivity.this) {
+                if (gameId(id) == null || !token.startsWith("vez." + id + ".")) return false;
+                try {
+                    JSONObject config = settings();
+                    if (!LocalPage.canConnect(server, config)) return false;
+                    JSONArray players = config.optJSONArray("players");
+                    JSONArray next = new JSONArray();
+                    if (players != null) {
+                        for (int i = 0; i < players.length(); i++) {
+                            JSONObject player = players.getJSONObject(i);
+                            if (!id.equals(player.getString("id"))) next.put(player);
+                        }
+                    }
+                    if (next.length() < 50) {
+                        next.put(new JSONObject().put("id", id).put("name", name).put("token", token));
+                        config.put("players", next);
+                        Vault.save(MainActivity.this, config.toString());
+                        settingsChanged();
+                        return true;
+                    }
+                } catch (Exception error) {
+                    android.util.Log.w("BancoAndroid", "Falha ao adicionar partida às notificações.", error);
+                }
+                runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                    "Não foi possível adicionar a partida aos avisos. Abra Notificações para conferir.",
+                    Toast.LENGTH_LONG).show());
+                return false;
+            }
+        }
     }
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
@@ -34,10 +213,8 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
-        if (page != null) {
-            ((ViewGroup) page.view.getParent()).removeView(page.view);
-            page.view.destroy();
-        }
+        if (options != null) destroy(options.view);
+        if (game != null) destroy(game.view);
         super.onDestroy();
     }
 
@@ -47,28 +224,22 @@ public final class MainActivity extends Activity {
             catch (Exception error) { return "{\"vaultError\":true}"; }
         }
         @JavascriptInterface public String save(String json) {
-            try {
-                Vault.save(MainActivity.this, json);
-                runOnUiThread(() -> {
-                    MonitorService.reload();
-                    DailyJob.schedule(MainActivity.this, false);
-                });
-                return "";
-            } catch (Exception error) { return "Falha ao salvar no armazenamento protegido."; }
+            synchronized (MainActivity.this) {
+                try {
+                    Vault.save(MainActivity.this, json);
+                    settingsChanged();
+                    return "";
+                } catch (Exception error) { return "Falha ao salvar no armazenamento protegido."; }
+            }
         }
         @JavascriptInterface public String origin(String url) {
             try { return LocalPage.origin(url); }
             catch (Exception error) { return ""; }
         }
-        @JavascriptInterface public boolean openSite(String base) {
+        @JavascriptInterface public boolean openGame() {
             try {
-                Intent browser = GameLink.browser(base, null);
-                runOnUiThread(() -> {
-                    try { startActivity(browser); }
-                    catch (android.content.ActivityNotFoundException error) {
-                        android.widget.Toast.makeText(MainActivity.this, "Nenhum navegador disponível.", android.widget.Toast.LENGTH_SHORT).show();
-                    }
-                });
+                server();
+                runOnUiThread(MainActivity.this::returnToGame);
                 return true;
             } catch (Exception error) { return false; }
         }
@@ -93,18 +264,18 @@ public final class MainActivity extends Activity {
         }
         @JavascriptInterface public void start() {
             runOnUiThread(() -> new AlertDialog.Builder(MainActivity.this)
-                .setTitle("Executar em segundo plano?")
+                .setTitle("Ativar monitoramento sem prazo?")
                 .setMessage("O app acompanha os turnos e os relógios, mesmo com a tela apagada. O monitoramento não tem prazo. Você pode parar no app ou pela notificação.")
                 .setNegativeButton("Cancelar", null)
                 .setPositiveButton("Iniciar", (dialog, which) -> {
                     if (Build.VERSION.SDK_INT >= 33 && !allowed()) {
                         requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2);
                     }
-                    startForegroundService(new Intent(MainActivity.this, MonitorService.class));
+                    MonitorService.start(MainActivity.this);
                 }).show());
         }
         @JavascriptInterface public void stop() {
-            runOnUiThread(() -> stopService(new Intent(MainActivity.this, MonitorService.class)));
+            runOnUiThread(() -> MonitorService.stop(MainActivity.this));
         }
     }
 }

@@ -47,7 +47,6 @@ function valueIn(control: HTMLInputElement, fallback: number): number {
 }
 function renderServer() {
   input("server").value = config.server;
-  el<HTMLAnchorElement>("openSite").href = config.server;
 }
 function approveHttp(server: string): boolean {
   if (!server.startsWith("http:") || server === config.approvedHttp) return true;
@@ -63,22 +62,27 @@ input("daily").checked = config.alerts.daily;
 input("dailyTime").value = config.alerts.dailyTime;
 renderAccounts();
 
-el("saveServer").onclick = () => {
+function saveServer(): boolean {
   const server = Android.origin(input("server").value.trim());
-  if (!server) return feedback("Informe a URL HTTP ou HTTPS do servidor.");
-  if (config.server !== server) {
-    if (config.players.length && !confirm("Ao mudar de servidor, as partidas salvas serão removidas. Continuar?")) return;
+  if (!server) {
+    feedback("Informe a URL HTTP ou HTTPS do servidor.");
+    return false;
   }
-  if (!approveHttp(server)) return;
+  if (config.server !== server) {
+    if (config.players.length && !confirm("Ao mudar de servidor, as partidas salvas serão removidas. Continuar?")) return false;
+  }
+  if (!approveHttp(server)) return false;
   if (config.server !== server) config = { ...config, server, players: [] };
   config.approvedHttp = server.startsWith("http:") ? server : null;
-  save();
+  const saved = save();
   renderServer();
   renderAccounts();
-};
-el("openSite").onclick = (event) => {
-  event.preventDefault();
-  if (!Android.openSite(config.server)) feedback("Endereço do servidor inválido.");
+  return saved;
+}
+el("saveServer").onclick = saveServer;
+el("openGame").onclick = () => {
+  if (input("server").value.trim() === config.server && Android.openGame()) return;
+  if (saveServer() && !Android.openGame()) feedback("Endereço do servidor inválido.");
 };
 
 function login(form: HTMLFormElement) {

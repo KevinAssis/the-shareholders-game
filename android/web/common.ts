@@ -1,5 +1,5 @@
 export interface Account { id: string; name: string; token: string }
-export const DEFAULT_SERVER = "http://node.waifly.com:27230/banco";
+export const DEFAULT_SERVER = "http://node.waifly.com:27230/the-shareholders-game";
 
 export interface Config {
   server: string;
@@ -17,7 +17,7 @@ declare global {
     settings(): string;
     save(text: string): string;
     origin(url: string): string;
-    openSite(url: string): boolean;
+    openGame(): boolean;
     state(): string;
     running(): boolean;
     allowed(): boolean;

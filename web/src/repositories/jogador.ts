@@ -1,8 +1,9 @@
 import type { PreferenciaPeao, SessaoJogador } from '@core'
+import { bancoAndroid } from '../android.ts'
 import { post, request } from './http.ts'
 
-export function login(idJogo: number, nome: string, senha: string): Promise<SessaoJogador> {
-  return post(`/jogadores/${idJogo}/auth`, { nome, senha })
+export function login(idJogo: number, nome: string, senha: string): Promise<SessaoJogador & { aviso?: string }> {
+  return post(`/jogadores/${idJogo}/auth`, { nome, senha, incluirAvisos: bancoAndroid ? true : undefined })
 }
 
 export function cadastrar(idJogo: number, nome: string, senha: string): Promise<number> {

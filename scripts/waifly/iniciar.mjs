@@ -14,14 +14,14 @@ const xadrez = await abrirXadrez(entradaXadrez);
 const banco = abrirBanco();
 
 const app = express();
-app.get('/banco', (req, res, next) => {
+app.get('/the-shareholders-game', (req, res, next) => {
   if (req.path.endsWith('/')) return next();
   const consulta = req.url.slice(req.path.length);
-  res.redirect(308, `/banco/${consulta}`);
+  res.redirect(308, `/the-shareholders-game/${consulta}`);
 });
-app.use('/banco', banco.app);
-app.use('/banco', express.static(fileURLToPath(new URL('./web-banco/', import.meta.url))));
-app.use('/banco', (_req, res) => res.sendStatus(404));
+app.use('/the-shareholders-game', banco.app);
+app.use('/the-shareholders-game', express.static(fileURLToPath(new URL('./web-banco/', import.meta.url))));
+app.use('/the-shareholders-game', (_req, res) => res.sendStatus(404));
 app.use(xadrez);
 
 const entradaBanco = http.createServer();
@@ -30,8 +30,8 @@ banco.attachWebSocket({ server: entradaBanco });
 const server = http.createServer(app);
 server.on('upgrade', (req, socket, head) => {
   const caminho = req.url?.split('?', 1)[0];
-  if (caminho === '/banco/api/ws') {
-    req.url = req.url.slice('/banco'.length);
+  if (caminho === '/the-shareholders-game/api/ws') {
+    req.url = req.url.slice('/the-shareholders-game'.length);
     entradaBanco.emit('upgrade', req, socket, head);
   } else if (caminho === '/api/ws') {
     entradaXadrez.emit('upgrade', req, socket, head);
@@ -42,5 +42,5 @@ server.on('upgrade', (req, socket, head) => {
 
 const porta = Number(process.env.PORT || '27230');
 server.listen(porta, process.env.JOGOS_HOST, () => {
-  console.log(`Xadrez em / e The Shareholder’s Game em /banco/ na porta ${server.address().port}`);
+  console.log(`Xadrez em / e The Shareholder’s Game em /the-shareholders-game/ na porta ${server.address().port}`);
 });

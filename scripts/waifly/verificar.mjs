@@ -31,14 +31,14 @@ try {
     });
   });
   const origem = `http://127.0.0.1:${porta}`;
-  for (const caminho of ['/api/games', '/banco/api/jogos']) {
+  for (const caminho of ['/api/games', '/the-shareholders-game/api/jogos']) {
     const resposta = await fetch(origem + caminho);
     assert.equal(resposta.status, 200, caminho);
     assert.ok(Array.isArray(await resposta.json()), caminho);
   }
-  const redirecionamento = await fetch(origem + '/banco?assistir=7', { redirect: 'manual' });
-  assert.equal(redirecionamento.headers.get('location'), '/banco/?assistir=7');
-  for (const [caminho, prefixo] of [['/', '/assets/'], ['/banco/', '/banco/assets/']]) {
+  const redirecionamento = await fetch(origem + '/the-shareholders-game?assistir=7', { redirect: 'manual' });
+  assert.equal(redirecionamento.headers.get('location'), '/the-shareholders-game/?assistir=7');
+  for (const [caminho, prefixo] of [['/', '/assets/'], ['/the-shareholders-game/', '/the-shareholders-game/assets/']]) {
     const resposta = await fetch(origem + caminho);
     assert.equal(resposta.status, 200, caminho);
     const html = await resposta.text();
@@ -46,7 +46,7 @@ try {
     assert.ok(script?.startsWith(prefixo), `Caminho do bundle inesperado em ${caminho}`);
     assert.equal((await fetch(origem + script)).status, 200);
   }
-  for (const caminho of ['/api/ws', '/banco/api/ws?jogo=1']) {
+  for (const caminho of ['/api/ws', '/the-shareholders-game/api/ws?jogo=1']) {
     const ws = new WebSocket(`ws://127.0.0.1:${porta}${caminho}`);
     try {
       await new Promise((resolve, reject) => {

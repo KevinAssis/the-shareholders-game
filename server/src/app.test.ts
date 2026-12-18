@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
@@ -960,6 +960,16 @@ describe("chat, prazo, trilha e avisos de turno", () => {
     expect(await avisos(b)).toMatchObject({ partidas: [{ rodada: null }] });
     expect(await avisos(a + "x")).toMatchObject({ partidas: [] });
     expect(await avisos(ana.token)).toMatchObject({ partidas: [] });
+    const combinado = await (await jsonPost(`/jogadores/${id}/auth`,
+      { nome: "Ana", senha: "senha-teste", incluirAvisos: true })).json() as SessaoJogador & { aviso: string };
+    expect(combinado).toMatchObject({ id: ana.id, nome: "Ana", aviso: a });
+    expect(combinado.token).not.toBe(a);
+    const relogio = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 100 * 86400000);
+    try {
+      expect(await avisos(a)).toMatchObject({ partidas: [{ id: String(id) }] });
+    } finally {
+      relogio.mockRestore();
+    }
     expect((await jsonPost(url + "/acoes", { tipo: "DADO" }, a)).status).toBe(401);
     expect((await jsonPost(url + "/chat", { texto: "oi" }, a)).status).toBe(401);
     state.jogos.get(id)!.turno!.expiraEm = Date.now() - 1;

@@ -74,11 +74,11 @@ final class LocalPage {
         String host = uri.getHost();
         String scheme = uri.getScheme();
         if (host == null || uri.getRawUserInfo() != null || uri.getRawQuery() != null || uri.getRawFragment() != null ||
-            !(uri.getRawPath().isEmpty() || "/".equals(uri.getRawPath()) || "/banco".equals(uri.getRawPath()) || "/banco/".equals(uri.getRawPath())) ||
+            !uri.getRawPath().matches("(/[a-zA-Z0-9_-]+)?/?") ||
             !("https".equals(scheme) || "http".equals(scheme))) {
             throw new IllegalArgumentException("Use o endereço HTTP ou HTTPS do servidor.");
         }
-        return scheme + "://" + uri.getRawAuthority() + (uri.getRawPath().startsWith("/banco") ? "/banco" : "");
+        return scheme + "://" + uri.getRawAuthority() + uri.getRawPath().replaceFirst("/$", "");
     }
 
     static final class Response {
@@ -90,10 +90,7 @@ final class LocalPage {
     static Response request(Context context, String base, String path, String token, String body) throws Exception {
         base = origin(base);
         JSONObject configuration = new JSONObject(Vault.read(context));
-        String host = URI.create(base).getHost();
-        boolean local = "127.0.0.1".equals(host) || "localhost".equals(host) || "10.0.2.2".equals(host);
-        if (!base.equals(configuration.optString("server")) ||
-            (base.startsWith("http:") && !local && !base.equals(configuration.optString("approvedHttp")))) {
+        if (!canConnect(base, configuration)) {
             return new Response(403, "{\"error\":\"Confirme o endereço em Servidor antes de conectar.\"}");
         }
         if (!path.matches("/api/(jogadores/[0-9]+/auth|avisos)")) {
@@ -126,6 +123,13 @@ final class LocalPage {
         } finally {
             connection.disconnect();
         }
+    }
+
+    static boolean canConnect(String base, JSONObject configuration) {
+        if (!base.equals(configuration.optString("server"))) return false;
+        String host = URI.create(base).getHost();
+        return base.startsWith("https:") || "127.0.0.1".equals(host) || "localhost".equals(host)
+            || "10.0.2.2".equals(host) || base.equals(configuration.optString("approvedHttp"));
     }
 
     private final class NetworkBridge {

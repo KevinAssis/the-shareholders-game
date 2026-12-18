@@ -1,5 +1,6 @@
 import type { SubtipoTitulo } from '@core'
 import { useId, useRef, useState } from 'react'
+import { bancoAndroid } from '../android.ts'
 import { camposTema, coresDoCiclo, coresTemaPadrao, nomesGrupos, temas, titulosEspeciais, type Animar, type Papel, type Tema } from './cores.ts'
 import { larguraMaximaTabuleiro, larguraMinimaTabuleiro, maxCaracteresCidade, minCaracteresCidade, usePreferencias } from './store.ts'
 
@@ -45,7 +46,7 @@ export function BotaoPreferencias({ secaoInicial = 'jogabilidade' }: { secaoInic
       onClick={(event) => { if (event.target === event.currentTarget) dialogo.current?.close() }}>
       <section>
         <header className="cabecalho-painel">
-          <h2 id={id}>Preferências do navegador</h2>
+          <h2 id={id}>{bancoAndroid ? 'Preferências' : 'Preferências do navegador'}</h2>
           <button type="button" aria-label="Fechar preferências" onClick={() => dialogo.current?.close()}>×</button>
         </header>
         <nav className="botoes" aria-label="Seções das preferências">

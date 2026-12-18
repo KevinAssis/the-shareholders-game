@@ -1,4 +1,5 @@
 import { BotaoPreferencias } from '../preferencias/BotaoPreferencias.tsx'
+import { BotaoNotificacoes } from '../preferencias/BotaoNotificacoes.tsx'
 import { useEffect, useState, type FormEvent } from 'react'
 import { niveisBot, type Jogo } from '@core'
 import { indicacoesBots } from '../forcaBots.ts'
@@ -79,11 +80,14 @@ export default function ListaJogos() {
   }
 
   return <main className="pagina inicio">
-    <header className="barra-jogo"><div className="marca"><span className="selo" aria-hidden="true">S</span><span>The Shareholder’s Game</span></div><BotaoPreferencias /></header>
+    <header className="barra-jogo">
+      <div className="marca"><span className="selo" aria-hidden="true">S</span><span>The Shareholder’s Game</span></div>
+      <div className="botoes"><BotaoNotificacoes /><BotaoPreferencias /></div>
+    </header>
     <div className="cabecalho-painel">
       <h1>Partidas</h1>
       {import.meta.env.VITE_APK_BANCO && <a className="atalho-espectador" download
-        href={import.meta.env.BASE_URL + import.meta.env.VITE_APK_BANCO}>Avisos de turno para Android (.apk)</a>}
+        href={import.meta.env.BASE_URL + import.meta.env.VITE_APK_BANCO}>Baixar o jogo para Android (.apk)</a>}
     </div>
     <div className="colunas-inicio">
       <section className="painel">

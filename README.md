@@ -32,6 +32,12 @@ The Vite development server forwards HTTP requests under `/api` and WebSocket co
 
 The workspaces are `core/` for shared types and rules, `server/` for the API and persistence, and `web/` for the React client. The [bot simulations](docs/simulacoes-bots.md) and [training experiments](docs/treino-bots.md) are documented in Portuguese.
 
+### Android
+
+Install the APK from the [latest release](https://github.com/KevinAssis/the-shareholders-game/releases/latest) on Android 8 or later. The app uses the same interface and Waifly matches as the browser. Sign in to a match, then open **Notificações** to enable background monitoring indefinitely. Turn and clock notifications open the match in the app.
+
+Build the APK with `npm run android:build` after installing Android SDK Platform 36, Build Tools 36.0.0 and a JDK. The build embeds the React client and writes the APK to `android/dist/the-shareholders-game.apk`.
+
 ### License
 
 You can fork, modify, and redistribute the project code under the [MIT license](LICENSE), keeping the copyright and permission notices. Third-party assets and data retain the licenses listed under [Credits](#credits).
@@ -65,6 +71,12 @@ O servidor de desenvolvimento do Vite encaminha as requisições HTTP de `/api` 
 - `npm run build` gera o frontend em `web/dist`. Para jogar, é preciso ter o backend rodando.
 
 Os workspaces são `core/` para tipos e regras compartilhados, `server/` para a API e a persistência e `web/` para o cliente React. Veja também as [simulações dos bots](docs/simulacoes-bots.md) e os [experimentos de treinamento](docs/treino-bots.md).
+
+### Android
+
+Instale o APK da [release mais recente](https://github.com/KevinAssis/the-shareholders-game/releases/latest) no Android 8 ou superior. O app usa a mesma interface e as mesmas partidas do Waifly que o navegador. Entre em uma partida e abra **Notificações** para ativar o monitoramento em segundo plano por tempo ilimitado. Os avisos de turno e relógio abrem a partida no próprio app.
+
+Para gerar o APK, instale o Android SDK Platform 36, o Build Tools 36.0.0 e um JDK e execute `npm run android:build`. O APK inclui o cliente React e fica em `android/dist/the-shareholders-game.apk`.
 
 ### Licença
 

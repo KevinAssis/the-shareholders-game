@@ -10,6 +10,7 @@ import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
+import org.json.JSONObject;
 
 final class Vault {
     private static final String ALIAS = "malhaderendas-companion-settings";
@@ -31,7 +32,14 @@ final class Vault {
         String[] parts = saved.split(":", 2);
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128, Base64.decode(parts[0], Base64.NO_WRAP)));
-        return new String(cipher.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)), StandardCharsets.UTF_8);
+        String json = new String(cipher.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)), StandardCharsets.UTF_8);
+        JSONObject config = new JSONObject(json);
+        String oldServer = "http://node.waifly.com:27230/banco";
+        if (!oldServer.equals(config.optString("server"))) return json;
+        String server = "http://node.waifly.com:27230/the-shareholders-game";
+        config.put("server", server);
+        if (oldServer.equals(config.optString("approvedHttp"))) config.put("approvedHttp", server);
+        return config.toString();
     }
 
     static void save(Context context, String settings) throws Exception {

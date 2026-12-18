@@ -1,4 +1,5 @@
 import { CAMINHO_BANCO } from '../repositories/backend.ts'
+import { BotaoNotificacoes } from '../preferencias/BotaoNotificacoes.tsx'
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { periodosJuros, type EstadoEspectador } from '@core'
 import { espectador } from '../repositories/jogo.ts'
@@ -179,6 +180,7 @@ export function Espectador({ id }: { id: number }) {
           <strong>{(estado.economia.juros * 100).toLocaleString('pt-BR', { maximumFractionDigits: 3 })}%</strong></div>
       </div>
       <div className="botoes espectador-acoes">
+        <BotaoNotificacoes />
         <BotaoPreferencias secaoInicial="tabuleiro" />
         <button type="button" aria-controls={placarId} aria-expanded={!placarRecolhido}
           onClick={() => setPlacarRecolhido((recolhido) => !recolhido)}>

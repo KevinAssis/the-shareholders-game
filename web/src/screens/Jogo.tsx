@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { BotaoNotificacoes } from '../preferencias/BotaoNotificacoes.tsx'
 import { indiceCasa, origemAceitaPeloBilhete, valorFianca, type AcaoPartida, type EstadoPartida, type Jogo as DadosJogo,
   type SessaoJogador, type Titulo, type TituloBase } from '@core'
 import { acao, bases, partida, titulos } from '../repositories/jogo.ts'
@@ -258,6 +259,7 @@ export function Jogo({ jogo, jogador, sessaoExpirada, menu }: {
         <div><h2>Tabuleiro</h2><p>{estado.carteira.detido ? 'Você está em detenção.' :
           `Dado D${estado.carteira.dado} · ${estado.carteira.ataques.length} permissões de ataque`}</p></div>
         <div className="botoes">
+          <BotaoNotificacoes />
           <button className="primario" disabled={travado} onClick={() => void executar({ tipo: 'DADO' })}>
             {estado.carteira.detido ? 'Cumprir detenção' : 'Lançar dado'}
           </button>

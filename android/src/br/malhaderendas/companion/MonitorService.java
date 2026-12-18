@@ -5,7 +5,9 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -22,6 +24,23 @@ public final class MonitorService extends Service {
     private LocalPage page;
     private PowerManager.WakeLock wake;
     private NotificationManager notifications;
+
+    private static SharedPreferences preferences(Context context) {
+        return context.getSharedPreferences("monitor", MODE_PRIVATE);
+    }
+
+    static boolean enabled(Context context) {
+        return preferences(context).getBoolean("enabled", false);
+    }
+
+    static void start(Context context) {
+        context.startForegroundService(new Intent(context, MonitorService.class).setAction("start"));
+    }
+
+    static void stop(Context context) {
+        preferences(context).edit().putBoolean("enabled", false).apply();
+        context.stopService(new Intent(context, MonitorService.class));
+    }
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -47,8 +66,12 @@ public final class MonitorService extends Service {
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && "stop".equals(intent.getAction())) {
+            preferences(this).edit().putBoolean("enabled", false).apply();
             stopSelf();
             return START_NOT_STICKY;
+        }
+        if (intent != null && "start".equals(intent.getAction())) {
+            preferences(this).edit().putBoolean("enabled", true).apply();
         }
         if (page != null) return START_STICKY;
 
@@ -64,8 +87,9 @@ public final class MonitorService extends Service {
     }
 
     private PendingIntent openApp() {
-        return PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
-            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Intent open = new Intent(this, MainActivity.class).setAction(MainActivity.OPEN_NOTIFICATIONS)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE);
     }
 
     private Notification serviceNotification(String text) {

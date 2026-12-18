@@ -25,7 +25,7 @@ apk="$banco/android/dist/the-shareholders-game.apk"
 if [[ -s "$apk" ]]; then
   export VITE_APK_BANCO=the-shareholders-game.apk
 fi
-(cd "$banco/web" && "$banco/node_modules/.bin/vite" build --configLoader runner --base /banco/ --outDir "$release/web-banco")
+(cd "$banco/web" && "$banco/node_modules/.bin/vite" build --configLoader runner --base /the-shareholders-game/ --outDir "$release/web-banco")
 if [[ -s "$apk" ]]; then
   cp -- "$apk" "$release/web-banco/the-shareholders-game.apk"
 fi

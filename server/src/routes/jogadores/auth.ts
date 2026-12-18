@@ -25,6 +25,9 @@ export function authJogadorRouter(ctx: RouteContext): Router {
       });
     }
     const dto: SessaoJogador = { id: jogador.id, nome: jogador.nome, token: criarSessao(idJogo, jogador.id) };
+    if (req.body?.incluirAvisos === true) {
+      return void res.set("Cache-Control", "no-store").json({ ...dto, aviso: criarAviso(idJogo, jogador.id) });
+    }
     res.json(dto);
   });
   return router;
