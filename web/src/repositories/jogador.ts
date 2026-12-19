@@ -19,11 +19,11 @@ export function encerrarConta(token: string): Promise<void> {
 }
 
 export function consultarParticipacao(idJogo: number, token: string): Promise<SessaoPartida | null> {
-  return request({ method: 'GET', path: `/conta/partidas/${idJogo}`, token, query: { avisos: bancoAndroid ? 'true' : undefined } })
+  return request({ method: 'GET', path: `/conta/partidas/${idJogo}`, token, query: { avisos: bancoAndroid?.savePlayer ? true : undefined } })
 }
 
 export function entrarNaPartida(idJogo: number, token: string, antigo?: Credenciais): Promise<SessaoPartida> {
-  return request({ method: 'POST', path: `/conta/partidas/${idJogo}`, token, body: { antigo, avisos: !!bancoAndroid } })
+  return request({ method: 'POST', path: `/conta/partidas/${idJogo}`, token, body: { antigo, avisos: !!bancoAndroid?.savePlayer } })
 }
 
 export function consultarPeao(idJogo: number, token: string): Promise<PreferenciaPeao> {

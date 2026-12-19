@@ -1,5 +1,6 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { Router, type Request } from "express";
+import { autenticarConta, digestSessaoConta } from "../../lib/conta.ts";
 import { hashPassword, verifyPassword } from "../../passwords.ts";
 import { salvarConta, saveJogo } from "../../storage.ts";
 import type { ContaRecord, JogadorRecord, JogoRecord } from "../../types.ts";
@@ -12,7 +13,6 @@ function credenciais(body: unknown) {
   return { nome: typeof nome === "string" ? nome.trim() : "", senha: typeof senha === "string" ? senha : "" };
 }
 
-const digest = (token: string) => createHash("sha256").update(token).digest("hex");
 const nomeDaConta = (nome: string) => nome.normalize("NFC").toLowerCase();
 
 function vincular(ctx: RouteContext, jogo: JogoRecord, jogador: JogadorRecord, contaId: string) {
@@ -32,16 +32,10 @@ export function contaRouter(ctx: RouteContext): Router {
   router.use((_req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
 
   const buscar = (nome: string) => [...ctx.state.contas.values()].find(conta => nomeDaConta(conta.nome) === nomeDaConta(nome));
-  function autenticar(req: Request) {
-    const [, id, token] = /^Bearer ([a-f0-9-]{36})\.([a-f0-9]{64})$/.exec(req.get("Authorization") ?? "") ?? [];
-    if (!id) return;
-    const conta = ctx.state.contas.get(id);
-    const sessao = digest(token);
-    if (conta?.sessoes.includes(sessao)) return { conta, sessao };
-  }
+  const autenticar = (req: Request) => autenticarConta(ctx.state, req.get("Authorization"));
   function abrir(conta: ContaRecord) {
     const token = randomBytes(32).toString("hex");
-    salvarConta(ctx.state, { ...conta, sessoes: [...conta.sessoes.slice(-31), digest(token)] });
+    salvarConta(ctx.state, { ...conta, sessoes: [...conta.sessoes.slice(-31), digestSessaoConta(token)] });
     return { id: conta.id, nome: conta.nome, token: `${conta.id}.${token}` };
   }
 

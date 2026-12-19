@@ -31,9 +31,9 @@ public final class DailyJob extends JobService {
         JobScheduler scheduler = context.getSystemService(JobScheduler.class);
         try {
             JSONObject settings = new JSONObject(Vault.read(context));
-            JSONArray players = settings.optJSONArray("players");
+            String server = settings.optString("server");
             JSONObject alerts = settings.optJSONObject("alerts");
-            if (players == null || players.length() == 0 || (alerts != null && !alerts.optBoolean("daily", true))) {
+            if (Vault.accountToken(context, server).isEmpty() || (alerts != null && !alerts.optBoolean("daily", true))) {
                 scheduler.cancel(ID);
                 context.getSystemService(NotificationManager.class).cancel("daily", 2);
                 return;
@@ -82,20 +82,18 @@ public final class DailyJob extends JobService {
         if (MonitorService.instance != null) return;
         String savedSettings = Vault.read(this);
         JSONObject settings = new JSONObject(savedSettings);
-        JSONArray players = settings.optJSONArray("players");
         JSONObject alerts = settings.optJSONObject("alerts");
-        if (players == null || players.length() == 0 || (alerts != null && !alerts.optBoolean("daily", true))) return;
-        String server = settings.getString("server");
+        String server = settings.optString("server");
+        String token = Vault.accountToken(this, server);
+        if (token.isEmpty() || (alerts != null && !alerts.optBoolean("daily", true))) return;
         LocalDate date = LocalDate.now();
         String day = date.getYear() + "-" + date.getMonthValue() + "-" + date.getDayOfMonth();
-        String scope = server;
+        String scope = server + "/" + Vault.accountId(token);
         SharedPreferences reminders = getSharedPreferences("reminders", MODE_PRIVATE);
         JSONObject seen = new JSONObject(reminders.getString("state", "{}"));
         if (scope.equals(seen.optString("scope")) && day.equals(seen.optString("daily"))) return;
-        JSONArray tokens = new JSONArray();
-        for (int i = 0; i < players.length(); i++) tokens.put(players.getJSONObject(i).getString("token"));
-        LocalPage.Response result = LocalPage.request(this, server, "/api/avisos", "",
-            new JSONObject().put("tokens", tokens).toString());
+        LocalPage.Response result = LocalPage.requestAlerts(this, server);
+        if (result.status == 401) return;
         if (result.status != 200) throw new java.io.IOException("Resposta inválida.");
         JSONArray games = new JSONObject(result.body).getJSONArray("partidas");
         int pending = 0;
@@ -107,7 +105,7 @@ public final class DailyJob extends JobService {
             gameId = game.getString("id");
         }
         if (pending == 0 || Thread.currentThread().isInterrupted() || MonitorService.instance != null ||
-            !savedSettings.equals(Vault.read(this))) return;
+            !savedSettings.equals(Vault.read(this)) || !token.equals(Vault.accountToken(this, server))) return;
         NotificationManager notifications = getSystemService(NotificationManager.class);
         notifications.createNotificationChannel(new NotificationChannel(CHANNEL, "Turnos e relógios", NotificationManager.IMPORTANCE_DEFAULT));
         if (!notifications.areNotificationsEnabled() ||

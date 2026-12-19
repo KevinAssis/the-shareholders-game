@@ -5,7 +5,7 @@ declare global {
       availableApk?(): string
       installApk?(): void
       openOptions(): void
-      savePlayer(game: string, name: string, token: string): boolean
+      savePlayer?(game: string, name: string, token: string): boolean
       accountToken?(): string | null
       saveAccountToken?(token: string): boolean
     }

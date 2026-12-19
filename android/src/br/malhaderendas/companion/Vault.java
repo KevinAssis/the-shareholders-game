@@ -46,6 +46,22 @@ final class Vault {
         return new String(cipher.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)), StandardCharsets.UTF_8);
     }
 
+    static String accountToken(Context context, String server) throws Exception {
+        JSONObject account = new JSONObject(read(context, "account"));
+        return server.equals(account.optString("server")) ? account.optString("token") : "";
+    }
+
+    static String accountId(String token) {
+        int separator = token.indexOf('.');
+        return separator < 0 ? "" : token.substring(0, separator);
+    }
+
+    static String accountId(Context context) throws Exception {
+        JSONObject settings = new JSONObject(read(context));
+        String server = settings.optString("server");
+        return LocalPage.canConnect(server, settings) ? accountId(accountToken(context, server)) : "";
+    }
+
     static void save(Context context, String settings) throws Exception {
         save(context, "settings", settings);
     }

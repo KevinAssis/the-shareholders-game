@@ -28,7 +28,7 @@ export const useJogador = create<{
   login: (idJogo, { aviso, ...jogador }) => {
     localStorage.removeItem(`banco:usuario:${idJogo}`)
     localStorage.removeItem(`shareholders-game:usuario:${idJogo}`)
-    if (aviso) bancoAndroid?.savePlayer(String(idJogo), jogador.nome, aviso)
+    if (aviso) bancoAndroid?.savePlayer?.(String(idJogo), jogador.nome, aviso)
     set({ idJogo, jogador })
   },
   limpar: () => set({ jogador: null }),

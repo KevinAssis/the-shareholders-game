@@ -15,8 +15,6 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.Toast;
-import org.json.JSONArray;
 import org.json.JSONObject;
 
 public final class MainActivity extends Activity {
@@ -44,6 +42,7 @@ public final class MainActivity extends Activity {
         }
         setContentView(layout);
         AppUpdatesJob.schedule(this);
+        DailyJob.schedule(this, false);
         openIntent(getIntent(), saved);
     }
 
@@ -199,8 +198,7 @@ public final class MainActivity extends Activity {
             synchronized (MainActivity.this) {
                 try {
                     if (!LocalPage.canConnect(server, settings())) return "";
-                    JSONObject account = new JSONObject(Vault.read(MainActivity.this, "account"));
-                    return server.equals(account.optString("server")) ? account.optString("token") : "";
+                    return Vault.accountToken(MainActivity.this, server);
                 } catch (Exception error) {
                     return null;
                 }
@@ -212,9 +210,13 @@ public final class MainActivity extends Activity {
                 try {
                     if (!LocalPage.canConnect(server, settings())) return false;
                     if (token == null || (!token.isEmpty() && !token.matches("[a-f0-9-]{36}\\.[a-f0-9]{64}"))) return false;
+                    String previous = Vault.accountToken(MainActivity.this, server);
+                    if (previous.equals(token)) return true;
                     JSONObject account = token.isEmpty() ? new JSONObject()
                         : new JSONObject().put("server", server).put("token", token);
                     Vault.save(MainActivity.this, "account", account.toString());
+                    if (!Vault.accountId(previous).equals(Vault.accountId(token))) MonitorService.clearAlerts(MainActivity.this);
+                    settingsChanged();
                     return true;
                 } catch (Exception error) {
                     return false;
@@ -232,37 +234,6 @@ public final class MainActivity extends Activity {
 
         @JavascriptInterface public void openOptions() { runOnUiThread(MainActivity.this::showOptions); }
 
-        @JavascriptInterface public boolean savePlayer(String id, String name, String token) {
-            synchronized (MainActivity.this) {
-                if (gameId(id) == null || !token.startsWith("vez." + id + ".")) return false;
-                try {
-                    JSONObject config = settings();
-                    if (!LocalPage.canConnect(server, config)) return false;
-                    JSONArray players = config.optJSONArray("players");
-                    JSONArray next = new JSONArray();
-                    if (players != null) {
-                        for (int i = 0; i < players.length(); i++) {
-                            JSONObject player = players.getJSONObject(i);
-                            if (!id.equals(player.getString("id"))) next.put(player);
-                            else if (name.equals(player.optString("name")) && token.equals(player.optString("token"))) return true;
-                        }
-                    }
-                    if (next.length() < 50) {
-                        next.put(new JSONObject().put("id", id).put("name", name).put("token", token));
-                        config.put("players", next);
-                        Vault.save(MainActivity.this, config.toString());
-                        settingsChanged();
-                        return true;
-                    }
-                } catch (Exception error) {
-                    android.util.Log.w("BancoAndroid", "Falha ao adicionar partida às notificações.", error);
-                }
-                runOnUiThread(() -> Toast.makeText(MainActivity.this,
-                    "Não foi possível adicionar a partida aos avisos. Abra Notificações para conferir.",
-                    Toast.LENGTH_LONG).show());
-                return false;
-            }
-        }
     }
 
     private void installLatestApk() {
@@ -294,10 +265,17 @@ public final class MainActivity extends Activity {
             try { return Vault.read(MainActivity.this); }
             catch (Exception error) { return "{\"vaultError\":true}"; }
         }
+        @JavascriptInterface public String accountId() {
+            try { return Vault.accountId(MainActivity.this); }
+            catch (Exception error) { return ""; }
+        }
         @JavascriptInterface public String save(String json) {
             synchronized (MainActivity.this) {
                 try {
+                    String previous = MainActivity.this.settings().optString("server");
+                    JSONObject next = new JSONObject(json);
                     Vault.save(MainActivity.this, json);
+                    if (!previous.equals(next.optString("server"))) MonitorService.clearAlerts(MainActivity.this);
                     settingsChanged();
                     return "";
                 } catch (Exception error) { return "Falha ao salvar no armazenamento protegido."; }

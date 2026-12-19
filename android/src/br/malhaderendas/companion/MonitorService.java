@@ -56,6 +56,16 @@ public final class MonitorService extends Service {
         }
     }
 
+    static void clearAlerts(Context context) {
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        for (android.service.notification.StatusBarNotification item : manager.getActiveNotifications()) {
+            String key = item.getTag();
+            if (key != null && (key.equals("daily") || key.startsWith("turn:") || key.startsWith("clock:"))) {
+                manager.cancel(key, item.getId());
+            }
+        }
+    }
+
     @Override public void onCreate() {
         super.onCreate();
         instance = this;
@@ -118,6 +128,10 @@ public final class MonitorService extends Service {
         @JavascriptInterface public String settings() {
             try { return Vault.read(MonitorService.this); }
             catch (Exception error) { return "{}"; }
+        }
+        @JavascriptInterface public String accountId() {
+            try { return Vault.accountId(MonitorService.this); }
+            catch (Exception error) { return ""; }
         }
         @JavascriptInterface public String reminders() {
             return getSharedPreferences("reminders", MODE_PRIVATE).getString("state", "{}");

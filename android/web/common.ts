@@ -1,10 +1,8 @@
-export interface Account { id: string; name: string; token: string }
 export const DEFAULT_SERVER = "http://node.waifly.com:27230/the-shareholders-game";
 
 export interface Config {
   server: string;
   approvedHttp: string | null;
-  players: Account[];
   alerts: { turn: boolean; remind: number; low: number; daily: boolean; dailyTime: string };
 }
 declare global {
@@ -15,6 +13,7 @@ declare global {
   }
   const Android: {
     settings(): string;
+    accountId(): string;
     save(text: string): string;
     origin(url: string): string;
     openGame(): boolean;
@@ -32,11 +31,11 @@ declare global {
     alert(key: string, title: string, text: string, server: string, game: string | null): void;
     cancelAlert(key: string): void;
   };
-  const Network: { request(id: number, server: string, path: string, token: string, body: string): void };
+  const Network: { requestAlerts(id: number, server: string): void };
 }
 
 const defaults: Config = {
-  server: DEFAULT_SERVER, approvedHttp: null, players: [],
+  server: DEFAULT_SERVER, approvedHttp: null,
   alerts: { turn: true, remind: 60, low: 0, daily: true, dailyTime: "19:00" },
 };
 export function settings(): Config {
@@ -45,7 +44,6 @@ export function settings(): Config {
   return {
     server: stored.server || DEFAULT_SERVER,
     approvedHttp: stored.approvedHttp ?? null,
-    players: stored.players ?? [],
     alerts: { ...defaults.alerts, ...stored.alerts },
   };
 }
@@ -65,10 +63,10 @@ window.reply = (id, status, text) => {
   if (status >= 200 && status < 300 && result != null) handlers.ok(result);
   else handlers.error(new HttpError(status, result?.erro ?? result?.error ?? `Resposta inválida do servidor (HTTP ${status}).`));
 };
-export function api<T>(server: string, path: string, token = "", body?: object): Promise<T> {
+export function requestAlerts<T>(server: string): Promise<T> {
   const id = ++nextRequest;
   return new Promise((ok, error) => {
     pending.set(id, { ok, error });
-    Network.request(id, server, "/api" + path, token, body === undefined ? "" : JSON.stringify(body));
+    Network.requestAlerts(id, server);
   });
 }

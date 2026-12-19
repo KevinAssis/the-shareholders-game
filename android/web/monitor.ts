@@ -1,4 +1,4 @@
-import { api, settings } from "./common";
+import { HttpError, requestAlerts, settings } from "./common";
 
 interface Turn {
   id: string;
@@ -16,6 +16,7 @@ interface ReminderState {
 const ACTIVE_POLL_MS = 60000;
 const OFFLINE_POLL_MS = 15000;
 let config = settings();
+let account = Android.accountId();
 let epoch = 0;
 let socket: WebSocket | null = null;
 let socketRetry = 0;
@@ -27,7 +28,7 @@ let playerTurns: TimedTurn[] = [];
 let playerSynced = false;
 
 let reminders: ReminderState = JSON.parse(Android.reminders()) as ReminderState;
-const stamp = (g: Turn) => [g.id, g.rodada, config.players.find((p) => p.id === g.id)?.name].join(":");
+const stamp = (g: Turn) => [g.id, g.rodada].join(":");
 
 function status(text: string) {
   if (lastStatus === text) return;
@@ -35,9 +36,8 @@ function status(text: string) {
   Android.status(text);
 }
 function persistReminders() { Android.saveReminders(JSON.stringify(reminders)); }
-function scopeReminders() {
-  const scope = config.server;
-  if (scope !== reminders.scope || !config.players.length) {
+function scopeReminders(scope = account ? config.server + "/" + account : "") {
+  if (scope !== reminders.scope) {
     for (const id of Object.keys(reminders.games ?? {})) cancelTurnAlerts(id);
     Android.cancelAlert("daily");
     reminders = { scope, daily: "", games: {} };
@@ -59,7 +59,7 @@ function mine(g: TimedTurn) {
 }
 
 function alertTurns() {
-  if (!config.players.length || !playerSynced || !Android.canNotify()) return;
+  if (!account || !playerSynced || !Android.canNotify()) return;
   const pending = playerTurns.filter(mine);
   const currentIds = new Set(pending.map((g) => g.id));
   let changed = false;
@@ -109,17 +109,16 @@ function alertTurns() {
 }
 
 function connect() {
-  if (!config.server || !config.players.length || socket || Date.now() < socketRetry) return;
+  if (!config.server || !account || socket || Date.now() < socketRetry) return;
   try {
-    const ids = config.players.map((p) => p.id).join(",");
-    const ws = new WebSocket(config.server.replace(/^http/, "ws") + "/api/ws?avisos=" + ids);
+    const ws = new WebSocket(config.server.replace(/^http/, "ws") + "/api/ws?canal=avisos");
     socket = ws;
     ws.onopen = () => { if (socket === ws) void refresh(); };
     ws.onmessage = ({ data }) => {
       if (socket !== ws) return;
       try {
         const event = JSON.parse(String(data));
-        if (event.tipo !== "chat" && config.players.some((p) => p.id === String(event.idJogo))) void refresh();
+        if (playerTurns.some((game) => game.id === String(event.idJogo))) void refresh();
       } catch { /* Eventos desconhecidos podem ser ignorados. */ }
     };
     ws.onclose = () => {
@@ -138,30 +137,32 @@ async function refresh() {
     pendingRefresh = true;
     return;
   }
-  const { server, players } = config;
-  if (!server || !players.length) {
-    status("Adicione uma partida para receber os avisos");
+  const { server } = config;
+  if (!server || !account) {
+    status("Entre na sua conta no jogo para receber os avisos");
     return;
   }
   syncing = true;
   lastSync = Date.now();
   const generation = epoch;
   try {
-    const { agora, partidas } = await api<{ agora: number; partidas: Turn[] }>(server, "/avisos", "", {
-      tokens: players.map((p) => p.token),
-    });
-    if (generation !== epoch) return;
+    const { agora, partidas } = await requestAlerts<{ agora: number; partidas: Turn[] }>(server);
+    if (generation !== epoch || account !== Android.accountId()) return;
     const received = performance.now();
     playerTurns = partidas.map((game) => ({ ...game, received, serverNow: agora }));
     playerSynced = true;
+    scopeReminders();
     alertTurns();
-    const invalid = players.filter((p) => !partidas.some((game) => game.id === p.id));
-    if (invalid.length) return status("Entre novamente nas partidas " + invalid.map((p) => "#" + p.id).join(", "));
+    if (!partidas.length) return status("Nenhuma partida em andamento ou em preparação na sua conta");
     status(socket?.readyState === WebSocket.OPEN ? "Aguardando turnos · conectado" : "Aguardando turnos · consulta periódica");
-  } catch {
+  } catch (error) {
     if (generation === epoch) {
       playerSynced = false;
-      status("Falha ao atualizar as partidas");
+      if (error instanceof HttpError && error.status === 401) {
+        playerTurns = [];
+        scopeReminders("");
+        status("Entre novamente na sua conta no jogo para receber os avisos");
+      } else status("Falha ao atualizar as partidas");
     }
   } finally {
     syncing = false;
@@ -175,6 +176,7 @@ async function refresh() {
 window.settingsChanged = () => {
   epoch++;
   config = settings();
+  account = Android.accountId();
   playerTurns = [];
   playerSynced = false;
   const previous = socket;

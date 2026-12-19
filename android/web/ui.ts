@@ -1,4 +1,4 @@
-import { api, settings, type Account } from "./common";
+import { settings } from "./common";
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id)! as T;
 const input = (id: string) => el<HTMLInputElement>(id);
@@ -22,24 +22,10 @@ function save(): boolean {
   feedback("Configuração salva.");
   return true;
 }
-function renderAccounts() {
-  const list = el("player");
-  list.textContent = "";
-  for (const player of config.players) {
-    const row = document.createElement("p");
-    row.textContent = "#" + player.id + " · " + player.name + " ";
-    const remove = document.createElement("button");
-    remove.textContent = "Remover";
-    remove.className = "secondary";
-    remove.onclick = () => {
-      config.players = config.players.filter((p) => p.id !== player.id);
-      save();
-      renderAccounts();
-    };
-    row.appendChild(remove);
-    list.appendChild(row);
-  }
-  el("logout").hidden = !config.players.length;
+function renderAccount() {
+  el("account").textContent = Android.accountId()
+    ? "Os avisos acompanham todas as partidas vinculadas à sua conta."
+    : "Abra o jogo e entre na sua conta para receber avisos de todas as suas partidas.";
 }
 function valueIn(control: HTMLInputElement, fallback: number): number {
   const value = control.valueAsNumber;
@@ -60,7 +46,7 @@ input("remind").value = String(config.alerts.remind);
 input("low").value = String(config.alerts.low);
 input("daily").checked = config.alerts.daily;
 input("dailyTime").value = config.alerts.dailyTime;
-renderAccounts();
+renderAccount();
 
 function saveServer(): boolean {
   const server = Android.origin(input("server").value.trim());
@@ -68,15 +54,12 @@ function saveServer(): boolean {
     feedback("Informe a URL HTTP ou HTTPS do servidor.");
     return false;
   }
-  if (config.server !== server) {
-    if (config.players.length && !confirm("Ao mudar de servidor, as partidas salvas serão removidas. Continuar?")) return false;
-  }
   if (!approveHttp(server)) return false;
-  if (config.server !== server) config = { ...config, server, players: [] };
+  config.server = server;
   config.approvedHttp = server.startsWith("http:") ? server : null;
   const saved = save();
   renderServer();
-  renderAccounts();
+  renderAccount();
   return saved;
 }
 el("saveServer").onclick = saveServer;
@@ -85,44 +68,6 @@ el("openGame").onclick = () => {
   if (saveServer() && !Android.openGame()) feedback("Endereço do servidor inválido.");
 };
 
-function login(form: HTMLFormElement) {
-  form.onsubmit = async (event) => {
-    event.preventDefault();
-    if (!config.server) return feedback("Salve a URL do servidor primeiro.");
-    const fields = new FormData(form);
-    const name = String(fields.get("username") ?? "").trim();
-    const server = config.server;
-    if (server.startsWith("http:") && config.approvedHttp !== server) {
-      if (!approveHttp(server)) return;
-      config.approvedHttp = server;
-      if (!save()) return;
-    }
-    const submit = form.querySelector("button")!;
-    submit.disabled = true;
-    try {
-      const game = String(Number(fields.get("game")));
-      if (config.players.length >= 50 && !config.players.some((p) => p.id === game)) {
-        return feedback("Você já acompanha 50 partidas.");
-      }
-      const account = await api<Account>(server, "/jogadores/" + game + "/auth", "", {
-        nome: name, senha: fields.get("password"), avisos: true,
-      });
-      if (server !== config.server) return;
-      if (account.id !== game || !account.token.startsWith("vez.")) return feedback("Atualize o servidor do jogo.");
-      config.players = [...config.players.filter((p) => p.id !== game), account];
-      form.reset();
-      save();
-      renderAccounts();
-    } catch (error) {
-      feedback(error instanceof Error ? error.message : "Erro de login.");
-    } finally {
-      (form.elements.namedItem("password") as HTMLInputElement).value = "";
-      submit.disabled = false;
-    }
-  };
-}
-login(el<HTMLFormElement>("playerForm"));
-el("logout").onclick = () => { config.players = []; save(); renderAccounts(); };
 el("saveAlerts").onclick = () => {
   config.alerts = { turn: input("newTurn").checked, remind: valueIn(input("remind"), 60),
     low: valueIn(input("low"), 0), daily: input("daily").checked, dailyTime: input("dailyTime").value || "19:00" };
@@ -134,7 +79,7 @@ function renderStatus() {
   el("stop").hidden = !Android.running();
 }
 el("start").onclick = () => {
-  if (!config.players.length) return feedback("Adicione uma partida para receber os avisos.");
+  if (!Android.accountId()) return feedback("Abra o jogo e entre na sua conta primeiro.");
   if (save()) Android.start();
 };
 el("stop").onclick = () => Android.stop();

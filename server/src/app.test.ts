@@ -303,6 +303,40 @@ async function cadastrar(idJogo: number, nome: string) {
 }
 
 describe("contas globais", () => {
+  it("consulta avisos de todas as participações da conta e acompanha inscrições novas", async () => {
+    const conta = await (await jsonPost("/conta", { nome: "Conta para avisos", senha: "senha-teste" })).json() as SessaoConta;
+    const jogos = await Promise.all([criarJogo("Avisos A"), criarJogo("Avisos B"), criarJogo("Avisos de outra conta")]);
+    const avisos = (token?: string) => fetch(`${base}/api/avisos`, {
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+    });
+    const entrar = (id: number) => jsonPost(`/conta/partidas/${id}`, {}, conta.token);
+    expect((await avisos()).status).toBe(401);
+    expect(await (await avisos(conta.token)).json()).toMatchObject({ partidas: [] });
+
+    const primeiro = await (await entrar(jogos[0])).json() as SessaoJogador;
+    const jogoA = state.jogos.get(jogos[0])!;
+    const prazo = Date.now() + 60_000;
+    jogoA.ativo = true;
+    jogoA.turno = { jogadorId: primeiro.id, fase: "DADO", duplas: 0, rodada: 4, expiraEm: prazo };
+    expect((await avisos(primeiro.token)).status).toBe(401);
+    expect(await (await avisos(conta.token)).json()).toMatchObject({
+      partidas: [{ id: String(jogos[0]), rodada: 4, expiraEm: prazo }],
+    });
+
+    await entrar(jogos[1]);
+    await cadastrar(jogos[2], conta.nome);
+    expect(await (await avisos(conta.token)).json()).toMatchObject({ partidas: [
+      { id: String(jogos[0]), nome: jogoA.nome, rodada: 4, expiraEm: prazo },
+      { id: String(jogos[1]), nome: "Avisos B", rodada: null },
+    ] });
+    jogoA.encerrado = true;
+    expect(await (await avisos(conta.token)).json()).toMatchObject({ partidas: [
+      { id: String(jogos[1]), nome: "Avisos B", rodada: null },
+    ] });
+    await fetch(`${base}/api/conta/sessao`, { method: "DELETE", headers: { authorization: `Bearer ${conta.token}` } });
+    expect((await avisos(conta.token)).status).toBe(401);
+  });
+
   it("usa a mesma conta em várias partidas e guarda as sessões por dispositivo", async () => {
     const credenciais = { nome: "Conta de duas partidas", senha: "uma-senha-de-teste" };
     const cadastro = await jsonPost("/conta", credenciais);

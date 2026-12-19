@@ -87,29 +87,20 @@ final class LocalPage {
         Response(int status, String body) { this.status = status; this.body = body; }
     }
 
-    static Response request(Context context, String base, String path, String token, String body) throws Exception {
+    static Response requestAlerts(Context context, String base) throws Exception {
         base = origin(base);
         JSONObject configuration = new JSONObject(Vault.read(context));
         if (!canConnect(base, configuration)) {
             return new Response(403, "{\"error\":\"Confirme o endereço em Servidor antes de conectar.\"}");
         }
-        if (!path.matches("/api/(jogadores/[0-9]+/auth|avisos)")) {
-            throw new IllegalArgumentException("Rota inválida.");
-        }
-        HttpURLConnection connection = (HttpURLConnection) new URI(base + path).toURL().openConnection();
+        String token = Vault.accountToken(context, base);
+        if (token.isEmpty()) return new Response(401, "{}");
+        HttpURLConnection connection = (HttpURLConnection) new URI(base + "/api/avisos").toURL().openConnection();
         try {
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(10000);
             connection.setReadTimeout(10000);
-            if (!token.isEmpty()) connection.setRequestProperty("Authorization", "Bearer " + token);
-            if (!body.isEmpty()) {
-                connection.setRequestMethod("POST");
-                connection.setDoOutput(true);
-                connection.setRequestProperty("Content-Type", "application/json");
-                try (java.io.OutputStream output = connection.getOutputStream()) {
-                    output.write(body.getBytes(StandardCharsets.UTF_8));
-                }
-            }
+            connection.setRequestProperty("Authorization", "Bearer " + token);
             int status = connection.getResponseCode();
             try (InputStream input = status < 400 ? connection.getInputStream() : connection.getErrorStream()) {
                 ByteArrayOutputStream buffer = new ByteArrayOutputStream();
@@ -133,10 +124,10 @@ final class LocalPage {
     }
 
     private final class NetworkBridge {
-        @JavascriptInterface public void request(int id, String base, String path, String token, String body) {
+        @JavascriptInterface public void requestAlerts(int id, String base) {
             NETWORK.execute(() -> {
                 Response response;
-                try { response = LocalPage.request(context, base, path, token, body); }
+                try { response = LocalPage.requestAlerts(context, base); }
                 catch (Exception error) {
                     response = new Response(0, "{\"error\":\"Falha na conexão com o servidor.\"}");
                 }
