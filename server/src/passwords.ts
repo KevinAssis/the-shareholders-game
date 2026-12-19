@@ -1,7 +1,6 @@
 import crypto from "node:crypto";
 
-// Hash de senha (scrypt + salt aleatório). A senha em texto puro nunca é
-// persistida nem trafegada — apenas o hash e o salt ficam em server/data/.
+// Apenas o hash de senha e o salt são persistidos.
 export function hashPassword(password: string): { senhaHash: string; salt: string } {
   const salt = crypto.randomBytes(16).toString("hex");
   const senhaHash = crypto.scryptSync(password, salt, 32).toString("hex");
@@ -10,11 +9,9 @@ export function hashPassword(password: string): { senhaHash: string; salt: strin
 
 export function verifyPassword(
   password: string,
-  record: { senhaHash: string; salt: string },
+  record: { senhaHash?: string; salt?: string },
 ): boolean {
-  const candidate = crypto.scryptSync(password, record.salt, 32).toString("hex");
-  return crypto.timingSafeEqual(
-    Buffer.from(candidate, "hex"),
-    Buffer.from(record.senhaHash, "hex"),
-  );
+  if (!record.salt || !record.senhaHash || !/^[a-f0-9]{64}$/i.test(record.senhaHash)) return false;
+  const candidate = crypto.scryptSync(password, record.salt, 32);
+  return crypto.timingSafeEqual(candidate, Buffer.from(record.senhaHash, "hex"));
 }

@@ -1,4 +1,10 @@
-import type { MensagemChat, Movimento, Configuracao, Admissao, Alteracao, CandidaturaOlimpica, Carteira, ContratoOperacao, GradeProposta, GrupoEdicao, Jogada, JogadorDTO, Jogo, Leilao, OfertaSeguro, Olimpiadas, Ordem, Placar, Proposta, ResultadoLeilao, Titulo, Turno, Voto, VotoBot } from "@core";
+import type { MensagemChat, Movimento, Configuracao, Admissao, Alteracao, CandidaturaOlimpica, Carteira, ContaJogador, ContratoOperacao, GradeProposta, GrupoEdicao, Jogada, JogadorDTO, Jogo, Leilao, OfertaSeguro, Olimpiadas, Ordem, Placar, Proposta, ResultadoLeilao, Titulo, Turno, Voto, VotoBot } from "@core";
+
+export interface ContaRecord extends ContaJogador {
+  senhaHash: string;
+  salt: string;
+  sessoes: string[];
+}
 
 export interface JogadorRecord extends JogadorDTO {
   testesPrecoBot?: { tituloId: number; tarifa: number; vendeu: boolean; rodada: number }[];
@@ -6,8 +12,9 @@ export interface JogadorRecord extends JogadorDTO {
   negociacoesBot?: { rodada: number; parceiro: number; tituloId: number;
     tipo: "VENDA" | "COMPRA" | "SERVICO" | "ACEITE" | "RECUSA"; proporcao: number }[];
   ultimaTrocaBot?: { rodada: number; parceiro: number };
-  senhaHash: string;
-  salt: string;
+  contaId?: string;
+  senhaHash?: string;
+  salt?: string;
   jogoId: number;
   pixelsPeaoPng?: string;
   partida?: Carteira & { posicao: number; posicaoAnterior?: number; jogada?: Jogada };

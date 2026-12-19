@@ -42,7 +42,7 @@ In **Meu peão**, upload a static glTF 2.0 binary file (`.glb`, up to 2 MiB), or
 
 ### Android
 
-Install the APK from the [latest release](https://github.com/KevinAssis/the-shareholders-game/releases/latest) on Android 8 or later. The app uses the same interface and Waifly matches as the browser. Sign in to a match, then open **Info → Notificações** to enable background monitoring indefinitely. Turn and clock notifications open the match in the app.
+Install the APK from the [latest release](https://github.com/KevinAssis/the-shareholders-game/releases/latest) on Android 8 or later. The same Banco account works across matches on the web and in the app, which saves your session. Open an existing match and use **Migrar jogador desta partida** with your previous credentials, or sign in to a Banco account and choose **Vincular jogador antigo**. In a match, open **Info → Notificações** to enable background monitoring.
 
 Build the APK with `npm run android:build` after installing Android SDK Platform 36, Build Tools 36.0.0 and a JDK. The build embeds the React client and writes the APK to `android/dist/the-shareholders-game.apk`.
 
@@ -90,7 +90,7 @@ Em **Meu peão**, envie um modelo estático no formato binário glTF 2.0 (`.glb`
 
 ### Android
 
-Instale o APK da [release mais recente](https://github.com/KevinAssis/the-shareholders-game/releases/latest) no Android 8 ou superior. O app usa a mesma interface e as mesmas partidas do Waifly que o navegador. Entre em uma partida e abra **Info → Notificações** para ativar o monitoramento em segundo plano por tempo ilimitado. Os avisos de turno e relógio abrem a partida no próprio app.
+Instale o APK da [release mais recente](https://github.com/KevinAssis/the-shareholders-game/releases/latest) no Android 8 ou superior. A mesma conta do Banco vale para todas as partidas no navegador e no app, que guarda a sessão. Em uma partida antiga, use **Migrar jogador desta partida** com as credenciais anteriores ou entre numa conta do Banco e escolha **Vincular jogador antigo**. Na partida, abra **Info → Notificações** para ativar o monitoramento em segundo plano.
 
 O botão **Atualizar interface** aparece quando o servidor oferece uma revisão mais nova. Quando há um APK novo, toque em **Baixar e instalar** e confirme a instalação no Android. Na primeira migração, a interface dos APKs anteriores oferece um endereço para abrir no navegador.
 

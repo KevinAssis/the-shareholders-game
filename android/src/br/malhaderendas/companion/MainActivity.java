@@ -195,6 +195,33 @@ public final class MainActivity extends Activity {
         GameControls(String server) { this.server = server; }
 
         @JavascriptInterface public String server() { return server; }
+        @JavascriptInterface public String accountToken() {
+            synchronized (MainActivity.this) {
+                try {
+                    if (!LocalPage.canConnect(server, settings())) return "";
+                    JSONObject account = new JSONObject(Vault.read(MainActivity.this, "account"));
+                    return server.equals(account.optString("server")) ? account.optString("token") : "";
+                } catch (Exception error) {
+                    return null;
+                }
+            }
+        }
+
+        @JavascriptInterface public boolean saveAccountToken(String token) {
+            synchronized (MainActivity.this) {
+                try {
+                    if (!LocalPage.canConnect(server, settings())) return false;
+                    if (token == null || (!token.isEmpty() && !token.matches("[a-f0-9-]{36}\\.[a-f0-9]{64}"))) return false;
+                    JSONObject account = token.isEmpty() ? new JSONObject()
+                        : new JSONObject().put("server", server).put("token", token);
+                    Vault.save(MainActivity.this, "account", account.toString());
+                    return true;
+                } catch (Exception error) {
+                    return false;
+                }
+            }
+        }
+
         @JavascriptInterface public String availableApk() { return ApkUpdate.available(MainActivity.this, server); }
 
         @JavascriptInterface public void installApk() {
@@ -217,6 +244,7 @@ public final class MainActivity extends Activity {
                         for (int i = 0; i < players.length(); i++) {
                             JSONObject player = players.getJSONObject(i);
                             if (!id.equals(player.getString("id"))) next.put(player);
+                            else if (name.equals(player.optString("name")) && token.equals(player.optString("token"))) return true;
                         }
                     }
                     if (next.length() < 50) {

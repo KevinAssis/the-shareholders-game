@@ -1,13 +1,29 @@
-import type { EspacoPeoesSalvos, PreferenciaPeao, SessaoJogador } from '@core'
+import type { ContaJogador, EspacoPeoesSalvos, PreferenciaPeao, SessaoConta, SessaoJogador } from '@core'
 import { bancoAndroid } from '../android.ts'
 import { post, request } from './http.ts'
 
-export function login(idJogo: number, nome: string, senha: string): Promise<SessaoJogador & { aviso?: string }> {
-  return post(`/jogadores/${idJogo}/auth`, { nome, senha, incluirAvisos: bancoAndroid ? true : undefined })
+export type Credenciais = { nome: string; senha: string }
+export type SessaoPartida = SessaoJogador & { aviso?: string }
+
+export function autenticar(dados: Credenciais, acao: 'login' | 'cadastro' | 'migrar', idJogo?: number): Promise<SessaoConta> {
+  const path = acao === 'cadastro' ? '/conta' : acao === 'migrar' ? `/conta/migrar/${idJogo}` : '/conta/auth'
+  return post(path, dados)
 }
 
-export function cadastrar(idJogo: number, nome: string, senha: string): Promise<number> {
-  return post('/jogadores', { idJogo, nome, senha })
+export function consultarConta(token: string): Promise<ContaJogador> {
+  return request({ method: 'GET', path: '/conta/sessao', token })
+}
+
+export function encerrarConta(token: string): Promise<void> {
+  return request({ method: 'DELETE', path: '/conta/sessao', token })
+}
+
+export function consultarParticipacao(idJogo: number, token: string): Promise<SessaoPartida | null> {
+  return request({ method: 'GET', path: `/conta/partidas/${idJogo}`, token, query: { avisos: bancoAndroid ? 'true' : undefined } })
+}
+
+export function entrarNaPartida(idJogo: number, token: string, antigo?: Credenciais): Promise<SessaoPartida> {
+  return request({ method: 'POST', path: `/conta/partidas/${idJogo}`, token, body: { antigo, avisos: !!bancoAndroid } })
 }
 
 export function consultarPeao(idJogo: number, token: string): Promise<PreferenciaPeao> {

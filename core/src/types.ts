@@ -118,6 +118,15 @@ export interface SessaoJogador extends JogadorDTO {
   token: string;
 }
 
+export interface ContaJogador {
+  id: string;
+  nome: string;
+}
+
+export interface SessaoConta extends ContaJogador {
+  token: string;
+}
+
 export interface Divida {
   credorId: number | null;
   valorCentavos: number;

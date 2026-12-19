@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { once } from "node:events";
 import { WebSocket, type WebSocketServer } from "ws";
-import type { EspacoPeoesSalvos, EstadoEspectador, EstadoPartida, GradeProposta, Jogo, OpcoesTabuleiro, SessaoJogador, Titulo, TrabalhoBot } from "@core";
+import type { EspacoPeoesSalvos, EstadoEspectador, EstadoPartida, GradeProposta, Jogo, OpcoesTabuleiro, SessaoConta, SessaoJogador, Titulo, TrabalhoBot } from "@core";
 import { empacotarCelulas } from "@core";
 import { adjacencias } from "./lib/avancado/grade.ts";
 import { catalogo } from "./lib/catalogo.ts";
@@ -301,6 +301,75 @@ async function cadastrar(idJogo: number, nome: string) {
   expect(auth.status).toBe(200);
   return await auth.json() as SessaoJogador;
 }
+
+describe("contas globais", () => {
+  it("usa a mesma conta em várias partidas e guarda as sessões por dispositivo", async () => {
+    const credenciais = { nome: "Conta de duas partidas", senha: "uma-senha-de-teste" };
+    const cadastro = await jsonPost("/conta", credenciais);
+    expect(cadastro.status).toBe(201);
+    const conta = await cadastro.json() as SessaoConta;
+    expect(Object.keys(conta).sort()).toEqual(["id", "nome", "token"]);
+    expect((await jsonPost("/conta", { ...credenciais, nome: credenciais.nome.toUpperCase() })).status).toBe(409);
+    const outroAparelho = await (await jsonPost("/conta/auth", credenciais)).json() as SessaoConta;
+    expect(outroAparelho.id).toBe(conta.id);
+    expect(outroAparelho.token).not.toBe(conta.token);
+
+    const jogos = [await criarJogo("Conta global A"), await criarJogo("Conta global B")];
+    const consultar = (id: number, token: string) => fetch(`${base}/api/conta/partidas/${id}`, { headers: { authorization: `Bearer ${token}` } });
+    expect(await (await consultar(jogos[0], conta.token)).json()).toBeNull();
+    const entrar = (id: number) => jsonPost(`/conta/partidas/${id}`, { avisos: true }, conta.token);
+    const participacoes = await Promise.all(jogos.map(async id => {
+      const resposta = await entrar(id);
+      expect(resposta.status).toBe(201);
+      return await resposta.json() as SessaoJogador & { aviso: string };
+    }));
+    expect(participacoes[0].id).not.toBe(participacoes[1].id);
+    expect(participacoes[0].aviso).toMatch(new RegExp(`^vez\\.${jogos[0]}\\.`));
+    expect(await (await consultar(jogos[0], outroAparelho.token)).json()).toMatchObject({ id: participacoes[0].id });
+    expect((await consultar(jogos[1], participacoes[0].token)).status).toBe(401);
+    expect(await (await entrar(jogos[0])).json()).toMatchObject({ id: participacoes[0].id });
+    const peao = (id: number) => fetch(`${base}/api/jogadores/${id}/peao`, {
+      headers: { authorization: `Bearer ${participacoes[0].token}` },
+    });
+    expect((await peao(jogos[0])).status).toBe(200);
+    expect((await peao(jogos[1])).status).toBe(401);
+
+    const { initStorage } = await import("./storage.ts");
+    const reaberto = initStorage();
+    expect(reaberto.contas.get(conta.id)?.sessoes).toHaveLength(2);
+    expect(reaberto.jogos.get(jogos[1])?.jogadores[0]).toMatchObject({ contaId: conta.id, id: participacoes[1].id });
+    expect(fs.readFileSync(path.join(tmpDir, "contas.json"), "utf8")).not.toContain(conta.token.split(".")[1]);
+    const url = `${base}/api/conta/sessao`;
+    const headers = { authorization: `Bearer ${conta.token}` };
+    expect((await fetch(url, { method: "DELETE", headers })).status).toBe(204);
+    expect((await fetch(url, { headers })).status).toBe(401);
+    expect((await fetch(url, { headers: { authorization: `Bearer ${outroAparelho.token}` } })).status).toBe(200);
+  });
+
+  it("migra a participação antiga com prova de senha e preserva seu ID na partida", async () => {
+    const origem = await criarJogo("Jogador antigo");
+    const outra = await criarJogo("Homônimo antigo");
+    const nome = "Nome antigo duplicado";
+    const antigo = await cadastrar(origem, nome);
+    const homonimo = await cadastrar(outra, nome);
+    const contaNova = await jsonPost(`/conta/migrar/${origem}`, { nome, senha: "senha-teste" });
+    expect(contaNova.status).toBe(201);
+    const conta = await contaNova.json() as SessaoConta;
+    const vincular = (senha: string) => jsonPost(`/conta/partidas/${outra}`, { antigo: { nome, senha } }, conta.token);
+    expect((await vincular("senha-errada")).status).toBe(401);
+    expect(state.jogos.get(outra)?.jogadores[0].contaId).toBeUndefined();
+    expect((await jsonPost(`/conta/partidas/${outra}`, {}, conta.token)).status).toBe(409);
+    expect(await (await vincular("senha-teste")).json()).toMatchObject({ id: homonimo.id });
+    expect(state.jogos.get(origem)?.jogadores[0]).toMatchObject({ id: antigo.id, contaId: conta.id });
+    expect(state.jogos.get(origem)?.jogadores[0].senhaHash).toBeUndefined();
+    expect((await fetch(`${base}/api/jogadores/${antigo.id}`, { method: "DELETE" })).status).toBe(401);
+
+    const copia = await (await jsonPost(`/jogos/${origem}/copiar`, { nome: "Cópia vinculada", jogadores: true })).json() as Jogo;
+    const sessaoCopia = await fetch(`${base}/api/conta/partidas/${copia.id}`, { headers: { authorization: `Bearer ${conta.token}` } });
+    expect(await sessaoCopia.json()).toMatchObject({ id: copia.jogadores?.[0].id, nome });
+    expect(copia.jogadores?.[0].id).not.toBe(antigo.id);
+  });
+});
 
 describe("tabuleiro e partida", () => {
   it("respeita as referências dos títulos e mantém os rascunhos no JSON do jogo", async () => {

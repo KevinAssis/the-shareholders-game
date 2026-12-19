@@ -27,12 +27,7 @@ final class Vault {
     }
 
     static String read(Context context) throws Exception {
-        String saved = context.getSharedPreferences("private", 0).getString("settings", "");
-        if (saved.isEmpty()) return "{}";
-        String[] parts = saved.split(":", 2);
-        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128, Base64.decode(parts[0], Base64.NO_WRAP)));
-        String json = new String(cipher.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)), StandardCharsets.UTF_8);
+        String json = read(context, "settings");
         JSONObject config = new JSONObject(json);
         String oldServer = "http://node.waifly.com:27230/banco";
         if (!oldServer.equals(config.optString("server"))) return json;
@@ -42,12 +37,25 @@ final class Vault {
         return config.toString();
     }
 
+    static String read(Context context, String entry) throws Exception {
+        String saved = context.getSharedPreferences("private", 0).getString(entry, "");
+        if (saved.isEmpty()) return "{}";
+        String[] parts = saved.split(":", 2);
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128, Base64.decode(parts[0], Base64.NO_WRAP)));
+        return new String(cipher.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)), StandardCharsets.UTF_8);
+    }
+
     static void save(Context context, String settings) throws Exception {
+        save(context, "settings", settings);
+    }
+
+    static void save(Context context, String entry, String settings) throws Exception {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.ENCRYPT_MODE, key());
         String encoded = Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP) + ":"
             + Base64.encodeToString(cipher.doFinal(settings.getBytes(StandardCharsets.UTF_8)), Base64.NO_WRAP);
-        if (!context.getSharedPreferences("private", 0).edit().putString("settings", encoded).commit()) {
+        if (!context.getSharedPreferences("private", 0).edit().putString(entry, encoded).commit()) {
             throw new IllegalStateException("Falha ao salvar a configuração.");
         }
     }

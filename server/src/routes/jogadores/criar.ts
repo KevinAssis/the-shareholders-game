@@ -3,7 +3,24 @@ import { admitir } from "../../lib/avancado/admissoes.ts";
 import { notificacao, registrar } from "../../lib/avancado/sincronizacao.ts";
 import { hashPassword } from "../../passwords.ts";
 import { saveJogo } from "../../storage.ts";
+import type { JogadorRecord, JogoRecord } from "../../types.ts";
 import type { RouteContext } from "../context.ts";
+
+export function adicionarJogador(ctx: RouteContext, jogo: JogoRecord, dados: Omit<JogadorRecord, "id" | "jogoId">) {
+  const id = ctx.state.nextId;
+  const jogador = { ...dados, id, jogoId: jogo.id };
+  if (jogo.ativo) {
+    const atualizado = structuredClone(jogo);
+    admitir(atualizado, jogador, Date.now());
+    if (atualizado.turno) registrar(atualizado, "ENTRADA");
+    saveJogo(ctx.state, atualizado, id + 1);
+    ctx.broadcast(notificacao(atualizado));
+  } else {
+    saveJogo(ctx.state, { ...jogo, jogadores: [...jogo.jogadores, jogador] }, id + 1);
+    ctx.broadcast({ tipo: "jogador-criado", id, idJogo: jogo.id, nome: jogador.nome });
+  }
+  return jogador;
+}
 
 // POST /api/jogadores — cria jogador; 400 se nome/senha ausentes, jogo inexistente
 // ou nome duplicado no jogo. Retorna 201 + id criado.
@@ -34,20 +51,8 @@ export function criarJogadorRouter(ctx: RouteContext): Router {
       return;
     }
 
-    const id = ctx.state.nextId;
-    const { senhaHash, salt } = hashPassword(senha);
-    const jogador = { id, nome, senhaHash, salt, jogoId: idJogo };
-    if (jogo.ativo) {
-      const atualizado = structuredClone(jogo);
-      admitir(atualizado, jogador, Date.now());
-      if (atualizado.turno) registrar(atualizado, "ENTRADA");
-      saveJogo(ctx.state, atualizado, id + 1);
-      ctx.broadcast(notificacao(atualizado));
-    } else {
-      saveJogo(ctx.state, { ...jogo, jogadores: [...jogo.jogadores, jogador] }, id + 1);
-      ctx.broadcast({ tipo: "jogador-criado", id, idJogo, nome });
-    }
-    res.status(201).json(id);
+    const jogador = adicionarJogador(ctx, jogo, { nome, ...hashPassword(senha) });
+    res.status(201).json(jogador.id);
   });
   return router;
 }

@@ -12,11 +12,12 @@ export const useJogo = create<{
   jogo: null,
   selecionar: (jogo) => {
     localStorage.setItem(CHAVE_JOGO, String(jogo.id))
-    useJogador.getState().restaurar(jogo.id)
+    useJogador.getState().selecionar(jogo.id)
     set({ jogo })
   },
   sair: () => {
     localStorage.removeItem(CHAVE_JOGO)
+    useJogador.getState().limpar()
     set({ jogo: null })
   },
 }))

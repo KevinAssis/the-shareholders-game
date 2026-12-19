@@ -24,10 +24,11 @@ import { nomeCasa } from './formatos.ts'
 
 const esperar = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
-export function Jogo({ jogo, jogador, sessaoExpirada, menu }: {
+export function Jogo({ jogo, jogador, sessaoExpirada, aoDesistir, menu }: {
   jogo: DadosJogo
   jogador: SessaoJogador
   sessaoExpirada: () => void
+  aoDesistir: () => void
   menu: ReactNode
 }) {
   const { animacoes, dadosAutomaticos, roletaAutomatica, encerrarTurnoAutomaticamente } = usePreferencias(({ dados }) => dados)
@@ -197,7 +198,7 @@ export function Jogo({ jogo, jogador, sessaoExpirada, menu }: {
   }
 
   async function desistir() {
-    if (await executar({ tipo: 'DESISTIR', confirmado: true })) sessaoExpirada()
+    if (await executar({ tipo: 'DESISTIR', confirmado: true })) aoDesistir()
   }
 
   const executarRef = useRef(executar)

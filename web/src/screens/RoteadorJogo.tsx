@@ -4,12 +4,15 @@ import { useEffect, useState } from 'react'
 import type { Jogo as DadosJogo } from '@core'
 import { escutarJogo, escutarPresenca } from '../repositories/websocket.ts'
 import { enderecoEspectador, getById } from '../repositories/jogo.ts'
-import { consultarPeao } from '../repositories/jogador.ts'
+import { consultarParticipacao, consultarPeao, type SessaoPartida } from '../repositories/jogador.ts'
 import { HttpError, mensagemErro } from '../repositories/http.ts'
 import { useJogo } from '../stores/jogo.ts'
 import { useJogador } from '../stores/jogador.ts'
+import { useConta } from '../stores/conta.ts'
 import { Chat } from './Chat.tsx'
 import { Login } from './Login.tsx'
+import { Participar } from './Participar.tsx'
+import { SairDaConta } from './SairDaConta.tsx'
 import { Configuracao } from './Configuracao.tsx'
 import { Jogo } from './Jogo.tsx'
 import { EscolherPeao } from './EscolherPeao.tsx'
@@ -19,13 +22,42 @@ import { CopiarPartida } from './CopiarPartida.tsx'
 
 export function RoteadorJogo({ jogo }: { jogo: DadosJogo }) {
   const mao = usePreferencias(({ dados }) => dados.maoDominante)
-  const jogador = useJogador((state) => state.jogador)
-  const encerrarSessao = useJogador((state) => state.logoff)
+  const jogador = useJogador((state) => state.idJogo === jogo.id ? state.jogador : null)
+  const conta = useConta(state => state.conta)
+  const [consulta, setConsulta] = useState<{ token: string; erro?: string }>()
+  const [revisao, setRevisao] = useState(0)
   const [erro, setErro] = useState('')
   const [peao, setPeao] = useState<{ token: string; dados: Awaited<ReturnType<typeof consultarPeao>> }>()
   const token = jogador?.token
   const [conectados, setConectados] = useState<number[]>([])
   const [copiando, setCopiando] = useState(false)
+
+  useEffect(() => {
+    if (!conta) return
+    let ativo = true
+    setConsulta(undefined)
+    consultarParticipacao(jogo.id, conta.token).then(sessao => {
+      if (!ativo) return
+      if (sessao) useJogador.getState().login(jogo.id, sessao)
+      setConsulta({ token: conta.token })
+    }).catch(error => {
+      if (!ativo) return
+      if (error instanceof HttpError && error.status === 401) void useConta.getState().restaurar()
+      setConsulta({ token: conta.token, erro: mensagemErro(error) })
+    })
+    return () => { ativo = false }
+  }, [conta?.token, jogo.id, revisao])
+
+  function confirmarParticipacao(sessao: SessaoPartida) {
+    if (useJogo.getState().jogo?.id === jogo.id && useConta.getState().conta?.token === conta?.token) {
+      useJogador.getState().login(jogo.id, sessao)
+    }
+  }
+
+  function renovarParticipacao() {
+    useJogador.getState().limpar()
+    setRevisao(atual => atual + 1)
+  }
 
   useEffect(() => {
     if (!jogo.ativo) return escutarPresenca(jogo.id, token, setConectados)
@@ -39,7 +71,6 @@ export function RoteadorJogo({ jogo }: { jogo: DadosJogo }) {
   }, [jogo.id, token])
 
   function sair() {
-    encerrarSessao()
     useJogo.getState().sair()
   }
 
@@ -57,7 +88,6 @@ export function RoteadorJogo({ jogo }: { jogo: DadosJogo }) {
       }).catch((error) => {
         if (!ativo || leitura !== ultimaLeitura) return
         if (error instanceof HttpError && error.status === 404) {
-          useJogador.getState().logoff()
           useJogo.getState().sair()
           return
         }
@@ -78,7 +108,7 @@ export function RoteadorJogo({ jogo }: { jogo: DadosJogo }) {
       aoSalvar={(dados) => setPeao({ token: jogador.token, dados })} />}
     <a className="atalho-espectador" href={enderecoEspectador(jogo.id)}>Assistir</a>
     <button type="button" aria-haspopup="dialog" onClick={() => setCopiando(true)}>Copiar partida</button>
-    {jogador && <button type="button" onClick={encerrarSessao}>Logout · {jogador.nome}</button>}
+    <SairDaConta />
     <button type="button" onClick={sair}>← Sair do jogo</button>
   </>
 
@@ -94,7 +124,12 @@ export function RoteadorJogo({ jogo }: { jogo: DadosJogo }) {
       <h1>{titulo}</h1>
     </>}
     {erro && <p role="alert" className="erro">{erro}</p>}
-    {!jogador && <Login idJogo={jogo.id} cadastroAberto={!jogo.encerrado} emAndamento={jogo.ativo} />}
+    {!jogador && (!conta ? <Login idJogo={jogo.id} />
+      : consulta?.token !== conta.token ? <p role="status">Carregando participação…</p>
+      : consulta.erro ? <section className="painel"><p className="erro" role="alert">{consulta.erro}</p>
+        <button type="button" onClick={renovarParticipacao}>Tentar novamente</button></section>
+      : <Participar key={conta.id} idJogo={jogo.id} token={conta.token} encerrado={jogo.encerrado}
+        emAndamento={jogo.ativo} aoEntrar={confirmarParticipacao} />)}
     {jogo.ativo && !jogador && <section className="painel"><RegrasDaPartida configuracao={jogo.configuracao} /></section>}
     {!jogo.ativo && <section className="painel">
       <h2>Jogadores conectados</h2>
@@ -104,7 +139,7 @@ export function RoteadorJogo({ jogo }: { jogo: DadosJogo }) {
         : <p>Nenhum jogador conectado.</p>}
     </section>}
     {!jogo.ativo && <Configuracao key={jogo.id} jogo={jogo} />}
-    {jogo.ativo && jogador && <Jogo key={jogador.id} jogo={jogo} jogador={jogador} sessaoExpirada={encerrarSessao}
+    {jogo.ativo && jogador && <Jogo key={jogador.id} jogo={jogo} jogador={jogador} sessaoExpirada={renovarParticipacao} aoDesistir={sair}
       menu={<><h2>{titulo}</h2><div className="botoes">{comandos}</div></>} />}
     {copiando && <CopiarPartida jogo={jogo} fechar={() => setCopiando(false)} />}
   </main>

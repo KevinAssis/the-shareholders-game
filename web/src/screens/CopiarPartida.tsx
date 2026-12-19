@@ -55,7 +55,7 @@ export function CopiarPartida({ jogo, fechar }: { jogo: Jogo; fechar: () => void
           {rotulo}
         </label>)}
       </fieldset>
-      {opcoes.jogadores && <p>Os jogadores podem entrar na cópia com o mesmo nome e senha.</p>}
+      {opcoes.jogadores && <p>Os jogadores mantêm o acesso à cópia com a mesma conta.</p>}
       {erro && <p role="alert" className="erro">{erro}</p>}
       <div className="botoes">
         <button type="button" disabled={criando} onClick={() => dialogo.current?.close()}>Cancelar</button>

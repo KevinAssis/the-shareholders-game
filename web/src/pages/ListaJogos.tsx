@@ -6,9 +6,13 @@ import { configuracaoPadraoServidor, criar, enderecoEspectador, excluir, getById
 import { HttpError, mensagemErro } from '../repositories/http.ts'
 import { CHAVE_JOGO, useJogo } from '../stores/jogo.ts'
 import { CopiarPartida } from '../screens/CopiarPartida.tsx'
+import { Login } from '../screens/Login.tsx'
+import { SairDaConta } from '../screens/SairDaConta.tsx'
+import { useConta } from '../stores/conta.ts'
 
 export default function ListaJogos() {
   const selecionar = useJogo((state) => state.selecionar)
+  const conta = useConta(state => state.conta)
   const [jogos, setJogos] = useState<Jogo[]>([])
   const [nome, setNome] = useState('')
   const [quantidade, setQuantidade] = useState<number>()
@@ -81,8 +85,9 @@ export default function ListaJogos() {
   return <main className="pagina inicio">
     <header className="barra-jogo">
       <div className="marca"><span className="selo" aria-hidden="true">S</span><span>The Shareholder’s Game</span></div>
-      <div className="botoes"><BotaoPreferencias /></div>
+      <div className="botoes"><SairDaConta /><BotaoPreferencias /></div>
     </header>
+    {!conta && <Login />}
     <div className="cabecalho-painel">
       <h1>Partidas</h1>
       {import.meta.env.VITE_APK_BANCO && <a className="atalho-espectador" download

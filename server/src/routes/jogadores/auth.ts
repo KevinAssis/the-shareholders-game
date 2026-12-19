@@ -2,7 +2,13 @@ import { Router } from "express";
 import type { SessaoJogador } from "@core";
 import { verifyPassword } from "../../passwords.ts";
 import { criarAviso, criarSessao } from "../../lib/sessao.ts";
+import type { JogadorRecord } from "../../types.ts";
 import type { RouteContext } from "../context.ts";
+
+export function sessaoDaPartida(jogador: JogadorRecord, incluirAvisos: boolean): SessaoJogador & { aviso?: string } {
+  const { id, nome, jogoId } = jogador;
+  return { id, nome, token: criarSessao(jogoId, id), aviso: incluirAvisos ? criarAviso(jogoId, id) : undefined };
+}
 
 // POST /api/jogadores/:idJogo/auth — autentica; 401 se jogo/nome/senha inválidos.
 // Não revela qual dado falhou — a resposta é sempre 401.
@@ -15,7 +21,8 @@ export function authJogadorRouter(ctx: RouteContext): Router {
     const senha = typeof body.senha === "string" ? body.senha : "";
 
     const jogador = ctx.state.jogos.get(idJogo)?.jogadores.find((j) => j.nome === nome);
-    if (!jogador || jogador.bot || !verifyPassword(senha, jogador)) {
+    const credenciais = jogador?.contaId ? ctx.state.contas.get(jogador.contaId) : jogador;
+    if (!jogador || jogador.bot || !credenciais || !verifyPassword(senha, credenciais)) {
       res.status(401).json({ erro: "não autorizado" });
       return;
     }
@@ -24,11 +31,7 @@ export function authJogadorRouter(ctx: RouteContext): Router {
         id: String(idJogo), name: jogador.nome, token: criarAviso(idJogo, jogador.id),
       });
     }
-    const dto: SessaoJogador = { id: jogador.id, nome: jogador.nome, token: criarSessao(idJogo, jogador.id) };
-    if (req.body?.incluirAvisos === true) {
-      return void res.set("Cache-Control", "no-store").json({ ...dto, aviso: criarAviso(idJogo, jogador.id) });
-    }
-    res.json(dto);
+    res.set("Cache-Control", "no-store").json(sessaoDaPartida(jogador, req.body?.incluirAvisos === true));
   });
   return router;
 }

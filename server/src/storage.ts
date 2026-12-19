@@ -2,11 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Configuracao, Jogo } from "@core";
-import type { JogoRecord, JogadorRecord, MetaRecord } from "./types.ts";
+import type { ContaRecord, JogoRecord, JogadorRecord, MetaRecord } from "./types.ts";
 
 export interface DataState {
   dir: string;
   jogos: Map<number, JogoRecord>;
+  contas: Map<string, ContaRecord>;
   nextId: number;
 }
 
@@ -19,9 +20,9 @@ function loadJson<T>(file: string, fallback: T): T {
   }
 }
 
-function writeAtomic(file: string, data: unknown): void {
+function writeAtomic(file: string, data: unknown, mode?: number): void {
   const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), "utf8");
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), { encoding: "utf8", mode });
   fs.renameSync(tmp, file);
 }
 
@@ -39,7 +40,8 @@ export function initStorage(): DataState {
   fs.mkdirSync(jogosDir, { recursive: true });
 
   const meta = loadJson<MetaRecord>(path.join(dir, "meta.json"), { nextId: 1 });
-  const state: DataState = { dir, jogos: new Map(), nextId: meta.nextId };
+  const contas = loadJson<ContaRecord[]>(path.join(dir, "contas.json"), []);
+  const state: DataState = { dir, jogos: new Map(), contas: new Map(contas.map(conta => [conta.id, conta])), nextId: meta.nextId };
   for (const arquivo of fs.readdirSync(jogosDir)) {
     if (!/^\d+\.json$/.test(arquivo)) continue;
     const jogo = loadJson<JogoRecord | null>(path.join(jogosDir, arquivo), null);
@@ -77,6 +79,12 @@ export function saveJogo(state: DataState, jogo: JogoRecord, nextId = state.next
   }
   writeAtomic(jogoFile(state.dir, jogo.id), jogo);
   state.jogos.set(jogo.id, jogo);
+}
+
+export function salvarConta(state: DataState, conta: ContaRecord): void {
+  const contas = new Map(state.contas).set(conta.id, conta);
+  writeAtomic(path.join(state.dir, "contas.json"), [...contas.values()], 0o600);
+  state.contas = contas;
 }
 
 export function configuracaoPadraoDoServidor(state: DataState): Configuracao | undefined {

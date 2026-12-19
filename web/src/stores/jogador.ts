@@ -1,41 +1,35 @@
 import { create } from 'zustand'
 import type { SessaoJogador } from '@core'
 import { bancoAndroid } from '../android.ts'
+import type { SessaoPartida } from '../repositories/jogador.ts'
 
-const chaveUsuario = (idJogo: number) => `banco:usuario:${idJogo}`
-
-export function lerUsuario(idJogo: number): Partial<SessaoJogador> & { senha?: string } {
+export function nomeAntigo(idJogo?: number): string {
+  if (idJogo === undefined) return ''
   try {
-    const salvo = JSON.parse(localStorage.getItem(chaveUsuario(idJogo)) ?? '{}')
-    return salvo && typeof salvo === 'object' ? salvo : {}
+    const salvo = JSON.parse(localStorage.getItem(`banco:usuario:${idJogo}`) ?? '{}')
+    return typeof salvo?.nome === 'string' ? salvo.nome : ''
   } catch {
-    return {}
+    return ''
   }
 }
 
 export const useJogador = create<{
   idJogo: number | null
   jogador: SessaoJogador | null
-  restaurar: (idJogo: number) => void
-  login: (idJogo: number, jogador: SessaoJogador & { aviso?: string }) => void
-  logoff: () => void
+  selecionar: (idJogo: number) => void
+  login: (idJogo: number, jogador: SessaoPartida) => void
+  limpar: () => void
 }>((set, get) => ({
   idJogo: null,
   jogador: null,
-  restaurar: (idJogo) => {
-    if (get().idJogo === idJogo) return
-    const { id, nome, token } = lerUsuario(idJogo)
-    set({ idJogo, jogador: typeof id === 'number' && typeof nome === 'string' && typeof token === 'string'
-      ? { id, nome, token } : null })
+  selecionar: (idJogo) => {
+    if (get().idJogo !== idJogo) set({ idJogo, jogador: null })
   },
   login: (idJogo, { aviso, ...jogador }) => {
-    localStorage.setItem(chaveUsuario(idJogo), JSON.stringify(jogador))
+    localStorage.removeItem(`banco:usuario:${idJogo}`)
+    localStorage.removeItem(`shareholders-game:usuario:${idJogo}`)
     if (aviso) bancoAndroid?.savePlayer(String(idJogo), jogador.nome, aviso)
     set({ idJogo, jogador })
   },
-  logoff: () => {
-    const { idJogo } = get()
-    if (idJogo !== null) localStorage.removeItem(chaveUsuario(idJogo))
-    set({ idJogo: null, jogador: null })
-  },
+  limpar: () => set({ jogador: null }),
 }))
