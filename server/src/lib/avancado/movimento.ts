@@ -1,12 +1,12 @@
 import { randomInt } from "node:crypto";
-import { direcoesDoGrafo, ehDireitoMovimento, type DireitoMovimento, origemAceitaPeloBilhete, valorCobertoPeloSeguro,
+import { calcularPedagio, direcoesDoGrafo, ehDireitoMovimento, type DireitoMovimento, origemAceitaPeloBilhete, valorCobertoPeloSeguro,
   type Caminhos, type Jogada, type ResultadoProvavel, type Turno } from "@core";
 import type { JogoRecord } from "../../types.ts";
 import { creditarBeneficio, pagarBeneficioSocial } from "../partida/beneficios.ts";
 import { exigir, geografico, jogoDoJogador, subtipo, tituloPorId, type ContextoPartida } from "../partida/estado.ts";
 import { cobrarPassagemNoBalcao } from "./balcao.ts";
 import { cumprirDetencao, deter } from "./detencao.ts";
-import { aluguel, corrigir, economia } from "./economia.ts";
+import { aluguel, economia } from "./economia.ts";
 import { historicoDoTitulo } from "./historicoTitulos.ts";
 import { adjacencias } from "./grade.ts";
 import { aluguelComCobertura, contextoPara, receita } from "./transacoes.ts";
@@ -115,7 +115,7 @@ function passar(ctx: ContextoPartida, posicao: number): void {
     creditarBeneficio(ctx, economia(ctx.jogo).bonusInicioAtualCentavos ?? 0, "Passagem pelo Início", "BONUS_INICIO");
   }
   if (tipo === "BENEFICIO_SOCIAL") pagarBeneficioSocial(ctx, titulo);
-  if (tipo === "TRANSPORTE") receita(ctx, titulo, corrigir(titulo.taxaCentavos ?? 300, economia(ctx.jogo)), "Pedágio", "PEDAGIO");
+  if (tipo === "TRANSPORTE") receita(ctx, titulo, calcularPedagio(titulo.taxaCentavos, economia(ctx.jogo).indice, ctx.jogo.configuracao), "Pedágio", "PEDAGIO");
 }
 
 function chegada(ctx: ContextoPartida): void {

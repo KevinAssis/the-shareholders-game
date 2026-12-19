@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { configuracaoPadrao, contagemCasas, controlesDaMalha, limiteValorCentavos, medirMalha, medirVazios, pesoCasas, preferenciasMalhaPadrao,
+import { beneficioSocialDoTitulo, configuracaoPadrao, contagemCasas, controlesDaMalha, limiteValorCentavos, medirMalha, medirVazios, pesoCasas, preferenciasMalhaPadrao,
   valorFianca, type Titulo } from "@core";
 import type { JogoRecord, JogadorRecord } from "../../types.ts";
 import { executarAcao } from "../partida/acoes.ts";
@@ -2669,6 +2669,14 @@ describe("opções de estratégia", () => {
     expect(saldoDisponivel(b)).toBe(saldo - 3_000);
   });
 
+  it("limita o benefício ao percentual do caixa, mesmo com tarifa elevada", () => {
+    const titulo = { taxaCentavos: 1_500_000, repasse: 0, jogadorId: null };
+    expect(beneficioSocialDoTitulo(titulo, 1, 50_045_750, 10).visitanteCentavos).toBe(5_004_575);
+    expect(beneficioSocialDoTitulo({ ...titulo, taxaCentavos: 2_500 }, 1, 50_045_750, 10).visitanteCentavos).toBe(2_502_288);
+    expect(beneficioSocialDoTitulo(titulo, 1, 50_045_750, 0).visitanteCentavos).toBe(0);
+    expect(beneficioSocialDoTitulo(titulo, 1, undefined, 10).visitanteCentavos).toBe(1_500_000);
+  });
+
   it("antecipa a variação sazonal e preserva o caixa social entre rodadas", () => {
     const { jogo, contexto } = cenario();
     const [a, b, c] = jogo.jogadores.map((_, i) => contexto(i));
@@ -3013,4 +3021,31 @@ it("guarda os últimos 20 movimentos com os passos repetidos, sem misturar o aju
   expect(jogo.movimentos).toHaveLength(20);
   expect(jogo.movimentos![0].id).toBe(2);
   expect(jogo.movimentos!.at(-1)).toMatchObject({ id: 21, origem: 0, percurso: [1, 0, 1], dados: [1, 2] });
+});
+
+describe("percentual do pedágio", () => {
+  it("valida o percentual e mantém a tarifa integral nas partidas antigas", () => {
+    expect(validarConfiguracao({}, 0).percentualPedagio).toBe(100);
+    expect(validarConfiguracao({ percentualPedagio: 12.5 }, 0).percentualPedagio).toBe(12.5);
+    for (const percentualPedagio of [-1, 1001]) expect(() => validarConfiguracao({ percentualPedagio }, 0)).toThrow();
+  });
+
+  it.each([undefined, 0, 25])("aplica o pedágio de %s%% sem alterar a tarifa-base", (valor) => {
+    const { jogo, contexto } = cenario();
+    const a = contexto(0), b = contexto(1);
+    jogo.configuracao!.impostos = { padrao: 0 };
+    jogo.titulos = jogo.titulos.slice(0, 4).map((t, posX) => ({ ...t, posX, posY: 0, jogadorId: null }));
+    const via = Object.assign(jogo.titulos[1], { tituloBaseId: 2, taxaCentavos: 800 });
+    if (valor === undefined) {
+      delete jogo.configuracao!.percentualPedagio;
+    } else {
+      proporVoto(a, "REGRA", undefined, { tipo: "NUMERO", campo: "percentualPedagio", valor });
+      votar(b, jogo.votos!.at(-1)!.id, true);
+    }
+    const cotacao = negocios(jogo, a.jogador).cotacoes?.find(c => c.tituloId === via.id);
+    expect(cotacao).toMatchObject({ taxaCentavos: 800, pedagioCentavos: 8 * (valor ?? 100) });
+    expect(via.taxaCentavos).toBe(800);
+    rolar(a, [1, 2]);
+    expect(a.carteira.dividas.reduce((total, d) => total + d.valorCentavos, 0)).toBe(8 * (valor ?? 100));
+  });
 });

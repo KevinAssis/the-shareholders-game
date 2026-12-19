@@ -165,6 +165,7 @@ export function ListaTitulos({ casas, bases, cotacoes, jogadores, jogadorId, ren
       <div className="cards-titulos">
         {grupo.trecho.map((casa) => {
           const base = bases.get(casa.tituloBaseId)
+          const cotacao = cotacoes.get(casa.id)
           const cor = corExibida(base, casa.cor, cores, especiais)
           const bandeira = aparencia.bandeiras ? bandeiraTitulo(base) : undefined
           const ilustracao = aparencia.ilustracoes ? ilustracaoTitulo(base) : undefined
@@ -185,9 +186,10 @@ export function ListaTitulos({ casas, bases, cotacoes, jogadores, jogadorId, ren
                 <span>Valor-base {dinheiro(casa.valorCentavos)}</span>
                 {geografico(base) ? <>
                   <span>{casa.casas} {casa.casas === 1 ? 'casa' : 'casas'} · {casa.defesas} {casa.defesas === 1 ? 'defesa' : 'defesas'}</span>
-                  <span>Aluguel atual {dinheiro(cotacoes.get(casa.id)?.aluguelCentavos ?? 0)}</span>
-                </> : cotacoes.get(casa.id)?.taxaCentavos !== undefined &&
-                  <span>Tarifa atual {dinheiro(cotacoes.get(casa.id)!.taxaCentavos)}</span>}
+                  <span>Aluguel atual {dinheiro(cotacao?.aluguelCentavos ?? 0)}</span>
+                </> : cotacao?.pedagioCentavos !== undefined ?
+                  <span>Pedágio atual {dinheiro(cotacao.pedagioCentavos)}</span> : cotacao?.taxaCentavos !== undefined &&
+                  <span>Tarifa atual {dinheiro(cotacao.taxaCentavos)}</span>}
               </>}
             </p>
             {renderizar && <CotasTitulo titulo={casa} jogadores={jogadores} />}

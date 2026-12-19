@@ -222,6 +222,7 @@ export function validarConfiguracao(entrada: unknown, jogadores: number): Config
     baseAluguelExponencial: dados.baseAluguelExponencial === undefined ? undefined : numero(dados.baseAluguelExponencial, 1.01, 10, "base do aluguel exponencial"),
     baseAluguelLogaritmico: dados.baseAluguelLogaritmico === undefined ? undefined : numero(dados.baseAluguelLogaritmico, 1.01, 10, "base do aluguel logarítmico"),
     multiplicadorNiveisAluguel: dados.multiplicadorNiveisAluguel === undefined ? undefined : numero(dados.multiplicadorNiveisAluguel, 0, 10, "multiplicador dos níveis de aluguel"),
+    percentualPedagio: dados.percentualPedagio === undefined ? 100 : numero(dados.percentualPedagio, 0, 1000, "percentual do pedágio"),
     percentualAluguel: dados.percentualAluguel === undefined ? undefined : numero(dados.percentualAluguel, 0, 1000, "percentual do aluguel"),
     percentualCasa: dados.percentualCasa === undefined ? undefined : numero(dados.percentualCasa, 0, 1000, "percentual da casa"),
     percentualDefesa: dados.percentualDefesa === undefined ? undefined : numero(dados.percentualDefesa, 0, 1000, "percentual da defesa"),

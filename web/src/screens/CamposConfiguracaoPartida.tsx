@@ -44,6 +44,7 @@ const camposNumericos: Partial<Record<keyof Configuracao, string>> = {
   intervaloLeiloes: 'Zero desativa. Na rodada indicada, o jogo sorteia um título livre e suspende sua compra no balcão. Lances fechados são resolvidos no fim da rodada.',
   baseAluguelExponencial: 'Base elevada ao peso das casas quando a fórmula exponencial estiver ativa. O padrão é 1,75.',
   baseAluguelLogaritmico: 'Base do logaritmo aplicado a 1 mais o peso das casas. O padrão é o número de Euler, aproximadamente 2,718.',
+  percentualPedagio: 'Aplica-se apenas às transportadoras, ao passar ou parar. Com tarifa corrigida de R$ 15, 50% cobra R$ 7,50 antes do imposto. Use 100% para a tarifa integral ou 0% para passagem gratuita.',
   multiplicadorNiveisAluguel: 'Zero usa o número do nível como peso. Valor positivo usa o multiplicador elevado ao nível menos um.',
   tarifaMaisUmCentavos: 'Preço-base de balcão de um direito +1. É corrigido pelo índice de preços e pode mudar por votação.',
   tarifaMenosUmCentavos: 'Preço-base de balcão de um direito −1. É corrigido pelo índice de preços e pode mudar por votação.',
@@ -51,7 +52,7 @@ const camposNumericos: Partial<Record<keyof Configuracao, string>> = {
   adicionalJurosSazonais: 'Pontos percentuais somados à taxa variável na rodada sazonal. Empréstimos com taxa fixa mantêm a taxa contratada.',
   bonusOlimpiadas: 'Percentual acrescentado ao aluguel da cidade-sede durante a rodada. Com 50%, um aluguel de R$ 100 passa a R$ 150 antes do imposto.',
   saldoInicialTesouroSocialCentavos: 'Saldo inicial do caixa social em centavos. Os impostos aumentam esse mesmo caixa durante toda a partida.',
-  percentualTesouroPorBeneficio: 'Percentual do caixa disponível para uma passagem em um Banco Privado de tarifa-base R$ 50. A tarifa do título ajusta esse percentual proporcionalmente.',
+  percentualTesouroPorBeneficio: 'Teto percentual do caixa disponível por passagem. Tarifas abaixo de R$ 50 reduzem o benefício proporcionalmente; tarifas maiores não ultrapassam o teto.',
   janelaBonusInicio: 'Quantidade de rodadas usadas para suavizar a média. Zero usa o bônus indexado tradicional. Com a janela ativa, o bônus aumenta se a média cair e diminui se a média subir.',
   carenciaJurosAntigos: 'Quantidade de rodadas completas antes de haver adicional em uma dívida variável.',
   adicionalJurosAntigos: 'Acréscimo em pontos percentuais por rodada além da carência. Zero desativa. A taxa resultante incide no período de cobrança escolhido.',
@@ -232,6 +233,7 @@ export function CamposConfiguracaoPartida({ config, alterar, maximoTitulos = 500
           <h4>Preços proporcionais</h4>
           <p>Aluguel usa um percentual do valor-base do imóvel. Casa e defesa usam o percentual multiplicado pelo nível. O ataque usa o preço fixo por nível. No mercado, o preço é definido livremente na oferta. Deixe desmarcado para manter a fórmula anterior.</p>
           <div className="campos">
+            {numero('percentualPedagio', 'Pedágio (% da tarifa de transporte)', 0, 1000, 'any')}
             {numero('baseAluguelExponencial', 'Base do aluguel exponencial', 1.01, 10, 'any')}
             {numero('baseAluguelLogaritmico', 'Base do logaritmo de aluguel', 1.01, 10, 'any')}
             {numero('multiplicadorNiveisAluguel', 'Multiplicador dos níveis das casas (0 usa soma dos níveis)', 0, 10, 'any')}
@@ -256,7 +258,7 @@ export function CamposConfiguracaoPartida({ config, alterar, maximoTitulos = 500
         </div>
         <div className="campos">
           {opcao('comprarComDividas', regrasBooleanas.comprarComDividas, 'Usa o saldo em caixa para autorizar cada transação. Compras em aberto podem acumular dívidas. O saldo só diminui quando o jogador paga, e os juros continuam sujeitos às regras da partida.')}
-          {opcao('beneficioComArrecadacao', 'Financiar Bancos Privados com o caixa social', 'Todo imposto cobrado entra no caixa. Cada benefício usa uma fração do saldo atual, ajustada pela tarifa do título.')}
+          {opcao('beneficioComArrecadacao', 'Financiar Bancos Privados com o caixa social', 'Todo imposto cobrado entra no caixa. Cada benefício usa até o percentual configurado do saldo atual; tarifas abaixo de R$ 50 reduzem essa fração.')}
           {numero('saldoInicialTesouroSocialCentavos', 'Saldo inicial do caixa social (centavos)', 0, limiteValorCentavos)}
           {numero('percentualTesouroPorBeneficio', 'Percentual do caixa por benefício (%)', 0, 100, 'any')}
           {opcao('indiceComReservas', 'Incluir reservas privadas no índice', 'O índice de preços e a inflação incluem valores já reservados para pagar outros jogadores. Assim a quitação de uma dívida privada não cria um salto artificial de inflação.')}

@@ -15,6 +15,11 @@ export function pesoCasasAluguel(titulo: Parameters<typeof contagemCasas>[0], co
   return contagemCasas(titulo).reduce((s, quantidade, i) => s + quantidade * pesoNivelAluguel(niveisCasas[i], config), 0);
 }
 
+export function calcularPedagio(tarifaCentavos: number | undefined, indice: number, config?: Pick<Configuracao, "percentualPedagio">) {
+  const proporcao = (config?.percentualPedagio ?? 100) / 100;
+  return Math.round((tarifaCentavos ?? 300) * indice * proporcao);
+}
+
 export function calcularAluguel(valorCentavos: number, peso: number, config?: Pick<Configuracao, "aluguel" | "percentualAluguel" | "baseAluguelExponencial" | "baseAluguelLogaritmico">,
   indice = 1, bonusCor = 1, bonusOlimpico = 1): number {
   const base = valorCentavos * ((config?.percentualAluguel ?? 10) / 100) * bonusCor * bonusOlimpico * indice;
@@ -27,7 +32,7 @@ export function calcularAluguel(valorCentavos: number, peso: number, config?: Pi
 export function beneficioSocialDoTitulo(titulo: Pick<Titulo, "taxaCentavos" | "repasse" | "jogadorId">, indice: number, saldoTesouro?: number, percentualTesouro = 5) {
   const base = titulo.taxaCentavos ?? beneficioSocialPadrao.valorCentavos;
   const total = saldoTesouro === undefined ? Math.round(base * indice) : Math.min(saldoTesouro,
-    Math.round(saldoTesouro * (percentualTesouro / 100) * (base / beneficioSocialPadrao.valorCentavos)));
+    Math.round(saldoTesouro * (percentualTesouro / 100) * Math.min(1, base / beneficioSocialPadrao.valorCentavos)));
   const repasse = titulo.jogadorId === null ? 0 : titulo.repasse ?? beneficioSocialPadrao.repasse;
   const cotistasCentavos = Math.round(total * repasse);
   return { visitanteCentavos: total - cotistasCentavos, cotistasCentavos, repasse };
@@ -73,6 +78,7 @@ export const regrasNumericas = {
   baseAluguelExponencial: { nome: "Base do aluguel exponencial", minimo: 1.01, maximo: 10, unidade: "vezes" },
   baseAluguelLogaritmico: { nome: "Base do aluguel logarítmico", minimo: 1.01, maximo: 10, unidade: "vezes" },
   multiplicadorNiveisAluguel: { nome: "Multiplicador entre níveis do aluguel", minimo: 0, maximo: 10, unidade: "vezes" },
+  percentualPedagio: { nome: "Pedágio em relação à tarifa de transporte", minimo: 0, maximo: 1000, unidade: "%" },
   percentualAluguel: { nome: "Aluguel base em relação ao título", minimo: 0, maximo: 1000, unidade: "%" },
   percentualCasa: { nome: "Custo da casa em relação ao título por nível", minimo: 0, maximo: 1000, unidade: "%" },
   percentualDefesa: { nome: "Custo da defesa em relação ao título por nível", minimo: 0, maximo: 1000, unidade: "%" },

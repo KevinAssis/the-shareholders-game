@@ -31,6 +31,7 @@ export interface RegrasMercado {
 export const regrasMercadoPadrao: RegrasMercado = { prioridade: "PRECO", preco: "ANTIGA" };
 
 export interface Configuracao {
+  percentualPedagio?: number;
   percentualAluguel?: number;
   baseAluguelExponencial?: number;
   baseAluguelLogaritmico?: number;
@@ -117,6 +118,7 @@ export const configuracaoPadrao: Configuracao = {
   malha: preferenciasMalhaPadrao,
   especiaisNosBecos: "livre",
   valor: { minimo: 10_000, maximo: 40_000, media: 25_000, desvio: 7_500 },
+  percentualPedagio: 100,
   taxa: { minimo: 100, maximo: 5_000, media: 1_500, desvio: 850 },
   repasse: { minimo: 0, maximo: 100, media: 50, desvio: 15 },
   participacaoSocial: { minimo: 0, maximo: 25, media: 12, desvio: 4 },
@@ -164,6 +166,7 @@ export interface Cotacao {
   aluguelCentavos: number;
   bonusCor: number;
   taxaCentavos: number;
+  pedagioCentavos?: number;
 }
 
 export interface ExtratoItem {

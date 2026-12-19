@@ -205,7 +205,7 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
         {cor && <> · Cor <span className="amostra-cor" style={{ backgroundColor: cor }} /> {cor.toUpperCase()}</>}</p>
       {evento?.tituloId === casa.id && <p className="selo-olimpiadas">🏅 Olimpíadas · +{numeroDePainel(evento.bonus)}% no aluguel nesta rodada</p>}
       {!!cotacao?.aluguelCentavos && <p>Aluguel {dinheiro(cotacao.aluguelCentavos)} · bônus ×{cotacao.bonusCor.toFixed(2)}</p>}
-      {beneficio ? <p>
+      {cotacao?.pedagioCentavos !== undefined ? <p>Pedágio por passagem {dinheiro(cotacao.pedagioCentavos)} antes do imposto.</p> : beneficio ? <p>
         Ao passar ou parar, o jogador recebe {dinheiro(beneficio.visitanteCentavos)} antes do imposto.
         {casa.jogadorId !== null && <> Repasse aos cotistas de {numeroDePainel(beneficio.repasse * 100, 2)}%.</>}
       </p> : cotacao && casa.taxaCentavos !== undefined && <p>Tarifa {dinheiro(cotacao.taxaCentavos)}

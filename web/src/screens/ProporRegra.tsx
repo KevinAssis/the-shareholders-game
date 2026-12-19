@@ -11,7 +11,7 @@ import { DiferencasImpostos } from './ResumoVotoRegra.tsx'
 import { diferencasImpostos } from './diferencasImpostos.ts'
 
 const numeros = Object.keys(regrasNumericas) as CampoRegraNumerica[]
-const precos: CampoRegraNumerica[] = ['percentualAluguel', 'baseAluguelExponencial', 'baseAluguelLogaritmico', 'multiplicadorNiveisAluguel', 'percentualCasa', 'percentualDefesa', 'precoAtaquePorNivelCentavos', 'tarifaMaisUmCentavos', 'tarifaMenosUmCentavos', 'bonusInicioCentavos']
+const precos: CampoRegraNumerica[] = ['percentualPedagio', 'percentualAluguel', 'baseAluguelExponencial', 'baseAluguelLogaritmico', 'multiplicadorNiveisAluguel', 'percentualCasa', 'percentualDefesa', 'precoAtaquePorNivelCentavos', 'tarifaMaisUmCentavos', 'tarifaMenosUmCentavos', 'bonusInicioCentavos']
 const booleanas = Object.keys(regrasBooleanas) as CampoRegraBooleana[]
 type Opcao = CampoRegraNumerica | CampoRegraBooleana | 'NIVEIS_ATAQUE' | 'ALUGUEL' | 'PERIODICIDADE' | 'MERCADO' | 'CASAS_DO_BANCO' | 'IMPOSTOS' | 'TITULO' | 'BENEFICIO_SOCIAL'
 

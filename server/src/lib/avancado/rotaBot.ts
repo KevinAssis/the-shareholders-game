@@ -1,4 +1,4 @@
-import { beneficioSocialDoTitulo, cotasDoTitulo, cotasPorTitulo, saldoInicialDaPartida, ordenarRotas, valorDoTrajeto,
+import { calcularPedagio, beneficioSocialDoTitulo, cotasDoTitulo, cotasPorTitulo, saldoInicialDaPartida, ordenarRotas, valorDoTrajeto,
   valorCobertoPeloSeguro, type RotaBot, type AcaoPartida } from "@core";
 import { aluguel, corrigir, economia, saldoDoTesouroSocial, taxaImposto } from "./economia.ts";
 import { direcoes, grafo } from "./movimento.ts";
@@ -23,7 +23,7 @@ function modeloTrajeto(ctx: ContextoPartida, disponivel: number) {
     if (tipo === "INICIO") {
       passagem[posicao] = (mercado.bonusInicioAtualCentavos ?? 0) * (1 - taxaImposto(jogo, "BONUS_INICIO"));
     } else if (tipo === "TRANSPORTE") {
-      passagem[posicao] = -corrigir(titulo.taxaCentavos ?? 300, mercado) * (1 - partes);
+      passagem[posicao] = -calcularPedagio(titulo.taxaCentavos, mercado.indice, jogo.configuracao) * (1 - partes);
     } else if (tipo === "BENEFICIO_SOCIAL") {
       const beneficio = beneficioSocialDoTitulo(titulo, mercado.indice, tesouro, jogo.configuracao?.percentualTesouroPorBeneficio);
       passagem[posicao] = (beneficio.visitanteCentavos + beneficio.cotistasCentavos * partes) *

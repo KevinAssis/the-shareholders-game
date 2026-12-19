@@ -103,7 +103,7 @@ export function definirRegraDaConfiguracao(config: Configuracao, regra: Exclude<
 export function aplicarRegra(ctx: ContextoPartida, regra: MudancaRegra): void {
   const { jogo, agora } = ctx;
   if (["TITULO", "ALUGUEL", "NIVEIS_ATAQUE", "MERCADO", "CASAS_DO_BANCO", "IMPOSTOS"].includes(regra.tipo) ||
-      (regra.tipo === "NUMERO" && ["cotasParaBalcao", "fatorNiveisAtaque", "percentualAluguel", "percentualCasa",
+      (regra.tipo === "NUMERO" && ["cotasParaBalcao", "fatorNiveisAtaque", "percentualPedagio", "percentualAluguel", "percentualCasa",
         "percentualDefesa", "precoAtaquePorNivelCentavos", "baseAluguelExponencial", "baseAluguelLogaritmico",
         "multiplicadorNiveisAluguel"].includes(regra.campo))) {
     for (const bot of jogo.jogadores) {

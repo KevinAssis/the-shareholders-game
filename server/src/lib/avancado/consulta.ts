@@ -1,4 +1,4 @@
-import { lotesDaTroca, podeAcessarBalcao, contagemCasas, contagemDefesas, saldoInicialDaPartida, type EstadoPartida, type Titulo } from "@core";
+import { calcularPedagio, lotesDaTroca, podeAcessarBalcao, contagemCasas, contagemDefesas, saldoInicialDaPartida, type EstadoPartida, type Titulo } from "@core";
 import type { JogoRecord, JogadorRecord } from "../../types.ts";
 import { comJurosPendentes } from "../partida/carteira.ts";
 import { geografico, jogoDoJogador, subtipo } from "../partida/estado.ts";
@@ -63,6 +63,7 @@ export function negocios(jogo: JogoRecord, jogador: JogadorRecord, desde?: numbe
     cotacoes: jogo.titulos.map((titulo) => {
       const cor = bonusCor(jogo, titulo, contagens);
       return { tituloId: titulo.id, impostoCotas: taxaImposto(atualizado, "COTAS", titulo), valorCentavos: patrimonioTitulo(titulo, mercado), bonusCor: cor,
+        pedagioCentavos: subtipo(titulo) === "TRANSPORTE" ? calcularPedagio(titulo.taxaCentavos, mercado.indice, jogo.configuracao) : undefined,
         taxaCentavos: corrigir(titulo.taxaCentavos ?? 0, mercado), aluguelCentavos: aluguel(jogo, titulo, mercado, cor) };
     }),
     patrimonios: patrimonios(atualizado),
