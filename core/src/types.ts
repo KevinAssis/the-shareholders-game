@@ -136,6 +136,7 @@ export interface Divida {
   jurosEmprestimoPercentual?: number;
   rodadaOrigem?: number;
   impostosCentavos?: number;
+  impostosNaoArrecadadosCentavos?: number;
   naoReservadoCentavos?: number;
   alugueisPorTitulo?: Record<number, number>;
 }
@@ -212,6 +213,7 @@ export interface Movimento {
 }
 
 export interface EstadoPartida {
+  posicaoAnterior?: number;
   turnosAteFimDaRodada?: number;
   movimentos?: Movimento[];
   agora?: number;
@@ -221,6 +223,7 @@ export interface EstadoPartida {
   turno?: Turno;
   acoesDaVisita?: AcoesDaVisita;
   caminhos?: Caminhos;
+  caminhosAjuste?: { ajuste?: DireitoMovimento; caminhos: Caminhos }[];
   economia?: Economia;
   configuracao?: Configuracao;
   olimpiadas?: Olimpiadas;
@@ -247,9 +250,10 @@ export interface EstadoPartida {
 
 export type AcaoPartida =
   | NovaAcao
-  | { tipo: "DADO" | "ROLETA" | "COMPRAR_ATAQUE" | "PAGAR_FIANCA" }
-  | { tipo: "DADO_AJUSTADO"; produto: DireitoMovimento }
-  | { tipo: "DECIDIR_AJUSTE"; usar: boolean }
+  | { tipo: "DADO"; dadoAlugado?: number }
+  | { tipo: "ROLETA" | "COMPRAR_ATAQUE" | "PAGAR_FIANCA" }
+  | { tipo: "DADO_AJUSTADO"; produto: DireitoMovimento; produtos?: DireitoMovimento[]; dadoAlugado?: number }
+  | { tipo: "DECIDIR_AJUSTE"; usar: boolean; ajuste?: DireitoMovimento }
   | { tipo: "COMPRAR_DIREITO_BALCAO"; companhiaId: number; produto: DireitoMovimento }
   | { tipo: "COMPRAR_TITULO"; tituloId?: number }
   | { tipo: "ALUGAR_DADO"; companhiaId?: number }

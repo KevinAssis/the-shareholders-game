@@ -1,9 +1,10 @@
+import { channel } from "node:diagnostics_channel";
 import { cotasReservadasPelaOrdem, lotesDaTroca, configuracaoPadrao, contagemCasas, cotacaoPorReferencia, desvioPrecoMercado, ehNivelCasa, limiteValorCentavos,
   ehDireitoMovimento, quemOpera, tarifaDireitoMovimento, precoPassagem, precoPassagemMercado, precoReferenciaMercado, regrasMercadoPadrao, servicosDeCompanhia, valorLoteMercado,
   modalidadeSeguroValida, precoServicoCompanhia, tarifaPadraoAeroporto, tarifaReferenciaConstrucao, type ServicoCompanhia, type NivelCasa, type RegrasMercado,
   type Economia, type OfertaMercado, type Ordem, type Produto, type SubtipoTitulo, type Titulo, type TransacaoTributavel } from "@core";
 import type { JogoRecord } from "../../types.ts";
-import { cobrar, comJurosPendentes, extrato, jurosPorMinuto, registrarEmprestimo, saldoDisponivel, tributo, valorValido } from "../partida/carteira.ts";
+import { cobrar, comJurosPendentes, extrato, jurosPorMinuto, registrarEmprestimo, podeFinanciarCompra, saldoDisponivel, tributo, valorValido } from "../partida/carteira.ts";
 import { AcaoInvalida, exigir, geografico, subtipo, tituloPorId, type ContextoPartida } from "../partida/estado.ts";
 import { corrigir, cotas, economia, FRACOES, patrimonioTitulo, taxaImposto } from "./economia.ts";
 import { contextoPara, receita } from "./transacoes.ts";
@@ -133,10 +134,26 @@ function registrarTeste(ctx: ContextoPartida, tituloId: number, tarifa: number, 
     { tituloId, tarifa, vendeu, rodada: ctx.jogo.turno!.rodada }];
 }
 
-function lembrar(ctx: ContextoPartida, parceiro: number, tituloId: number, tipo: "VENDA" | "COMPRA" | "SERVICO" | "ACEITE" | "RECUSA", proporcao = 1) {
+function registrarVendaServico(vendedor: ContextoPartida, compradorId: number, companhia: Titulo, venda: Ordem, tarifaBase: number) {
+  if (!vendedor.jogador.bot) return;
+  const { jogo } = vendedor;
+  lembrar(vendedor, compradorId, companhia.id, "SERVICO", tarifaBase);
+  if (jogo.precosBots?.[companhia.id]?.ordemId !== venda.id)
+    registrarTeste(vendedor, companhia.id, tarifaBase, true);
+  (jogo.precosBots ??= {})[companhia.id] = { operadorId: venda.autorId, tarifaBase,
+    rodada: jogo.turno!.rodada, ordemId: venda.id, vendeu: true };
+}
+
+function lembrar(ctx: ContextoPartida, parceiro: number, tituloId: number, tipo: "VENDA" | "COMPRA" | "SERVICO" | "ACEITE" | "RECUSA" | "EXPIRADA", proporcao = 1, pedidoId?: number) {
   if (!ctx.jogador.bot || ["BASICO", "ESTRATEGICO"].includes(ctx.jogador.bot)) return;
   ctx.jogador.negociacoesBot = [...(ctx.jogador.negociacoesBot ?? []).slice(-31),
-    { parceiro, tituloId, tipo, proporcao, rodada: ctx.jogo.turno!.rodada }];
+    { parceiro, tituloId, tipo, proporcao, ...(pedidoId !== undefined && { pedidoId }), rodada: ctx.jogo.turno!.rodada }];
+}
+
+export function lembrarExpiracao(ctx: ContextoPartida, ordem: Ordem) {
+  const autor = ctx.jogo.jogadores.find(j => j.id === ordem.autorId);
+  if (autor?.bot && ordem.troca && ordem.destinatarios?.length)
+    lembrar({ ...ctx, jogador: autor }, ordem.destinatarios[0], ordem.tituloId!, "EXPIRADA", 1, ordem.troca.tituloId);
 }
 
 export function custoTroca(jogo: JogoRecord, titulo: Titulo, quantidade: number, mercado: Economia) {
@@ -180,7 +197,7 @@ function prepararTroca(ctx: ContextoPartida, ordem: Ordem, mercado: Economia) {
     exigir((partes[de.jogador.id] ?? 0) >= lote.quantidade + cotasAnunciadas(jogo, titulo.id, de.jogador.id, ordem.id),
       "cotas indisponíveis para troca");
     const { valor, imposto } = custoTroca(jogo, titulo, lote.quantidade, mercado);
-    exigir(!imposto || saldoDisponivel(para) >= imposto, "saldo insuficiente para o imposto da troca");
+    exigir(podeFinanciarCompra(para, imposto), "saldo insuficiente para o imposto da troca");
     partes[de.jogador.id] -= lote.quantidade;
     if (!partes[de.jogador.id]) delete partes[de.jogador.id];
     partes[para.jogador.id] = (partes[para.jogador.id] ?? 0) + lote.quantidade;
@@ -206,7 +223,12 @@ export function aceitarTroca(ctx: ContextoPartida, ordemId: number) {
       registrarInvestimento(comprador, titulo, lote.valor + lote.imposto);
     }
   }
-  lembrar(contextoPara(ctx, ordem.autorId), ctx.jogador.id, ordem.tituloId!, "ACEITE");
+  const [oferecido, pedido] = lotes;
+  const proporcao = oferecido?.valor !== undefined && pedido?.valor !== undefined
+    ? oferecido.valor / Math.max(1, pedido.valor) : 1;
+  lembrar(contextoPara(ctx, ordem.autorId), ctx.jogador.id, ordem.tituloId!, "ACEITE", proporcao, ordem.troca.tituloId);
+  // A contraparte também observa qual título o proponente quis receber.
+  lembrar(ctx, ordem.autorId, ordem.troca.tituloId, "ACEITE");
   ordem.quantidade = 0;
   removerPreenchidas(ctx.jogo);
 }
@@ -362,13 +384,8 @@ function executar(ctx: ContextoPartida, compra: Ordem, venda: Ordem, quantidade:
     }
     const pedido = { produto, companhia, imovel, quantidade, tarifaAtual, mercado, balcao: false };
     prestarServico(comprador, pedido, opcoes.simular);
-    if (!opcoes.simular && produto !== "DEMOLICAO" && vendedor.jogador.bot) {
-      lembrar(vendedor, comprador.jogador.id, companhia.id, "SERVICO", preco / mercado.indice);
-      if (ctx.jogo.precosBots?.[companhia.id]?.ordemId !== venda.id)
-        registrarTeste(vendedor, companhia.id, preco / mercado.indice, true);
-      (ctx.jogo.precosBots ??= {})[companhia.id] = { operadorId: venda.autorId, tarifaBase: preco / mercado.indice,
-        rodada: ctx.jogo.turno!.rodada, ordemId: venda.id, vendeu: true };
-    }
+    if (!opcoes.simular && produto !== "DEMOLICAO")
+      registrarVendaServico(vendedor, comprador.jogador.id, companhia, venda, preco / mercado.indice);
     return;
   }
   const tarifa = tarifaObrigatoriaDoVoo(ctx.jogo, compra, companhia, mercado);
@@ -398,7 +415,8 @@ function executar(ctx: ContextoPartida, compra: Ordem, venda: Ordem, quantidade:
     const principal = venda.adicional! * quantidade;
     const imposto = Math.round(principal * taxaImposto(ctx.jogo, transacao));
     exigir(valorValido(principal + valor), "principal e tarifa acima do limite monetário");
-    exigir(saldoDisponivel(vendedor) >= principal + imposto, "o credor não dispõe do principal com impostos");
+    exigir(saldoDisponivel(vendedor) >= principal && podeFinanciarCompra(vendedor, principal + imposto),
+      "o credor não dispõe do principal com impostos");
     if (opcoes.simular) return;
     jurosPorMinuto(ctx.jogo, vendedor.carteira, ctx.agora);
     vendedor.carteira.saldoCentavos -= principal;
@@ -411,7 +429,8 @@ function executar(ctx: ContextoPartida, compra: Ordem, venda: Ordem, quantidade:
 
   if (produto === "COTA" || produto === "PROPRIEDADE") {
     const imposto = Math.round(valor * taxaImposto(ctx.jogo, transacao, imovel));
-    exigir(valor + imposto <= saldoDisponivel(comprador), "saldo insuficiente para o valor com impostos");
+    exigir(valorValido(valor + imposto), "valor com impostos inválido");
+    exigir(podeFinanciarCompra(comprador, valor + imposto), "saldo insuficiente para o valor com impostos");
     if (!opcoes.simular) {
       cobrar(comprador, vendedor.jogador.id, valor,
         produto === "COTA" ? "Mercado · Cotas" : "Mercado · Controle do título", transacao, imovel);
@@ -446,6 +465,7 @@ function executar(ctx: ContextoPartida, compra: Ordem, venda: Ordem, quantidade:
       break;
     }
     case "DADO":
+      registrarVendaServico(vendedor, comprador.jogador.id, companhia!, venda, preco / mercado.indice);
       (comprador.carteira.dadosAlugados ??= []).push(...Array<number>(quantidade).fill(companhia!.faces ?? 8));
       break;
     case "VOO":
@@ -496,6 +516,9 @@ function quantidadeNegociavel(ctx: ContextoPartida, compra: Ordem, venda: Ordem,
   return viavel;
 }
 
+// Apenas o produto, sem identificação dos participantes ou dados das ordens.
+const execucoesMercado = channel("banco.mercado.execucao");
+
 function removerPreenchidas(jogo: JogoRecord): void {
   jogo.ordens = (jogo.ordens ?? []).filter((ordem) => ordem.quantidade > 0);
 }
@@ -520,6 +543,7 @@ function cruzarMercado(ctx: ContextoPartida, grupo: Record<Ordem["lado"], Ordem[
       const quantidade = quantidadeNegociavel(ctx, compra.ordem, venda.ordem, preco, opcoes);
       if (!quantidade) continue;
       executar(ctx, compra.ordem, venda.ordem, quantidade, preco, opcoes);
+      execucoesMercado.publish(compra.ordem.produto);
       compra.ordem.quantidade -= quantidade;
       venda.ordem.quantidade -= quantidade;
       return true;
@@ -594,9 +618,14 @@ export function acompanharReferenciaDaOrdem(ctx: ContextoPartida, ordemId: numbe
 export function cancelarOrdem(ctx: ContextoPartida, ordemId: number): void {
   const ordem = ctx.jogo.ordens?.find((item) => item.id === ordemId);
   exigir(ordem && (ordem.autorId === ctx.jogador.id || (ordem.troca && destinatario(ordem, ctx.jogador.id))), "ordem não pertence ao jogador");
-  if (ordem.troca && ordem.autorId !== ctx.jogador.id)
-    lembrar(contextoPara(ctx, ordem.autorId), ctx.jogador.id, ordem.tituloId!, "RECUSA");
-  if (ctx.jogador.bot && ["CASA", "ATAQUE", "DEFESA"].includes(ordem.produto) && ordem.lado === "VENDA" && ordem.companhiaId !== undefined &&
+  if (ordem.troca && ordem.autorId !== ctx.jogador.id) {
+    const mercado = economia(ctx.jogo);
+    const oferecido = custoTroca(ctx.jogo, tituloPorId(ctx.jogo, ordem.tituloId!), ordem.quantidade, mercado).valor;
+    const pedido = custoTroca(ctx.jogo, tituloPorId(ctx.jogo, ordem.troca.tituloId), ordem.troca.quantidade, mercado).valor;
+    lembrar(contextoPara(ctx, ordem.autorId), ctx.jogador.id, ordem.tituloId!, "RECUSA",
+      oferecido / Math.max(1, pedido), ordem.troca.tituloId);
+  }
+  if (ctx.jogador.bot && ["CASA", "ATAQUE", "DEFESA", "DADO"].includes(ordem.produto) && ordem.lado === "VENDA" && ordem.companhiaId !== undefined &&
     ctx.jogo.precosBots?.[ordem.companhiaId]?.ordemId !== ordem.id) {
     if (!ctx.jogador.revisarOrdensBot?.includes(ordem.id))
       registrarTeste(ctx, ordem.companhiaId, ordem.precoCentavos, false);
@@ -668,6 +697,7 @@ export function negociar(ctx: ContextoPartida, ordemId: number, quantidade = 1, 
   const alvo = ordem.tituloId === undefined && tituloId !== undefined ? tituloPorId(ctx.jogo, tituloId) : undefined;
   const mercado = economia(comJurosPendentes(ctx.jogo, ctx.agora));
   executar(ctx, compra, venda, quantidade, precoOrdem(ctx.jogo, ordem, mercado), { alvo, mercado });
+  execucoesMercado.publish(ordem.produto);
   ordem.quantidade -= quantidade;
   removerPreenchidas(ctx.jogo);
 }

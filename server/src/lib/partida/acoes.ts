@@ -33,7 +33,7 @@ function executarClassico(ctx: ContextoPartida, acao: AcaoPartida): void {
   const { jogo, jogador, agora } = ctx;
   switch (acao?.tipo) {
     case "DADO": {
-      lancarDado(ctx);
+      lancarDado(ctx, acao.dadoAlugado);
       // Nas partidas antigas, cada jogador precisa rolar uma vez para fechar a rodada.
       const jogaram = new Set(jogo.jogaramNaRodada);
       jogaram.add(jogador.id);

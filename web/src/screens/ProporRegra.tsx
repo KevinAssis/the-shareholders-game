@@ -1,3 +1,4 @@
+import { GuiaJuros } from './GuiaJuros.tsx'
 import { useState, type FormEvent } from 'react'
 import { EntradaMonetaria } from './EntradaMonetaria.tsx'
 import { bloqueiaCasasDoBancoPorCompanhia, camposDeTitulo, configuracaoPadrao, periodosJuros, regrasDeTitulo, regrasMercadoPadrao,
@@ -9,16 +10,19 @@ import { ConfigImpostos } from './ConfigImpostos.tsx'
 import { dinheiro, localCidade, nomeCasa, numeroDePainel } from './formatos.ts'
 import { DiferencasImpostos } from './ResumoVotoRegra.tsx'
 import { diferencasImpostos } from './diferencasImpostos.ts'
+import { PreviaEconomia, regraTemPrevia } from './PreviaEconomia.tsx'
 
 const numeros = Object.keys(regrasNumericas) as CampoRegraNumerica[]
 const precos: CampoRegraNumerica[] = ['percentualPedagio', 'percentualAluguel', 'baseAluguelExponencial', 'baseAluguelLogaritmico', 'multiplicadorNiveisAluguel', 'percentualCasa', 'percentualDefesa', 'precoAtaquePorNivelCentavos', 'tarifaMaisUmCentavos', 'tarifaMenosUmCentavos', 'bonusInicioCentavos']
 const booleanas = Object.keys(regrasBooleanas) as CampoRegraBooleana[]
 type Opcao = CampoRegraNumerica | CampoRegraBooleana | 'NIVEIS_ATAQUE' | 'ALUGUEL' | 'PERIODICIDADE' | 'MERCADO' | 'CASAS_DO_BANCO' | 'IMPOSTOS' | 'TITULO' | 'BENEFICIO_SOCIAL'
 
-export function ProporRegra({ config, titulos, bases, travado, executar }: {
+export function ProporRegra({ config, titulos, bases, indice, caixaSocial, travado, executar }: {
   config: Configuracao
   titulos: Titulo[]
   bases: Map<number, TituloBase>
+  indice?: number
+  caixaSocial?: number
   travado: boolean
   executar: (acao: AcaoPartida) => Promise<boolean>
 }) {
@@ -60,33 +64,33 @@ export function ProporRegra({ config, titulos, bases, travado, executar }: {
   const mercadoMudou = mercado && (mercado.prioridade !== mercadoAtual.prioridade || mercado.preco !== mercadoAtual.preco)
   const podeEnviar = opcao === 'IMPOSTOS' ? impostosMudaram : opcao === 'MERCADO' ? mercadoMudou : !!valor
 
-  async function enviar(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    let regra: MudancaRegra
+  function montarRegra(): MudancaRegra | undefined {
     switch (opcao) {
-      case 'NIVEIS_ATAQUE': regra = { tipo: 'NIVEIS_ATAQUE', valor: valor as keyof typeof modosNiveisAtaque }; break
-      case 'ALUGUEL': regra = { tipo: 'ALUGUEL', valor: valor as Configuracao['aluguel'] }; break
-      case 'PERIODICIDADE': regra = { tipo: 'PERIODICIDADE', valor: valor as PeriodicidadeJuros }; break
+      case 'NIVEIS_ATAQUE': return { tipo: 'NIVEIS_ATAQUE', valor: valor as keyof typeof modosNiveisAtaque }
+      case 'ALUGUEL': return { tipo: 'ALUGUEL', valor: valor as Configuracao['aluguel'] }
+      case 'PERIODICIDADE': return { tipo: 'PERIODICIDADE', valor: valor as PeriodicidadeJuros }
       case 'CASAS_DO_BANCO':
-        if (valor !== 'bloquear' && valor !== 'permitir') return
-        regra = { tipo: 'CASAS_DO_BANCO', valor: valor === 'bloquear' }
-        break
+        return valor === 'bloquear' || valor === 'permitir' ? { tipo: 'CASAS_DO_BANCO', valor: valor === 'bloquear' } : undefined
       case 'MERCADO':
-        if (!mercadoMudou) return
-        regra = { tipo: 'MERCADO', valor: mercado }
-        break
+        return mercadoMudou ? { tipo: 'MERCADO', valor: mercado } : undefined
       case 'IMPOSTOS':
-        if (!impostosMudaram) return
-        regra = { tipo: 'IMPOSTOS', valor: impostos }
-        break
+        return impostosMudaram ? { tipo: 'IMPOSTOS', valor: impostos } : undefined
       case 'TITULO':
       case 'BENEFICIO_SOCIAL':
-        if (!titulo) return
-        regra = { tipo: 'TITULO', tituloId: titulo.id, campo: campoTitulo, valor: numero }
-        break
-      default: regra = campoBooleano ? { tipo: 'OPCAO', campo: campoBooleano, valor: valor === 'sim' } :
-        { tipo: 'NUMERO', campo: opcao as CampoRegraNumerica, valor: numero }
+        if (!titulo || !Number.isFinite(numero) || numero < 0 || numero > regrasDeTitulo[campoTitulo].maximo) return
+        return { tipo: 'TITULO', tituloId: titulo.id, campo: campoTitulo, valor: numero }
+      default:
+        if (campoBooleano) return { tipo: 'OPCAO', campo: campoBooleano, valor: valor === 'sim' }
+        if (!definicao || !Number.isFinite(numero) || numero < definicao.minimo || numero > (definicao.maximo ?? Infinity)) return
+        return { tipo: 'NUMERO', campo: opcao as CampoRegraNumerica, valor: numero }
     }
+  }
+
+  const regra = podeEnviar ? montarRegra() : undefined
+
+  async function enviar(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (!regra) return
     if (await executar({ tipo: 'VOTO', assunto: 'REGRA', regra })) {
       setValor('')
       setMercado(undefined)
@@ -103,7 +107,7 @@ export function ProporRegra({ config, titulos, bases, travado, executar }: {
     ['BENEFICIO_SOCIAL', 'Benefício social'], ['TITULO', 'Valor-base, tarifa ou repasse de um título'],
   ]
   const manter = (chave: Opcao, nome: string) => chave === opcao || combinar(nome)
-  return <form onSubmit={(e) => void enviar(e)}>
+  return <><form onSubmit={(e) => void enviar(e)}>
     <label>Pesquisar regra<input type="search" value={buscaRegra} onChange={e => setBuscaRegra(e.target.value)} placeholder="Ex.: aluguel, juros, ataques" /></label>
     <label>Regra da proposta<select value={opcao} onChange={(e) => {
       setOpcao(e.target.value as Opcao)
@@ -135,6 +139,9 @@ export function ProporRegra({ config, titulos, bases, travado, executar }: {
     {definicao && <>
       <p>Em vigor · {formulaLegada ? 'Fórmula anterior' : definicao.unidade === 'centavos' ? dinheiro(atualNumero ?? 0) : `${numeroDePainel(atualNumero ?? (opcao === 'percentualAluguel' ? 10 : 0))} ${definicao.unidade}`}</p>
       {opcao === 'segundosPorTurno' && <p>Vale a partir do próximo turno. Zero desativa o relógio.</p>}
+      {opcao === 'metaInflacao' && numero > config.limiteInflacao && <p>O limite de correção extra também sobe para {numeroDePainel(numero)}% se a proposta passar.</p>}
+      {opcao === 'ajusteJurosPercentual' && <p>Soma ou subtrai pontos percentuais dos juros adaptativos por período. A taxa corrente tem piso de zero.</p>}
+      {opcao === 'percentualTesouroPorBeneficio' && <p>Limita a parcela do caixa social que pode ser distribuída em cada passagem, incluindo o repasse aos cotistas.</p>}
       {opcao === 'cotasParaBalcao' && <p>Zero desativa o acesso por cotas.</p>}
       {opcao === 'intervaloOlimpiadas' && <p>Zero desativa as próximas edições. Mudanças nas Olimpíadas valem a partir da rodada seguinte.</p>}
       {opcao === 'bonusInicioCentavos' && <p>O novo valor-base vale para as próximas passagens pelo Início após a aprovação. Zero desativa o bônus.</p>}
@@ -148,7 +155,7 @@ export function ProporRegra({ config, titulos, bases, travado, executar }: {
         setValor(novo)
       }}
         min={opcao === 'limiteInflacao' ? Math.max(config.metaInflacao, 0) : definicao.minimo}
-        max={opcao === 'metaInflacao' ? config.limiteInflacao : definicao.maximo}
+        max={definicao.maximo}
         step={definicao.unidade === '%' || ['baseAluguelExponencial', 'baseAluguelLogaritmico', 'multiplicadorNiveisAluguel'].includes(opcao) ? 'any' : 1} /></label>
     </>}
     {opcao === 'ALUGUEL' && <>
@@ -207,6 +214,11 @@ export function ProporRegra({ config, titulos, bases, travado, executar }: {
           step={campoTitulo === 'repasse' ? 'any' : 1} /></label>
       </>}
     </>}
-    <button disabled={travado || !podeEnviar}>Enviar proposta</button>
+    <button disabled={travado || !regra}>Enviar proposta</button>
+    {['ajusteJurosPercentual', 'PERIODICIDADE', 'adicionalJurosAntigos', 'adicionalJurosSazonais'].includes(opcao) &&
+      <GuiaJuros periodicidade={opcao === 'PERIODICIDADE' && valor ? valor as PeriodicidadeJuros : config.periodicidadeJuros} />}
   </form>
+    {regraTemPrevia(regra) && <PreviaEconomia config={config} titulos={titulos} bases={bases}
+      indice={indice} caixaSocial={caixaSocial} regra={regra} />}
+  </>
 }

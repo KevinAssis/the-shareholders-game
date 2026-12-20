@@ -1,6 +1,6 @@
 import { direitosMovimento, podeAcessarBalcao, ehDireitoMovimento, tarifaDireitoMovimento, type DireitoMovimento, precoPassagem, seguroDoBanco, servicosDeCompanhia, tarifaPadraoAeroporto, tarifaPadraoDados,
   modalidadeSeguroValida, type AcaoPartida, type Bilhete, type ModalidadeSeguro, type Titulo } from "@core";
-import { comJurosPendentes, saldoDisponivel, valorValido } from "../partida/carteira.ts";
+import { comJurosPendentes, podeFinanciarCompra, valorValido } from "../partida/carteira.ts";
 import { exigir, subtipo, tituloPorId, type ContextoPartida } from "../partida/estado.ts";
 import { corrigir, economia, taxaImposto } from "./economia.ts";
 import { prestarServico } from "./servicos.ts";
@@ -48,7 +48,8 @@ export function cotacaoPassagemNoBalcao(ctx: ContextoPartida, companhia: Titulo,
 export function cobrarPassagemNoBalcao(ctx: ContextoPartida, companhia: Titulo, categoria: Bilhete["categoria"], motivo: string): void {
   const { precoCentavos, totalCentavos } = cotacaoPassagemNoBalcao(ctx, companhia, categoria);
   exigir(precoCentavos === 0 || valorValido(precoCentavos), "valor da passagem inválido");
-  exigir(totalCentavos <= saldoDisponivel(ctx), "saldo insuficiente para o valor com impostos");
+  exigir(totalCentavos === 0 || valorValido(totalCentavos), "valor da passagem inválido");
+  exigir(podeFinanciarCompra(ctx, totalCentavos), "saldo insuficiente para o valor com impostos");
   cobrarNoBalcao(ctx, companhia, precoCentavos, motivo, "VOO_BALCAO");
 }
 

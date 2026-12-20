@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 import type { JogoRecord } from "../../types.ts";
 import { catalogo } from "../catalogo.ts";
-import { cobrar, saldoDisponivel, valorValido } from "../partida/carteira.ts";
+import { cobrar, podeFinanciarCompra, valorValido } from "../partida/carteira.ts";
 import { exigir, type ContextoPartida } from "../partida/estado.ts";
 import { contextoPara } from "./transacoes.ts";
 
@@ -17,7 +17,7 @@ export function candidatarOlimpiadas(ctx: ContextoPartida, tituloId: number, lan
   exigir(rodadaParaCandidatura(jogo), "candidaturas indisponíveis nesta rodada");
   const titulo = jogo.titulos.find(({ id }) => id === tituloId);
   exigir(titulo?.jogadorId === jogador.id && catalogo.get(titulo.tituloBaseId)?.tipo === "CIDADE", "candidate uma cidade sua");
-  exigir((lanceCentavos === 0 || valorValido(lanceCentavos)) && lanceCentavos <= saldoDisponivel(ctx), "patrocínio inválido ou acima do saldo");
+  exigir((lanceCentavos === 0 || valorValido(lanceCentavos)) && podeFinanciarCompra(ctx, lanceCentavos), "patrocínio inválido ou acima do saldo");
   jogo.candidaturasOlimpicas = (jogo.candidaturasOlimpicas ?? []).filter(({ jogadorId }) => jogadorId !== jogador.id);
   jogo.candidaturasOlimpicas.push({ jogadorId: jogador.id, tituloId, lanceCentavos });
 }
@@ -39,7 +39,7 @@ export function abrirOlimpiadas(jogo: JogoRecord, rodada: number, ctx?: Contexto
       const titulo = porId.get(candidatura.tituloId);
       if (!titulo || titulo.jogadorId !== candidatura.jogadorId) return [];
       const jogador = contextoPara(ctx, candidatura.jogadorId);
-      return saldoDisponivel(jogador) < candidatura.lanceCentavos ? [] : [{ ...candidatura, titulo, jogador }];
+      return podeFinanciarCompra(jogador, candidatura.lanceCentavos) ? [{ ...candidatura, titulo, jogador }] : [];
     }).sort((a, b) => b.lanceCentavos - a.lanceCentavos || b.titulo.defesas - a.titulo.defesas);
     const melhor = validas[0];
     if (melhor) {

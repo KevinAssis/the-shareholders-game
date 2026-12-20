@@ -150,6 +150,7 @@ export function BalcaoCompanhia(dados: DadosBalcao & {
   if (tipo === 'COMBUSTIVEL') {
     const tarifa = Math.round((companhia.taxaCentavos ?? tarifaPadraoDados) * indice)
     return <>
+      <small>O par alugado fica na carteira até você escolhê-lo antes de um lançamento.</small>
       {(!dados.ofertaUsada || compraDireta) && <button disabled={travado} onClick={() => void executar(compraDireta
       ? { tipo: 'COMPRAR_DO_BANCO', produto: 'DADO', companhiaId: companhia.id } : { tipo: 'ALUGAR_DADO', companhiaId: companhia.id })}>
       {compraDireta ? 'Alugar dois dados à distância' : 'Alugar dois dados aqui'} · {dinheiro(tarifa)}

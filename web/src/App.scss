@@ -1039,3 +1039,38 @@ details > summary { cursor: pointer; font-weight: 650; }
   label { flex-basis: 100%; text-align: center; }
   input { display: block; margin: .25rem auto; width: min(100%, 30rem); }
 }
+.previa-economia {
+  margin-block: .75rem;
+  padding: .65rem;
+  border: 1px solid var(--borda);
+  border-radius: .5rem;
+}
+.previa-economia summary { cursor: pointer; font-weight: 600; }
+.previa-economia-rolagem { overflow-x: auto; }
+.previa-economia table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.previa-economia th, .previa-economia td { text-align: left; vertical-align: top; padding: .5rem; border-bottom: 1px solid var(--borda); }
+.previa-economia-faixa { display: block; margin-top: .2rem; }
+
+.alerta-pedagio {
+  padding: .55rem .7rem;
+  border: 1px solid var(--borda);
+  border-inline-start: .25rem solid #b36a12;
+  border-radius: .3rem;
+}
+.curva-aluguel { contain: inline-size; }
+.curva-aluguel td { min-inline-size: 10rem; }
+.curva-aluguel + .previa-economia-rolagem { margin-block-start: .8rem; }
+.curva-aluguel tr > :first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  background: var(--papel);
+}
+
+.escolha-dados { display: grid; gap: .5rem; margin: .75rem 0; }
+.escolha-dados > label { max-width: 26rem; }
+.comparacao-dados { display: grid; gap: .6rem; padding: .5rem 0; }
+.comparacao-dados p { margin: .25rem 0; }
+.comparacao-dados-lista { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .65rem; }
+.comparacao-dados-lista > section { min-width: 0; border: 1px solid var(--borda); border-radius: .5rem; padding: .65rem; }
+.comparacao-dados-lista h4 { margin: 0; }
+.comparacao-dados-lista ul { padding-left: 1.1rem; margin: .45rem 0 0; }

@@ -1,3 +1,4 @@
+import { orcamentoDeInvestimento } from "./adaptacaoBot.ts";
 import { precoServicoCompanhia, ehNivelCasa, podeAcessarBalcao, simularAtaque, cotasDoTitulo, cotasPorTitulo, podeComprarDaCompanhia, servicosDeCompanhia, type AcaoPartida,
   valorLoteMercado, type Economia, type NivelCasa, type Titulo } from "@core";
 import { adicionarDefesas } from "../construcoes.ts";
@@ -144,7 +145,7 @@ function melhorServico(ctx: ContextoPartida, mercado: Economia, disponivel: numb
 // O vendedor só usa o tabuleiro e as alternativas visíveis, sem consultar o estoque do rival.
 export function demandaTatica(comprador: ContextoPartida, mercado: Economia, produto: ProdutoTatico, nivel: NivelCasa,
   vendedor: number) {
-  const caixa = comprador.carteira.saldoCentavos;
+  const caixa = orcamentoDeInvestimento(comprador, mercado, 0);
   const alternativa = melhorServico(comprador, mercado, caixa, vendedor, produto)?.ganho ?? 0;
   let melhor = { limite: 0, quantidade: 1 };
   for (const { valor, quantidade } of oportunidades(comprador, mercado, produto, nivel, vendedor, 8, false)) {

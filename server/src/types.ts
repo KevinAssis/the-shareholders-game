@@ -10,7 +10,7 @@ export interface JogadorRecord extends JogadorDTO {
   testesPrecoBot?: { tituloId: number; tarifa: number; vendeu: boolean; rodada: number }[];
   revisarOrdensBot?: number[];
   negociacoesBot?: { rodada: number; parceiro: number; tituloId: number;
-    tipo: "VENDA" | "COMPRA" | "SERVICO" | "ACEITE" | "RECUSA"; proporcao: number }[];
+    tipo: "VENDA" | "COMPRA" | "SERVICO" | "ACEITE" | "RECUSA" | "EXPIRADA"; pedidoId?: number; proporcao: number }[];
   ultimaTrocaBot?: { rodada: number; parceiro: number };
   contaId?: string;
   senhaHash?: string;

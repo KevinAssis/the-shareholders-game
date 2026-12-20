@@ -1,11 +1,11 @@
 import { adicionalConstrucao, contagemCasas, saldoInicialDaPartida, valorLoteMercado, type AcaoPartida, type Economia, type NivelBot, type OfertaMercado,
   type Ordem, type Titulo } from "@core";
-import { saldoDisponivel } from "../partida/carteira.ts";
+
 import { geografico, subtipo, type ContextoPartida } from "../partida/estado.ts";
 import { preverMulta } from "./antimonopolio.ts";
 import { aluguel, cotas, FRACOES, taxaImposto } from "./economia.ts";
 import { cotasAnunciadas, ordemVisivel, podeNegociar, precoOrdem, referenciaOrdem } from "./mercado.ts";
-import { liquidando } from "./adaptacaoBot.ts";
+import { orcamentoDeInvestimento, liquidando } from "./adaptacaoBot.ts";
 import { custoObraBot, orcamentosConstrucao, type ParametrosRetorno } from "./retornoBot.ts";
 
 export type PerfilBot = {
@@ -65,7 +65,7 @@ export function lanceDoBot(ctx: ContextoPartida, mercado: Economia, perfil: Perf
   const teto = liquidando(ctx) ? 1 : geografico(titulo) ? 1.5 : 1.32;
   const valorCentavos = Math.min(Math.ceil(leilao.minimoCentavos * perfil.lance),
     Math.floor(leilao.minimoCentavos * teto / (1 + taxa)),
-    Math.floor(Math.min(disponivel, saldoDisponivel(ctx)) / (1 + taxa)));
+    Math.floor(disponivel / (1 + taxa)));
   if (valorCentavos < leilao.minimoCentavos ||
     (controlarMulta && multaComCompra(ctx, titulo, FRACOES, mercado) > valorCentavos * perfil.toleranciaMulta)) return;
   return { tipo: "LANCE_LEILAO", tituloId: titulo.id, valorCentavos };
@@ -158,7 +158,7 @@ export function comercioDoBot(ctx: ContextoPartida, mercado: Economia, perfil: P
       if (!comprador?.partida) return [];
       // Evita consumir a reserva de outro bot para atender a uma ordem antiga.
       const reserva = comprador.bot ? Math.max(.25, perfisBots[comprador.bot]?.reserva ?? 0) : 0;
-      const saldo = saldoDisponivel({ ...ctx, jogador: comprador, carteira: comprador.partida }) - Math.ceil(inicial * reserva);
+      const saldo = orcamentoDeInvestimento({ ...ctx, jogador: comprador, carteira: comprador.partida }, mercado, Math.ceil(inicial * reserva), 4, false);
       const taxa = taxaImposto(jogo, "COTAS", titulo);
       let quantidade = Math.min(200, ordem.quantidade, livres - manter, Math.floor(saldo / (preco * (1 + taxa))));
       while (quantidade > 0) {

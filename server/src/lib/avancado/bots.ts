@@ -1,7 +1,8 @@
-import { ajustarPerfil, liquidando, revisarOrdem } from "./adaptacaoBot.ts";
+import { seguroParaProximaJogada } from "./seguroBot.ts";
+import { ajustarPerfil, liquidando, orcamentoDeInvestimento, quitacoesDoBot, revisarOrdem } from "./adaptacaoBot.ts";
 import { perfilAtual, planejar } from "./estrategista.ts";
 import { trocaDoBot } from "./trocasBot.ts";
-import { adicionalPorIdadeDaDivida, contagemCasas, saldoInicialDaPartida, valorFianca, type AcaoPartida, type TrabalhoBot } from "@core";
+import { contagemCasas, saldoInicialDaPartida, valorFianca, type AcaoPartida, type TrabalhoBot } from "@core";
 import { catalogo } from "../catalogo.ts";
 import { executarAcao } from "../partida/acoes.ts";
 import { AcaoInvalida, geografico, jogoDoJogador, type ContextoPartida } from "../partida/estado.ts";
@@ -13,10 +14,11 @@ import { ordemVisivel, podeNegociar, precoOrdem, referenciaOrdem } from "./merca
 import { direcoes, preview } from "./movimento.ts";
 import { notificacao, registrar } from "./sincronizacao.ts";
 import { custoLance, lanceDoBot, comercioDoBot, multaComCompra, obraDoBot, ofertaAntimonopolio, perfisBots, type PerfilBot } from "./estrategiasBots.ts";
+import { saldoDisponivel } from "../partida/carteira.ts";
 import { acoesDaVisita } from "./visita.ts";
 import { anunciarServico, comprarObra } from "./precosBot.ts";
-import { obraPorRetorno } from "./retornoBot.ts";
-import { prepararRotaEconomica, rotaPorValorEsperado, viagemPorValorEsperado } from "./rotaBot.ts";
+import { avaliarObras, obraPorRetorno } from "./retornoBot.ts";
+import { prepararRotaEconomica, rolagemComDireitoBot, rotaPorValorEsperado, selecionarDadosBot, usarAjusteBot, viagemPorValorEsperado } from "./rotaBot.ts";
 import { taticasDoBot } from "./taticaBot.ts";
 import { candidatosHibrido, prepararHibrido } from "./hibridoBot.ts";
 import { acaoEconomica } from "./opcoesBot.ts";
@@ -29,13 +31,15 @@ function caminhoDoBot(ctx: ContextoPartida): AcaoPartida {
   const caminhos = preview(ctx);
   if (!caminhos) return simples;
   const mercado = economia(ctx.jogo);
+  const caixa = Math.max(0, saldoDisponivel(ctx));
+  const disponivel = orcamentoDeInvestimento(ctx, mercado, saldoInicialDaPartida(ctx.jogo.configuracao) * .15);
   function avaliar(posicao: number): number {
     const titulo = ctx.jogo.titulos[posicao];
     const base = catalogo.get(titulo.tituloBaseId);
-    if (base && "subtipo" in base && base.subtipo === "DETENCAO") return -ctx.carteira.saldoCentavos / 5 - 10_000;
+    if (base && "subtipo" in base && base.subtipo === "DETENCAO") return -caixa / 5 - 10_000;
     if (titulo.jogadorId !== null && titulo.jogadorId !== ctx.jogador.id) return -aluguel(ctx.jogo, titulo, mercado);
     return titulo.jogadorId === null && base?.tipo !== "ESPECIAL" &&
-      titulo.id !== ctx.jogo.leilao?.tituloId && titulo.valorCentavos * mercado.indice < ctx.carteira.saldoCentavos / 2 ? 5_000 : 0;
+      titulo.id !== ctx.jogo.leilao?.tituloId && titulo.valorCentavos * mercado.indice < disponivel ? 5_000 : 0;
   }
   let melhor = { caminho: [caminhos.opcoes[0]], valor: -Infinity };
   for (const { posicao, caminho } of caminhos.destinos) {
@@ -59,7 +63,9 @@ function* acoesDoBot(ctx: ContextoPartida, controlarMulta: boolean, perfilExperi
     ajustarPerfil(ctx, base, economia(jogo));
   const saldoInicial = saldoInicialDaPartida(jogo.configuracao);
   const reserva = saldoInicial * (perfil?.reserva ?? (jogador.bot === "ESTRATEGICO" ? .25 : .125));
-  const disponivel = Math.max(0, carteira.saldoCentavos - reserva - custoLance(ctx));
+  const lanceReservado = custoLance(ctx);
+  const caixaLivre = Math.max(0, saldoDisponivel(ctx) - reserva - lanceReservado);
+  const disponivel = Math.max(0, orcamentoDeInvestimento(ctx, economia(jogo), reserva) - lanceReservado);
   const cidadesPrimeiro = perfil?.priorizarCidades && jogo.titulos.filter((titulo) =>
     titulo.jogadorId === jogador.id && geografico(titulo)).length < 3;
   function comprar(mercado?: ReturnType<typeof economia>): AcaoPartida | undefined {
@@ -75,25 +81,30 @@ function* acoesDoBot(ctx: ContextoPartida, controlarMulta: boolean, perfilExperi
     }
   }
   if (turno.fase === "DADO") {
-    if (perfil?.comprarAntesDeRolar) {
+    if (perfil?.comprarAntesDeRolar || turno.duplas > 0) {
       const acao = comprar(economia(jogo));
       if (acao) yield { acao };
     }
     if (perfil?.limiteFianca && carteira.detido) {
       const fianca = valorFianca(carteira.detencao);
-      if (fianca !== undefined && fianca <= Math.min(disponivel, saldoInicial * perfil.limiteFianca)) {
+      if (fianca !== undefined && fianca <= Math.min(caixaLivre, saldoInicial * perfil.limiteFianca)) {
         yield { acao: { tipo: "PAGAR_FIANCA" } };
       }
     }
-    if (perfil?.viagens) {
-      const viagem = viagemPorValorEsperado(ctx, disponivel);
+    if (perfil?.viagens || (perfil?.rotaEconomica && !carteira.dadosAlugados?.length)) {
+      const viagem = viagemPorValorEsperado(ctx, disponivel, !perfil.viagens);
       if (viagem) yield { acao: viagem };
     }
-    yield { acao: { tipo: "DADO" } };
+    const seguro = perfil?.rotaEconomica && seguroParaProximaJogada(ctx, disponivel);
+    if (seguro) yield { acao: seguro };
+    const ajuste = rolagemComDireitoBot(ctx, disponivel, !!perfil?.rotaEconomica);
+    if (ajuste) yield { acao: ajuste };
+    const dadoAlugado = selecionarDadosBot(ctx, disponivel);
+    yield { acao: dadoAlugado === undefined ? { tipo: "DADO" } : { tipo: "DADO", dadoAlugado } };
     return;
   }
   if (turno.fase === "AJUSTE") {
-    yield { acao: { tipo: "DECIDIR_AJUSTE", usar: true } };
+    yield { acao: { tipo: "DECIDIR_AJUSTE", usar: usarAjusteBot(ctx, disponivel) } };
     return;
   }
   if (turno.fase === "CAMINHO") {
@@ -112,24 +123,11 @@ function* acoesDoBot(ctx: ContextoPartida, controlarMulta: boolean, perfilExperi
     if (acao) yield { acao, etapa: 1 };
   }
   if (etapa < 2) {
-    const taxaMinima = perfil?.jurosMinimosPagamento;
-    const limiteDaDivida = (divida: typeof carteira.dividas[number]) => {
-      const reservado = divida.valorCentavos - (divida.naoReservadoCentavos ?? 0);
-      if (taxaMinima === undefined) return reservado + disponivel;
-      const juros = divida.jurosEmprestimoPercentual === undefined
-        ? (mercado?.juros ?? 0) + adicionalPorIdadeDaDivida(jogo.configuracao, turno.rodada, divida.rodadaOrigem)
-        : divida.jurosEmprestimoPercentual / 100;
-      return reservado + (juros >= taxaMinima ? disponivel : 0);
-    };
-    const divida = taxaMinima === undefined
-      ? carteira.dividas.find(({ valorCentavos, naoReservadoCentavos }) => valorCentavos > (naoReservadoCentavos ?? 0) || disponivel > 0)
-      : carteira.dividas.find((item) => limiteDaDivida(item) >= 1);
-    if (divida) {
-      const valorCentavos = Math.min(Math.floor(limiteDaDivida(divida)),
-        divida.valorCentavos, 1_000_000_000_000);
-      if (valorCentavos > 0) yield { acao: { tipo: "PAGAR", credorId: divida.credorId, valorCentavos,
-        priorizarTaxa: divida.jurosEmprestimoPercentual ?? null, priorizarRodada: divida.rodadaOrigem }, etapa: 2 };
-    }
+    const taxas = mercado ?? economia(jogo);
+    const prazo = perfil?.retorno?.horizonte ?? 4;
+    const quitar = quitacoesDoBot(ctx, taxas, caixaLivre, prazo, perfil?.jurosMinimosPagamento)[0];
+    const obra = quitar && perfil?.retorno ? avaliarObras(ctx, taxas, disponivel, perfil.retorno)[0] : undefined;
+    if (quitar && quitar.beneficio >= (obra?.beneficio ?? 0)) yield { acao: quitar.acao, etapa: 2 };
   }
   if (perfil && mercado) {
     if (etapa < 3 && controlarMulta) {
@@ -239,10 +237,9 @@ export function prepararPassoDelegado(atual: JogoRecord, responsavelId: number, 
     ajustarPerfil(ctx, base, economia(atual));
   if (!foraDoTurno && turno.fase === "CAMINHO" && (bot.bot === "HIBRIDO" || perfil?.rotaEconomica)) {
     const saldoInicial = saldoInicialDaPartida(atual.configuracao);
-    const saldo = ctx.carteira.saldoCentavos - custoLance(ctx);
-    const disponivel = bot.bot === "HIBRIDO"
-      ? saldo - saldoInicial * (ajustarPerfil(ctx, perfisBots.PLANEJADOR!, economia(atual)).reserva + .05)
-      : Math.max(0, saldo - saldoInicial * perfil!.reserva);
+    const mercado = economia(atual);
+    const reserva = bot.bot === "HIBRIDO" ? ajustarPerfil(ctx, perfisBots.PLANEJADOR!, mercado).reserva + .05 : perfil!.reserva;
+    const disponivel = Math.max(0, orcamentoDeInvestimento(ctx, mercado, saldoInicial * reserva) - custoLance(ctx));
     const rota = prepararRotaEconomica(ctx, disponivel);
     if (rota) return { rota, candidatos: rota.opcoes.map((destino) => ({ acao: { tipo: "DIRECAO", caminho: [destino] } })) };
     return;

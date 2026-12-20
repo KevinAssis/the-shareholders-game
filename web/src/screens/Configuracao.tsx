@@ -4,6 +4,7 @@ import { aprovar, configurar, editarBeneficioSocial, editarProposta, iniciar, pr
 import { mensagemErro } from '../repositories/http.ts'
 import { useJogo } from '../stores/jogo.ts'
 import { CamposConfiguracaoPartida } from './CamposConfiguracaoPartida.tsx'
+import { AlertaPedagio, PreviaEconomia } from './PreviaEconomia.tsx'
 import { PrepararBots } from './Bots.tsx'
 import { useEdicaoPreJogo } from './useEdicaoPreJogo.ts'
 import type { GrupoEdicao } from '@core'
@@ -181,6 +182,8 @@ export function Configuracao({ jogo }: { jogo: Jogo }) {
     <PrepararBots quantidade={config.quantidade} key={jogo.id} jogoId={jogo.id} />
     <section>
       <h3>Configuração da partida</h3>
+      <AlertaPedagio config={config} />
+      <PreviaEconomia config={config} />
       {controle('configuracao')}
       <form onSubmit={(event) => {
         event.preventDefault()

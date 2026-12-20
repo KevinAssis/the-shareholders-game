@@ -26,7 +26,7 @@ export function consultarPartida(jogo: JogoRecord, jogador: JogadorRecord, desde
     jogadores: jogo.jogadores.map(({ id, nome, iconePeao, fotoPeao, modeloPeao, corPeao, nomeComIcone, bot, responsavelBotId, partida }) => ({
       id, nome, iconePeao, fotoPeao, modeloPeao, corPeao, nomeComIcone, bot, responsavelBotId, posicao: partida?.posicao ?? 0, jogada: partida?.jogada,
     })),
-    carteira,
+    carteira, posicaoAnterior: _anterior,
     agora: Date.now(), movimentos: jogo.movimentos,
     admissoes: jogo.admissoes,
     votacoesBots: jogo.votacoesBots,

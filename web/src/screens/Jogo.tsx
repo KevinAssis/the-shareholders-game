@@ -209,7 +209,7 @@ export function Jogo({ jogo, jogador, sessaoExpirada, aoDesistir, menu }: {
   const opcoesNaCompanhia = !!estado?.acoesDaVisita?.balcao
   const podePagarFianca = estado?.carteira.detido && valorFianca(estado.carteira.detencao) !== undefined
   const precoTitulo = estado?.acoesDaVisita?.precoTituloCentavos
-  const tituloParaComprar = precoTitulo !== undefined && (estado?.carteira.saldoCentavos ?? 0) >= precoTitulo
+  const tituloParaComprar = precoTitulo !== undefined
   const bilhetes = estado?.carteira.bilhetes
   const voo = estado && bilhetes?.length ? dadosDeVoo(estado, casas, modelos, jogador.id) : undefined
   const passagemDisponivel = voo && !voo.impedimento && bilhetes?.some((bilhete) => origemAceitaPeloBilhete(bilhete, voo.origemId))
@@ -218,7 +218,7 @@ export function Jogo({ jogo, jogador, sessaoExpirada, aoDesistir, menu }: {
   const podeAjustar = estado?.configuracao?.direitosMovimento && !turno?.ajusteMovimento && !estado.carteira.detido &&
     Object.values(estado.carteira.direitosMovimento ?? {}).some((quantidade) => quantidade > 0)
   const tipoAutomatico = estado?.caminhos && !estado.caminhos.manual && roletaAutomatica ? 'ROLETA' :
-    turno?.fase === 'DADO' && dadosAutomaticos && !opcoesNaCompanhia && !podePagarFianca && !podeAjustar &&
+    turno?.fase === 'DADO' && dadosAutomaticos && !estado?.carteira.dadosAlugados?.length && precoTitulo === undefined && !opcoesNaCompanhia && !podePagarFianca && !podeAjustar &&
       !(passagemDisponivel && bilhetes?.some(({ categoria }) => categoria === 3)) ? 'DADO' : encerrarAutomatico ? 'ENCERRAR_TURNO' : undefined
 
   useEffect(() => {

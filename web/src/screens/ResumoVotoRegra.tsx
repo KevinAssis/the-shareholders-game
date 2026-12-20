@@ -38,7 +38,7 @@ export function ResumoVotoRegra({ regra, antes, nomeTitulo }: {
       break
     }
     case 'OPCAO':
-      nome = regrasBooleanas[regra.campo]
+      nome = regrasBooleanas[regra.campo] ?? "Regra de compras anterior"
       formatar = (valor) => valor ? 'Ativada' : 'Desativada'
       break
     case 'NIVEIS_ATAQUE':

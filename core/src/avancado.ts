@@ -82,6 +82,8 @@ export interface Configuracao {
   percentualTesouroPorBeneficio?: number;
   indiceComReservas?: boolean;
   comprarComDividas?: boolean;
+  financiarAcimaDoCaixa?: boolean;
+  ajusteJurosPercentual?: number;
   janelaBonusInicio?: number;
   carenciaJurosAntigos?: number;
   adicionalJurosAntigos?: number;
@@ -131,7 +133,7 @@ export const configuracaoPadrao: Configuracao = {
   tarifaMaisUmCentavos: 1_500, tarifaMenosUmCentavos: 1_500,
   contratosOperacao: false, acompanharTitulos: false, liquidarObrasPorCusto: false, beneficioComArrecadacao: false,
   saldoInicialTesouroSocialCentavos: 0, percentualTesouroPorBeneficio: 5,
-  indiceComReservas: false, comprarComDividas: true, janelaBonusInicio: 0,
+  indiceComReservas: false, comprarComDividas: true, financiarAcimaDoCaixa: false, ajusteJurosPercentual: 0, janelaBonusInicio: 0,
   carenciaJurosAntigos: 3, adicionalJurosAntigos: 0, tetoJurosAntigos: 3,
   intervaloJurosSazonais: 0, adicionalJurosSazonais: 2,
 };
@@ -236,6 +238,7 @@ export interface Turno {
   dados?: [number, number];
   restantes?: number;
   ajusteMovimento?: DireitoMovimento;
+  ajustesDeclarados?: DireitoMovimento[];
   facesDoAjuste?: number;
   anterior?: number;
   visitaAnterior?: { jogadorId: number; tituloId: number };

@@ -1,7 +1,7 @@
 import { limiteValorCentavos, saldoInicialDaPartida, turnosDeDetencao, valorFianca, type Carteira } from "@core";
 import { extrato } from "../partida/carteira.ts";
 import { exigir, type ContextoPartida } from "../partida/estado.ts";
-import { economia } from "./economia.ts";
+import { arrecadarNoTesouroSocial, economia } from "./economia.ts";
 
 export function deter(carteira: Carteira): void {
   carteira.detido = true;
@@ -33,6 +33,7 @@ export function pagarFianca(ctx: ContextoPartida): void {
   exigir(carteira.detido && valor !== undefined, "a fiança está disponível a partir do segundo turno de detenção");
   exigir(carteira.saldoCentavos >= valor, "saldo insuficiente para pagar a fiança");
   carteira.saldoCentavos -= valor;
+  arrecadarNoTesouroSocial(ctx.jogo, valor);
   extrato(carteira, { tipo: "TRANSFERENCIA", data: ctx.agora, valorCentavos: valor, contraparte: null, motivo: "Fiança" });
   liberar(carteira);
 }

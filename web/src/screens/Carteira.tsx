@@ -39,6 +39,7 @@ export function Carteira({ estado, titulos, bases, meuId, travado, executar }: {
 
   return <section className="painel carteira">
     <h2>Carteira</h2>
+    {estado.turno && <p>Dados normais · D{estado.carteira.dado}. Pares alugados · {estado.carteira.dadosAlugados?.length ? estado.carteira.dadosAlugados.map(faces => `D${faces}`).join(', ') : 'nenhum'}. Escolha qual usar antes de lançar.</p>}
     {estado.configuracao?.direitosMovimento && <p>Direitos de movimento · {direitos?.MAIS_UM ?? 0} de {direitosMovimento.MAIS_UM}
       {' · '}{direitos?.MENOS_UM ?? 0} de {direitosMovimento.MENOS_UM}. Declare antes de lançar. Depois escolha usar ou descartar o direito.</p>}
     <div className="saldo"><span>Saldo em caixa</span><strong title={dinheiroCompleto(estado.carteira.saldoCentavos)}>{dinheiro(estado.carteira.saldoCentavos)}</strong></div>

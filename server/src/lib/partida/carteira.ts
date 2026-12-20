@@ -1,5 +1,5 @@
 import { pagarAlugueisVinculados } from "../avancado/historicoTitulos.ts";
-import { economia, saldoDoTesouroSocial, taxaImposto } from "../avancado/economia.ts";
+import { arrecadarNoTesouroSocial, economia, taxaImposto } from "../avancado/economia.ts";
 import { adicionalPorIdadeDaDivida, configuracaoPadrao, type Divida, limiteValorCentavos as LIMITE, periodosJuros, type Carteira, type Economia, type ExtratoItem, type PeriodicidadeJuros,
   type Titulo, type TransacaoTributavel } from "@core";
 import type { JogoRecord } from "../../types.ts";
@@ -70,13 +70,18 @@ export function comJurosPendentes(jogo: JogoRecord, agora: number): JogoRecord {
 
 export function saldoDisponivel({ jogo, carteira, agora }: ContextoPartida): number {
   const pendentes = jogo.configuracao?.periodicidadeJuros === "MINUTO" &&
-    carteira.dividas.some((divida) => minutosPendentes(divida.atualizadoEm, agora) > 0);
-  const atualizada = pendentes ? { ...carteira, dividas: carteira.dividas.map((divida) => ({ ...divida })), extrato: [] } : carteira;
+    carteira.dividas.some(divida => minutosPendentes(divida.atualizadoEm, agora) > 0);
+  const atualizada = pendentes ? { ...carteira, dividas: carteira.dividas.map(divida => ({ ...divida })), extrato: [] } : carteira;
   if (pendentes) jurosPorMinuto(jogo, atualizada, agora);
-  if (jogo.configuracao?.comprarComDividas ?? configuracaoPadrao.comprarComDividas) return atualizada.saldoCentavos;
-  // Novas compras respeitam os compromissos já assumidos, embora o caixa só mude no pagamento.
+  if (jogo.configuracao?.financiarAcimaDoCaixa || (jogo.configuracao?.comprarComDividas ?? configuracaoPadrao.comprarComDividas)) {
+    return atualizada.saldoCentavos;
+  }
   return atualizada.dividas.reduce((saldo, divida) => divida.jurosEmprestimoPercentual === undefined
     ? saldo - (divida.naoReservadoCentavos ?? 0) : saldo, atualizada.saldoCentavos);
+}
+
+export function podeFinanciarCompra(ctx: ContextoPartida, valor: number): boolean {
+  return valor === 0 || !!ctx.jogo.configuracao?.financiarAcimaDoCaixa || valor <= saldoDisponivel(ctx);
 }
 
 export function dividaDaCobranca(ctx: ContextoPartida, credorId: number | null): Divida | undefined {
@@ -91,10 +96,13 @@ function debitar(ctx: ContextoPartida, credorId: number | null, valor: number, m
   if (divida) {
     divida.valorCentavos += valor;
     divida.naoReservadoCentavos = (divida.naoReservadoCentavos ?? 0) + valor;
-    if (imposto) divida.impostosCentavos = (divida.impostosCentavos ?? 0) + valor;
+    if (imposto) {
+      divida.impostosCentavos = (divida.impostosCentavos ?? 0) + valor;
+      divida.impostosNaoArrecadadosCentavos = (divida.impostosNaoArrecadadosCentavos ?? 0) + valor;
+    }
   } else {
     ctx.carteira.dividas.push({ credorId, valorCentavos: valor, atualizadoEm: ctx.agora, naoReservadoCentavos: valor,
-      impostosCentavos: imposto ? valor : undefined,
+      impostosCentavos: imposto ? valor : undefined, impostosNaoArrecadadosCentavos: imposto ? valor : undefined,
       rodadaOrigem: ctx.jogo.configuracao?.adicionalJurosAntigos ? ctx.jogo.turno?.rodada : undefined });
   }
   extrato(ctx.carteira, { tipo: imposto ? "IMPOSTO" : "COBRANCA", data: ctx.agora,
@@ -117,17 +125,20 @@ export function tributo(ctx: ContextoPartida, valor: number, motivo: string): vo
   if (!valor) return;
   jurosPorMinuto(ctx.jogo, ctx.carteira, ctx.agora);
   debitar(ctx, null, valor, `Imposto · ${motivo}`, true);
-  const caixa = saldoDoTesouroSocial(ctx.jogo);
-  if (caixa !== undefined) {
-    ctx.jogo.tesouroSocial = caixa + valor;
-    delete ctx.jogo.tributosDaRodada;
-  }
+
 }
 
 export function creditar(ctx: ContextoPartida, valor: number, motivo: string, contraparte: number | null = null): void {
   if (!valor) return;
   ctx.carteira.saldoCentavos += valor;
   extrato(ctx.carteira, { tipo: "CREDITO", data: ctx.agora, contraparte, valorCentavos: valor, motivo });
+}
+
+// Nos registros antigos, o imposto podia entrar no caixa social na cobrança.
+// A parcela marcada como pendente e o restante dos pagamentos ao banco entram na quitação.
+export function valorArrecadavelDoBanco(divida: Divida, pagamento: number): number {
+  const antigos = Math.max(0, (divida.impostosCentavos ?? 0) - (divida.impostosNaoArrecadadosCentavos ?? 0));
+  return pagamento - (antigos - Math.round(antigos * (divida.valorCentavos - pagamento) / divida.valorCentavos));
 }
 
 export function pagar(ctx: ContextoPartida, credorId: number | null, valor: number, priorizarTaxa?: number | null, priorizarRodada?: number): void {
@@ -158,16 +169,24 @@ export function pagar(ctx: ContextoPartida, credorId: number | null, valor: numb
   const adicional = valor - saldoReservado;
   exigir(!adicional || ctx.carteira.saldoCentavos >= adicional, "saldo insuficiente para o valor adicional");
   ctx.carteira.saldoCentavos -= adicional;
+  let arrecadado = credorId === null ? restante : 0;
   for (const { divida, quantia, reservado } of pagamentos) {
     const total = divida.valorCentavos;
     pagarAlugueisVinculados(ctx, divida, quantia);
+    if (credorId === null) arrecadado += valorArrecadavelDoBanco(divida, quantia);
     divida.valorCentavos -= quantia;
     divida.naoReservadoCentavos = (divida.naoReservadoCentavos ?? 0) - (quantia - reservado);
     divida.jurosFracao = (divida.jurosFracao ?? 0) * divida.valorCentavos / total;
     divida.jurosCentavos = Math.round((divida.jurosCentavos ?? 0) * divida.valorCentavos / total);
-    divida.impostosCentavos = Math.round((divida.impostosCentavos ?? 0) * divida.valorCentavos / total);
+    const impostoPendente = divida.impostosNaoArrecadadosCentavos ?? 0;
+    const impostoAntigo = (divida.impostosCentavos ?? 0) - impostoPendente;
+    const proporcaoRestante = divida.valorCentavos / total;
+    const pendenteRestante = Math.round(impostoPendente * proporcaoRestante);
+    if (impostoPendente) divida.impostosNaoArrecadadosCentavos = pendenteRestante;
+    divida.impostosCentavos = Math.round(impostoAntigo * proporcaoRestante) + pendenteRestante;
     if (!divida.valorCentavos) ctx.carteira.dividas.splice(ctx.carteira.dividas.indexOf(divida), 1);
   }
+  arrecadarNoTesouroSocial(ctx.jogo, arrecadado);
   extrato(ctx.carteira, { tipo: "TRANSFERENCIA", data: ctx.agora, contraparte: credorId,
     valorCentavos: valor, saldoDebitadoCentavos: adicional, motivo: "Transferência" });
   if (credor) {

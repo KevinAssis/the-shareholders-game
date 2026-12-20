@@ -1,12 +1,12 @@
 import { duracaoTroca } from "@core";
 import { saldoInicialDaPartida, valorLiquidacaoPeloCusto, type MudancaRegra, type Patrimonio, type Voto } from "@core";
 import type { JogoRecord } from "../../types.ts";
-import { creditar, extrato, aplicarJurosDaPartida, jurosPorMinuto } from "../partida/carteira.ts";
+import { creditar, extrato, aplicarJurosDaPartida, jurosPorMinuto, valorArrecadavelDoBanco } from "../partida/carteira.ts";
 import { exigir, jogoDoJogador, type ContextoPartida } from "../partida/estado.ts";
 import { pagarAlugueisVinculados, registrarVenda } from "./historicoTitulos.ts";
-import { cotas, economia, FRACOES, patrimonioTitulo } from "./economia.ts";
+import { arrecadarNoTesouroSocial, cotas, economia, FRACOES, patrimonioTitulo } from "./economia.ts";
 import { aplicarMultas } from "./antimonopolio.ts";
-import { proximoRegistro } from "./mercado.ts";
+import { lembrarExpiracao, proximoRegistro } from "./mercado.ts";
 import { novoTurno } from "./prazo.ts";
 import { turnoDe } from "./movimento.ts";
 import { acoesDaVisita } from "./visita.ts";
@@ -77,8 +77,11 @@ export function avancarTurno(ctx: ContextoPartida, jogadorId: number, fimDaRodad
     const mediaAnterior = ctx.jogo.mediaAnterior ?? saldoInicial;
     ctx.jogo.inflacao = 100 * (media - mediaAnterior) / Math.max(1, saldoInicial * .01, Math.abs(mediaAnterior));
     ctx.jogo.mediaAnterior = media;
-    if (ctx.jogo.ordens) ctx.jogo.ordens = ctx.jogo.ordens.filter(o =>
-      !o.troca || turno.rodada + 1 - o.rodadaPublicacao! < duracaoTroca);
+    if (ctx.jogo.ordens) ctx.jogo.ordens = ctx.jogo.ordens.filter(o => {
+      if (!o.troca || turno.rodada + 1 - o.rodadaPublicacao! < duracaoTroca) return true;
+      lembrarExpiracao(ctx, o);
+      return false;
+    });
     aplicarMultas(ctx, turno.rodada);
     fecharLeilao(ctx);
     abrirOlimpiadas(ctx.jogo, turno.rodada + 1, ctx);
@@ -113,11 +116,20 @@ export function liquidar(ctx: ContextoPartida): void {
     titulo.defesas = 0;
     titulo.defesasPorNivel = undefined;
   }
+  const pagamentosBanco = new Map<number, { total: number; reservados: number; livres: number; legado: number }>();
   for (const jogador of ctx.jogo.jogadores) {
     const carteira = jogoDoJogador(jogador);
     for (const divida of carteira.dividas) {
       carteira.saldoCentavos -= divida.naoReservadoCentavos ?? 0;
-      if (divida.credorId !== null) {
+      if (divida.credorId === null) {
+        const pagamento = pagamentosBanco.get(jogador.id) ?? { total: 0, reservados: 0, livres: 0, legado: 0 };
+        const naoReservado = divida.naoReservadoCentavos ?? 0;
+        pagamento.total += divida.valorCentavos;
+        pagamento.reservados += divida.valorCentavos - naoReservado;
+        pagamento.livres += naoReservado;
+        pagamento.legado += divida.valorCentavos - valorArrecadavelDoBanco(divida, divida.valorCentavos);
+        pagamentosBanco.set(jogador.id, pagamento);
+      } else {
         pagarAlugueisVinculados(ctx, divida, divida.valorCentavos);
         creditar(contextoPara(ctx, divida.credorId), divida.valorCentavos, "Dívida recebida na liquidação", jogador.id);
       }
@@ -126,6 +138,13 @@ export function liquidar(ctx: ContextoPartida): void {
         valorCentavos: divida.valorCentavos, motivo: "Quitação na liquidação" });
     }
     carteira.dividas = [];
+  }
+  for (const jogador of ctx.jogo.jogadores) {
+    const pagamento = pagamentosBanco.get(jogador.id);
+    if (!pagamento) continue;
+    const recebido = pagamento.reservados + Math.min(pagamento.livres,
+      Math.max(0, jogoDoJogador(jogador).saldoCentavos + pagamento.livres));
+    arrecadarNoTesouroSocial(ctx.jogo, recebido - Math.round(recebido * pagamento.legado / pagamento.total));
   }
   ctx.jogo.placar = patrimonios(ctx.jogo).map((item) => ({
     ...item, nome: ctx.jogo.jogadores.find((jogador) => jogador.id === item.jogadorId)!.nome,

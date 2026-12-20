@@ -139,7 +139,7 @@ export function validarConfiguracao(entrada: unknown, jogadores: number): Config
   exigir(typeof dados.minimoPorCompanhia === "boolean", "seleção de companhias inválida");
   exigir(typeof dados.bloquearCasasDoBancoPorCompanhia === "boolean", "bloqueio de casas do banco inválido");
   const opcionais = ["direitosMovimento", "contratosOperacao", "acompanharTitulos", "liquidarObrasPorCusto",
-    "candidaturaOlimpiadas", "beneficioComArrecadacao", "indiceComReservas", "comprarComDividas"] as const;
+    "candidaturaOlimpiadas", "beneficioComArrecadacao", "indiceComReservas", "comprarComDividas", "financiarAcimaDoCaixa"] as const;
   for (const campo of opcionais) exigir(typeof dados[campo] === "boolean", `opção inválida: ${campo}`);
   exigir(["IGNORAR", "BLOQUEAR", "EQUIVALENCIA"].includes(dados.regraNiveisAtaque!), "regra de níveis de ataque inválida");
   exigir(typeof dados.ataqueSuperiorMultiplo === "boolean", "opção de ataque superior inválida");
@@ -187,8 +187,9 @@ export function validarConfiguracao(entrada: unknown, jogadores: number): Config
     direitosMovimento: dados.direitosMovimento, contratosOperacao: dados.contratosOperacao,
     acompanharTitulos: dados.acompanharTitulos, liquidarObrasPorCusto: dados.liquidarObrasPorCusto,
     candidaturaOlimpiadas: dados.candidaturaOlimpiadas, beneficioComArrecadacao: dados.beneficioComArrecadacao,
-    indiceComReservas: dados.indiceComReservas,
-    comprarComDividas: dados.comprarComDividas,
+    indiceComReservas: dados.indiceComReservas, comprarComDividas: dados.comprarComDividas,
+    financiarAcimaDoCaixa: dados.financiarAcimaDoCaixa,
+    ajusteJurosPercentual: numero(dados.ajusteJurosPercentual ?? 0, -20, 20, "ajuste dos juros correntes"),
     saldoInicialTesouroSocialCentavos: numero(dados.saldoInicialTesouroSocialCentavos, 0, limiteValorCentavos, "saldo inicial do caixa social", true),
     percentualTesouroPorBeneficio: numero(dados.percentualTesouroPorBeneficio, 0, 100, "percentual do caixa por benefício"),
     janelaBonusInicio: numero(dados.janelaBonusInicio, 0, 30, "janela do bônus de Início", true),

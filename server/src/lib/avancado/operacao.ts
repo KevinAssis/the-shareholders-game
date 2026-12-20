@@ -1,5 +1,5 @@
 import { companhiasComCompraDireta, type AcaoPartida, type Titulo } from "@core";
-import { creditar, extrato, saldoDisponivel, tributo, valorValido } from "../partida/carteira.ts";
+import { creditar, extrato, podeFinanciarCompra, saldoDisponivel, tributo, valorValido } from "../partida/carteira.ts";
 import { exigir, subtipo, tituloPorId, type ContextoPartida } from "../partida/estado.ts";
 import { taxaImposto } from "./economia.ts";
 import { contextoPara } from "./transacoes.ts";
@@ -37,7 +37,7 @@ export function responderOperacao(ctx: ContextoPartida, contratoId: number, acei
   exigir(titulo.jogadorId === contrato.donoId && titulo.operadorId === undefined, "o controle da companhia mudou");
   const valor = contrato.valorCentavos;
   const imposto = Math.round(valor * taxaImposto(jogo, "OPERACAO", titulo));
-  exigir(valor + imposto <= saldoDisponivel(ctx), "saldo insuficiente para o contrato e o imposto");
+  exigir(valor <= saldoDisponivel(ctx) && podeFinanciarCompra(ctx, valor + imposto), "saldo insuficiente para o contrato e o imposto");
   if (valor) {
     ctx.carteira.saldoCentavos -= valor;
     extrato(ctx.carteira, { tipo: "TRANSFERENCIA", data: ctx.agora, contraparte: contrato.donoId,

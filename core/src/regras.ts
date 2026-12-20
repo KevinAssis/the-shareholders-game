@@ -32,6 +32,7 @@ export function calcularAluguel(valorCentavos: number, peso: number, config?: Pi
 export function beneficioSocialDoTitulo(titulo: Pick<Titulo, "taxaCentavos" | "repasse" | "jogadorId">, indice: number, saldoTesouro?: number, percentualTesouro = 5) {
   const base = titulo.taxaCentavos ?? beneficioSocialPadrao.valorCentavos;
   const total = saldoTesouro === undefined ? Math.round(base * indice) : Math.min(saldoTesouro,
+    Math.floor(saldoTesouro * (percentualTesouro / 100)),
     Math.round(saldoTesouro * (percentualTesouro / 100) * Math.min(1, base / beneficioSocialPadrao.valorCentavos)));
   const repasse = titulo.jogadorId === null ? 0 : titulo.repasse ?? beneficioSocialPadrao.repasse;
   const cotistasCentavos = Math.round(total * repasse);
@@ -70,6 +71,7 @@ export const regrasBooleanas = {
   beneficioComArrecadacao: "Financiar benefícios com o caixa social",
   indiceComReservas: "Incluir reservas no índice de preços",
   comprarComDividas: "Permitir compras com dívidas",
+  financiarAcimaDoCaixa: "Financiar compras acima do caixa",
   ataqueSuperiorMultiplo: "Permitir remover várias defesas com um ataque",
 } as const;
 export type CampoRegraBooleana = keyof typeof regrasBooleanas;
@@ -86,11 +88,12 @@ export const regrasNumericas = {
   segundosPorTurno: { nome: "Tempo por turno", minimo: 0, maximo: 604_800, unidade: "segundos" },
   cotasParaBalcao: { nome: "Cotas para comprar no balcão à distância", minimo: 0, maximo: 1_000, unidade: "cotas" },
   fatorNiveisAtaque: { nome: "Multiplicador entre níveis de combate", minimo: 2, maximo: 4, unidade: "vezes" },
-  percentualTesouroPorBeneficio: { nome: "Parcela do caixa por benefício", minimo: 0, maximo: 100, unidade: "%" },
+  percentualTesouroPorBeneficio: { nome: "Limite do caixa por passagem", minimo: 0, maximo: 100, unidade: "%" },
   janelaBonusInicio: { nome: "Janela de ajuste do bônus de Início", minimo: 0, maximo: 30, unidade: "rodadas" },
   carenciaJurosAntigos: { nome: "Carência dos juros por idade da dívida", minimo: 0, maximo: 100_000, unidade: "rodadas" },
   adicionalJurosAntigos: { nome: "Adicional por idade da dívida", minimo: 0, maximo: 20, unidade: "%" },
   tetoJurosAntigos: { nome: "Teto do adicional por idade da dívida", minimo: 0, maximo: 20, unidade: "%" },
+  ajusteJurosPercentual: { nome: "Ajuste dos juros correntes", minimo: -20, maximo: 20, unidade: "%" },
   metaInflacao: { nome: "Meta de inflação por rodada", minimo: -100, maximo: undefined, unidade: "%" },
   limiteInflacao: { nome: "Limite de inflação", minimo: 0, maximo: undefined, unidade: "%" },
   monopolio: { nome: "Limite antimonopólio por companhia", minimo: 0, maximo: 100, unidade: "%" },

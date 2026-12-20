@@ -1,5 +1,7 @@
+import { custoDoFinanciamento } from "./adaptacaoBot.ts";
 import { precoServicoCompanhia, saldoInicialDaPartida, adicionalConstrucao, bloqueiaCasasDoBancoPorCompanhia, cotasDoTitulo, cotasPorTitulo, niveisCasas, escolherBalcao,
   servicosDeCompanhia, valorLiquidacaoPeloCusto, type Economia, type AcaoPartida } from "@core";
+import { saldoDisponivel } from "../partida/carteira.ts";
 import { registrarCustoObra } from "./historicoTitulos.ts";
 import { alterarCasas } from "../construcoes.ts";
 import { aluguel, bonusCor, corrigir, patrimonioTitulo, taxaImposto } from "./economia.ts";
@@ -93,7 +95,7 @@ function projetarObras(ctx: ContextoPartida, mercado: Economia, disponivel: numb
   if (jogo.votos?.some(v => v.tipo === "LIQUIDAR" && v.situacao === "ABERTO")) horizonte = 1;
   const rodada = jogo.turno!.rodada;
   const rivais = jogo.jogadores.filter(({ id }) => id !== jogador.id);
-  const caixaRival = rivais.reduce((soma, item) => soma + Math.max(0, item.partida?.saldoCentavos ?? 0), 0) / Math.max(1, rivais.length);
+  const caixaRival = rivais.reduce((soma, item) => soma + Math.max(0, item.partida ? saldoDisponivel({ ...ctx, jogador: item, carteira: item.partida }) : 0), 0) / Math.max(1, rivais.length);
   const baseVisitas = rivais.length / jogo.titulos.length;
   const fornecedores = bruto ? niveisCasas.map(nivel => ({ nivel, tarifa: 0, imposto: 0, fornecedora: undefined, balcao: false })) : orcamentosConstrucao(ctx);
   const proximasChegadas = preverChegadas && disponivel > 0 && jogo.titulos.some((titulo) => titulo.jogadorId === jogador.id && geografico(titulo))
@@ -139,7 +141,7 @@ function projetarObras(ctx: ContextoPartida, mercado: Economia, disponivel: numb
           : patrimonioTitulo(projetado, mercado) - patrimonioTitulo(titulo, mercado);
         // Quando a renda já atingiu o limite cobrável, revenda só ajuda se houver perspectiva de liquidação.
         if (aluguelNovo <= aluguelAtual && horizonte > 1 && aluguelAtual >= caixaRival) continue;
-        const beneficio = participacao * (receita + revenda) - (bruto ? 0 : custo * multiplicadorCusto);
+        const beneficio = participacao * (receita + revenda) - (bruto ? 0 : custo * multiplicadorCusto + custoDoFinanciamento(ctx, mercado, custo, horizonte));
         if (beneficio > 0) obras.push({ beneficio, acao: { tipo: "CONSTRUIR", tituloId: titulo.id, nivel,
           ...(quantidade > 1 ? { quantidade } : {}) } });
       }

@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 import { indiceCasa, limiteValorCentavos, percurso, pesoCasas, valorCobertoPeloSeguro, type Jogada, type Titulo } from "@core";
 import { pagarBeneficioSocial } from "./beneficios.ts";
-import { cobrar } from "./carteira.ts";
+import { cobrar, podeFinanciarCompra } from "./carteira.ts";
 import { exigir, geografico, jogoDoJogador, subtipo, tituloPorId, type ContextoPartida } from "./estado.ts";
 
 export function tituloNaPosicao(ctx: ContextoPartida, posicao: number): Titulo {
@@ -52,16 +52,19 @@ function mover(ctx: ContextoPartida, tipo: Jogada["tipo"], percurso: number[], r
   partida.roletaDisponivel = tipo === "DADO";
 }
 
-export function lancarDado(ctx: ContextoPartida): void {
+export function lancarDado(ctx: ContextoPartida, dadoAlugado?: number): void {
   const partida = jogoDoJogador(ctx.jogador);
+  exigir(dadoAlugado === undefined || (Number.isInteger(dadoAlugado) && dadoAlugado >= -1 &&
+    (dadoAlugado === -1 || dadoAlugado < (partida.dadosAlugados?.length ?? 0))), "dado selecionado indisponível");
   if (partida.detido) {
     partida.detido = false;
     mover(ctx, "DETENCAO", []);
     return;
   }
-  const faces = partida.dado;
+  const alugado = dadoAlugado === undefined || dadoAlugado === -1 ? undefined : partida.dadosAlugados?.splice(dadoAlugado, 1)[0];
+  const faces = alugado ?? partida.dado;
   const resultado = randomInt(1, faces + 1);
-  partida.dado = 6;
+  if (alugado === undefined) partida.dado = 6;
   const percurso = Array.from({ length: resultado }, (_, i) => (partida.posicao + i + 1) % ctx.jogo.titulos.length);
   mover(ctx, "DADO", percurso, resultado, faces);
 }
@@ -79,7 +82,7 @@ export function voar(ctx: ContextoPartida, tituloId: number): void {
   const destino = tituloPorId(ctx.jogo, tituloId);
   exigir(!ctx.carteira.ofertasUsadas && !ctx.carteira.detido && subtipo(origem) === "AVIACAO" &&
     subtipo(destino) === "AVIACAO" && origem.id !== destino.id, "o voo precisa ligar dois aeroportos");
-  exigir(origem.jogadorId === ctx.jogador.id || ctx.carteira.saldoCentavos >= 2_500, "saldo insuficiente para o voo");
+  exigir(origem.jogadorId === ctx.jogador.id || podeFinanciarCompra(ctx, 2_500), "saldo insuficiente para o voo");
   cobrar(ctx, origem.jogadorId, 2_500);
   const posicao = indiceCasa(destino.posX, destino.posY);
   mover(ctx, "VOO", [posicao]);

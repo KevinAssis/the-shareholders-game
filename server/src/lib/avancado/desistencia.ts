@@ -20,7 +20,7 @@ function repartir(total: number, jogadores: JogadorRecord[], inicio: number,
   }
 }
 
-const componentes = ["naoReservadoCentavos", "jurosCentavos", "impostosCentavos", "jurosFracao"] as const;
+const componentes = ["naoReservadoCentavos", "jurosCentavos", "impostosCentavos", "impostosNaoArrecadadosCentavos", "jurosFracao"] as const;
 
 function transferirDivida(ctx: ContextoPartida, credorId: number | null, parcela: Divida): void {
   if (ctx.jogador.id === credorId) {

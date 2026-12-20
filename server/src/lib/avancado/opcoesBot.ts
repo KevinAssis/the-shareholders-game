@@ -2,6 +2,8 @@ import { tiposAcoesHibrido as tipos } from "@core";
 import { companhiasComCompraDireta, cotasDoTitulo, limiteValorCentavos, niveisCasas, saldoInicialDaPartida, valorFianca, type AcaoPartida, type Titulo } from "@core";
 import { catalogo } from "../catalogo.ts";
 import { rodadaParaCandidatura } from "./olimpiadas.ts";
+import { limitePagamentoBot } from "./adaptacaoBot.ts";
+import { orcamentoDeInvestimento } from "./adaptacaoBot.ts";
 import { saldoDisponivel } from "../partida/carteira.ts";
 import { geografico, subtipo, type ContextoPartida } from "../partida/estado.ts";
 import { economia, patrimonioTitulo, taxaImposto } from "./economia.ts";
@@ -35,10 +37,12 @@ export function opcoes(ctx: ContextoPartida, economicas: boolean, foraDoTurno = 
   const dado = !foraDoTurno && turno.fase === "DADO";
   const lista: Opcao[] = [{ acao: { tipo: foraDoTurno ? "PASSAR_JANELA" : dado ? "DADO" : "ENCERRAR_TURNO" } }];
   if (!economicas) return lista;
-  const saldo = saldoDisponivel(ctx);
+  const caixa = saldoDisponivel(ctx);
+  const mercado = economia(jogo);
+  const saldo = orcamentoDeInvestimento(ctx, mercado, 0);
   if (dado && carteira.detido) {
     const fianca = valorFianca(carteira.detencao);
-    if (fianca !== undefined && fianca <= saldo) lista.push({ acao: { tipo: "PAGAR_FIANCA" }, preco: fianca });
+    if (fianca !== undefined && fianca <= caixa) lista.push({ acao: { tipo: "PAGAR_FIANCA" }, preco: fianca });
     return lista;
   }
   for (const [i, produto] of (["MAIS_UM", "MENOS_UM"] as const).entries()) {
@@ -72,7 +76,6 @@ export function opcoes(ctx: ContextoPartida, economicas: boolean, foraDoTurno = 
   if (visita?.precoTituloCentavos !== undefined && visita.precoTituloCentavos <= saldo) {
     lista.push({ acao: { tipo: "COMPRAR_TITULO", tituloId: visita.tituloId }, alvo: local, preco: visita.precoTituloCentavos });
   }
-  const mercado = economia(jogo);
   const orcamentos = obrasEmLote ? orcamentosConstrucao(ctx) : [];
   const titulos = new Map(jogo.titulos.map((titulo) => [titulo.id, titulo]));
   const leilao = jogo.leilao;
@@ -179,7 +182,7 @@ export function opcoes(ctx: ContextoPartida, economicas: boolean, foraDoTurno = 
     for (const lado of ["COMPRA", "VENDA"] as const) {
       if (minhas.some((ordem) => ordem.produto === "EMPRESTIMO" && ordem.lado === lado)) continue;
       const principal = Math.min(limiteValorCentavos, Math.round(exercicio / 5));
-      if (lado === "VENDA" && saldo < principal) continue;
+      if (lado === "VENDA" && caixa < principal) continue;
       for (const jurosEmprestimoPercentual of [1, 5]) lista.push({
         acao: { tipo: "ORDEM", oferta: { produto: "EMPRESTIMO", lado, precoCentavos: 0,
           quantidade: 1, adicional: principal, jurosEmprestimoPercentual } },
@@ -188,8 +191,7 @@ export function opcoes(ctx: ContextoPartida, economicas: boolean, foraDoTurno = 
     }
   }
   for (const divida of carteira.dividas) {
-    const limite = Math.min(limiteValorCentavos, divida.valorCentavos,
-      Math.max(0, saldo) + divida.valorCentavos - (divida.naoReservadoCentavos ?? 0));
+    const limite = limitePagamentoBot(divida, carteira.saldoCentavos, caixa);
     if (limite < 1) continue;
     lista.push({ acao: { tipo: "PAGAR", credorId: divida.credorId, valorCentavos: Math.floor(limite),
       priorizarTaxa: divida.jurosEmprestimoPercentual ?? null, priorizarRodada: divida.rodadaOrigem },
@@ -228,8 +230,8 @@ export function descrever(ctx: ContextoPartida, lista: readonly Opcao[], vizinho
 
 export function opcoesHibridas(ctx: ContextoPartida, lista: Opcao[],
   { rotaEconomica, opcoesEmLote, variasOpcoes, reservado = 0, reserva = .15, horizonte }: { rotaEconomica: boolean; opcoesEmLote: boolean; variasOpcoes: boolean; reservado?: number; reserva?: number; horizonte?: number }): Opcao[] {
-  const { jogo, carteira } = ctx;
-  const caixa = carteira.saldoCentavos - reservado - reserva * saldoInicialDaPartida(jogo.configuracao);
+  const { jogo } = ctx;
+  const caixa = Math.max(0, orcamentoDeInvestimento(ctx, economia(jogo), reserva * saldoInicialDaPartida(jogo.configuracao)) - reservado);
   if (rotaEconomica && jogo.turno?.fase === "CAMINHO") return [{ acao: rotaPorValorEsperado(ctx, caixa) }];
   if (!lista.some(({ acao }) => acao.tipo === "CONSTRUIR")) return lista;
 

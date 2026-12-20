@@ -1,5 +1,5 @@
 import { adicionalConstrucao, bloqueiaCasasDoBancoPorCompanhia, contagemCasas, simularAtaque, ehNivelCasa, escolherBalcao, servicosDeCompanhia, type AcaoPartida } from "@core";
-import { cobrar, pagar, saldoDisponivel, valorValido } from "../partida/carteira.ts";
+import { cobrar, pagar, podeFinanciarCompra, valorValido } from "../partida/carteira.ts";
 import { alterarCasas, validarAumentoCasas } from "../construcoes.ts";
 import { exigir, geografico, jogoDoJogador, subtipo, tituloPorId, type ContextoPartida } from "../partida/estado.ts";
 import { responderSeguro } from "../partida/seguro.ts";
@@ -22,11 +22,11 @@ export function executarAvancado(ctx: ContextoPartida, acao: AcaoPartida): void 
   const aqui = ctx.jogo.titulos[partida.posicao];
   const mercado = economia(ctx.jogo);
   switch (acao?.tipo) {
-    case "DADO": return rolar(ctx);
+    case "DADO": return rolar(ctx, undefined, undefined, acao.dadoAlugado);
     case "DADO_AJUSTADO":
       exigir(acao.produto === "MAIS_UM" || acao.produto === "MENOS_UM", "direito de movimento inválido");
-      return rolar(ctx, undefined, acao.produto);
-    case "DECIDIR_AJUSTE": return decidirAjuste(ctx, acao.usar);
+      return rolar(ctx, undefined, acao.produtos ?? acao.produto, acao.dadoAlugado);
+    case "DECIDIR_AJUSTE": return decidirAjuste(ctx, acao.usar, acao.ajuste);
     case "COMPRAR_DIREITO_BALCAO": return comprarDireitoNoBalcao(ctx, acao.companhiaId, acao.produto);
     case "PAGAR_FIANCA": {
       const turno = turnoDe(ctx, "DADO");
@@ -62,7 +62,8 @@ export function executarAvancado(ctx: ContextoPartida, acao: AcaoPartida): void 
       const visita = acoesDaVisita(ctx);
       const valor = visita?.precoTituloCentavos;
       exigir(valor !== undefined && (acao.tituloId === undefined || acao.tituloId === aqui.id), "título indisponível");
-      exigir(saldoDisponivel(ctx) >= valor, "saldo insuficiente");
+      exigir(valorValido(valor), "preço do título inválido");
+      exigir(podeFinanciarCompra(ctx, valor), "saldo insuficiente");
       cobrar(ctx, null, valor, "Compra de título", "COMPRA_TITULO", aqui);
       aqui.jogadorId = ctx.jogador.id;
       aqui.cotas = { [ctx.jogador.id]: FRACOES };

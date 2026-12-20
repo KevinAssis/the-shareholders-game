@@ -23,16 +23,19 @@ export function AjudaCalculos({ config }: { config: Configuracao }) {
     <AjudaPrecos config={config} />
     <details><summary>Inflação e juros</summary>
       <p>Ao fim da rodada, o jogo divide a variação do saldo médio pelo valor absoluto da média anterior. O divisor tem piso de 1% do saldo inicial, com mínimo de um centavo. O jogo multiplica o resultado por 100 para obter a inflação em porcentagem.</p>
-      <p>A meta e o limite de inflação aceitam valores acima de 100%. Para elevar a meta acima do limite atual durante a partida, aprove primeiro um novo limite.</p>
+      <p>A inflação mede o caixa em circulação. O bônus do Início põe dinheiro em circulação. Uma compra a prazo gera dívida sem creditar caixa. A quitação ao banco retira dinheiro de circulação. Empréstimos entre jogadores transferem o principal do credor ao devedor.</p>
+      <p>Os juros e os impostos adaptativos respondem à inflação. Uma alíquota fixa substitui o imposto adaptativo na operação correspondente. Juros acumulados aumentam a dívida e afetam o patrimônio, mesmo quando o caixa e a inflação medidos variam pouco.</p>
+      <p>A meta e o limite de inflação aceitam valores acima de 100%. Ao elevar a meta acima do limite atual, o limite sobe junto. Você pode definir um limite maior para acionar a correção extra só mais tarde.</p>
       <p>Os juros por período partem de 0,25%. Somam 0,05 ponto percentual por ponto de diferença entre a inflação observada e a meta, e mais 0,10 ponto por ponto acima do limite. A taxa base fica entre 0% e 5% e incide sobre a dívida pendente ao fim do período configurado.</p>
       <p>Com juros sazonais, o jogo soma o adicional configurado à taxa variável nas rodadas previstas. A projeção mantém a inflação atual como referência e informa a mudança da próxima rodada. O adicional não incide sobre empréstimos com taxa fixa.</p>
-      <p>Com caixa social, cada imposto aumenta o saldo na hora. Cada benefício usa parte do saldo atual, proporcional à tarifa do título, e reduz o caixa antes do repasse aos cotistas.</p>
+      <p>Pedágios do banco, impostos, fianças e outras receitas entram no caixa social quando efetivamente pagos. Ao ativar o financiamento dos benefícios, cada passagem distribui até o percentual configurado do caixa atual. Tarifas-base abaixo de R$ 50 reduzem a parcela proporcionalmente. O valor inclui a parte do visitante e a dos cotistas.</p>
       <p>Os juros são compostos. O cálculo de cada período usa a dívida com os juros acumulados. Se ativado, o adicional por idade cresce gradualmente depois da carência e respeita o teto definido.</p>
       <p>Com a janela adaptativa, o bônus do Início aumenta ao cair a média das rodadas fechadas e diminui quando ela sobe. Ele varia entre um quarto e três vezes o bônus-base.</p>
-      <p>Os empréstimos contratados no mercado usam a taxa fixa escolhida pelo credor. A periodicidade da partida determina quando esses juros incidem sobre o saldo restante do empréstimo.</p>
+      <p>Compras de títulos, bens e serviços entram na dívida, inclusive acima do saldo em caixa. Pagar dívidas, enviar dinheiro e liberar o principal de um empréstimo exigem caixa. O ajuste dos juros correntes soma ou subtrai pontos percentuais da taxa adaptativa. Os empréstimos contratados no mercado usam a taxa fixa escolhida pelo credor. A periodicidade da partida determina quando esses juros incidem sobre o saldo restante do empréstimo.</p>
     </details>
     <details><summary>Detenção e fiança</summary>
       <p>A detenção dura três turnos do próprio jogador. O primeiro é obrigatório. No segundo, pagar a fiança libera os dados na hora. No terceiro, a fiança custa metade, ou é possível cumprir o último turno e sair de graça.</p>
+      <p>Antes de lançar, escolha os dados normais ou um dos pares alugados da carteira. O par escolhido é consumido e os demais ficam guardados. Os direitos +1 e −1 usam o par escolhido.</p>
       <p>Ao cumprir o primeiro turno, o jogo fixa o valor integral. Usa 10% do saldo inicial, multiplicado pelo índice de preços, pelo fator de inflação da última rodada e por 1 mais a alíquota padrão de imposto. O fator de inflação é 1 mais a inflação em decimal, com piso de 0,1. O pagamento vai direto ao banco em um único lançamento.</p>
     </details>
     <details><summary>Aluguéis, obras e patrimônio</summary>

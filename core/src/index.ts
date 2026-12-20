@@ -11,5 +11,7 @@ export * from "./balcao";
 export * from "./detencao";
 export * from "./hibrido";
 export * from "./rotasBot";
+export * from "./destinosDado";
 
 export * from "./combate";
+export * from "./previaEconomia";

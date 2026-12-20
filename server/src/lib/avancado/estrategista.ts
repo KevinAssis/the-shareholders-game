@@ -1,5 +1,5 @@
-import { cenariosDeCaixa, liquidando as emLiquidacao } from "./adaptacaoBot.ts";
-import { adicionalPorIdadeDaDivida, limiteValorCentavos, saldoInicialDaPartida, type AcaoPartida, type Economia } from "@core";
+import { cenariosDeCaixa, custoDoFinanciamento, orcamentoDeInvestimento, quitacoesDoBot, liquidando as emLiquidacao } from "./adaptacaoBot.ts";
+import { limiteValorCentavos, saldoInicialDaPartida, type AcaoPartida, type Economia } from "@core";
 import { saldoDisponivel } from "../partida/carteira.ts";
 import { geografico, type ContextoPartida } from "../partida/estado.ts";
 import { aluguel, economia, FRACOES, patrimonioTitulo, taxaImposto } from "./economia.ts";
@@ -56,21 +56,22 @@ const titulo = 4, leilao = 8, pagar = 16, mercadoCotas = 32, servico = 64, ataca
   multa = 256, trocar = 512, anunciar = 1024;
 
 export function* planejar(ctx: ContextoPartida, perfil: PerfilBot, controlarMulta: boolean) {
-  const { jogo, jogador, carteira } = ctx;
+  const { jogo, jogador } = ctx;
   const etapa = jogo.turno!.etapaBot ?? 0;
   const mercado = economia(jogo);
   const horizonte = perfil.retorno!.horizonte!;
   const pesos = perfil.pesos!;
   const lider = liderRival(ctx);
-  const saldo = saldoDisponivel(ctx) - custoLance(ctx);
+  const lanceReservado = custoLance(ctx);
+  const saldo = saldoDisponivel(ctx) - lanceReservado;
   const fim = emLiquidacao(ctx);
   const inicial = saldoInicialDaPartida(jogo.configuracao);
   const reserva = inicial * perfil.reserva;
-  let livre = Math.max(0, saldo - reserva);
+  let livre = Math.max(0, orcamentoDeInvestimento(ctx, mercado, reserva, horizonte) - custoLance(ctx));
   if (livre && jogo.titulos.some(t => t.casas && t.jogadorId !== jogador.id)) {
     const cenarios = cenariosDeCaixa(ctx, mercado, Math.min(3, horizonte));
     // Se gastar até a reserva produzir déficit em mais de 1/6 dos cenários, guardar o percentil 83.
-    if (cenarios.risco(reserva) > 1 / 6) livre = Math.max(0, saldo - Math.min(inicial * .6, cenarios.perdas[19]));
+    if (cenarios.risco(reserva) > 1 / 6) livre = Math.min(livre, Math.max(0, saldo - Math.min(inicial * .6, cenarios.perdas[19])));
   }
   const opcoes: { acao: AcaoPartida; etapa: number; ganho: number }[] = [];
   function adicionar(acao: AcaoPartida | undefined, grupo: number, ganho: number) {
@@ -85,7 +86,9 @@ export function* planejar(ctx: ContextoPartida, perfil: PerfilBot, controlarMult
         (!controlarMulta || multaComCompra(ctx, local, FRACOES, mercado) <= preco * perfil.toleranciaMulta)) {
       const visitas = ((local.historico?.chegadas ?? 0) + 1) / (jogo.turno!.rodada + 8);
       const renda = aluguel(jogo, local, mercado) * visitas * horizonte;
-      adicionar({ tipo: "COMPRAR_TITULO", tituloId: local.id }, titulo, renda + preco * (geografico(local) ? .35 : .1));
+      const custo = preco * (1 + taxaImposto(jogo, "COMPRA_TITULO", local));
+      adicionar({ tipo: "COMPRAR_TITULO", tituloId: local.id }, titulo,
+        renda + preco * (geografico(local) ? .35 : .1) - custoDoFinanciamento(ctx, mercado, custo, horizonte));
     }
   }
   if (!fim && !(etapa & leilao)) {
@@ -93,23 +96,12 @@ export function* planejar(ctx: ContextoPartida, perfil: PerfilBot, controlarMult
     if (lance?.tipo === "LANCE_LEILAO") {
       const alvo = jogo.titulos.find(t => t.id === lance.tituloId)!;
       const retorno = patrimonioTitulo(alvo, mercado) * (geografico(alvo) ? 1.5 : 1.25);
-      adicionar(lance, leilao, retorno - lance.valorCentavos * (1 + taxaImposto(jogo, "COMPRA_TITULO", alvo)));
+      const custo = lance.valorCentavos * (1 + taxaImposto(jogo, "COMPRA_TITULO", alvo));
+      adicionar(lance, leilao, retorno - custo - custoDoFinanciamento(ctx, mercado, custo, horizonte));
     }
   }
-  if (!(etapa & pagar)) for (const d of carteira.dividas) {
-    const reservado = d.valorCentavos - (d.naoReservadoCentavos ?? 0);
-    const valorCentavos = Math.floor(Math.min(limiteValorCentavos, d.valorCentavos, reservado + livre));
-    if (!valorCentavos) continue;
-    const periodos = mercado.periodicidadeJuros === "JOGADA" ? jogo.jogadores.length : 1;
-    let fator = 1;
-    for (let i = 0; i < horizonte; i++) {
-      const taxa = d.jurosEmprestimoPercentual === undefined ?
-        (i && mercado.avisoJuros ? mercado.avisoJuros.taxaProjetada : mercado.juros) +
-          adicionalPorIdadeDaDivida(jogo.configuracao, jogo.turno!.rodada + i, d.rodadaOrigem) : d.jurosEmprestimoPercentual / 100;
-      fator *= (1 + taxa) ** periodos;
-    }
-    adicionar({ tipo: "PAGAR", credorId: d.credorId, valorCentavos, priorizarTaxa: d.jurosEmprestimoPercentual ?? null,
-      priorizarRodada: d.rodadaOrigem }, pagar, valorCentavos * Math.min(5, fator - 1) + reservado * .001);
+  if (!(etapa & pagar)) for (const opcao of quitacoesDoBot(ctx, mercado, saldo - reserva, horizonte)) {
+    adicionar(opcao.acao, pagar, opcao.beneficio);
   }
   if (!(etapa & multa) && controlarMulta) {
     const oferta = ofertaAntimonopolio(ctx, mercado);

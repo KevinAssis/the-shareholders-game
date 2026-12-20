@@ -1,5 +1,5 @@
-import { observarParceiro, precoAceitavel } from "./adaptacaoBot.ts";
-import { adicionalConstrucao, ehNivelCasa, precoServicoCompanhia, limiteValorCentavos, podeAcessarBalcao, quemOpera, servicosDeCompanhia,
+import { observarParceiro, orcamentoDeInvestimento, precoAceitavel } from "./adaptacaoBot.ts";
+import { ehDireitoMovimento, tarifaDireitoMovimento, tarifaPadraoDados, adicionalConstrucao, ehNivelCasa, precoServicoCompanhia, limiteValorCentavos, podeAcessarBalcao, quemOpera, servicosDeCompanhia,
   valorLoteMercado, type AcaoPartida, type Economia, type Titulo } from "@core";
 import { subtipo, type ContextoPartida } from "../partida/estado.ts";
 import { corrigir, taxaImposto } from "./economia.ts";
@@ -82,20 +82,60 @@ export function anunciarServico(ctx: ContextoPartida, mercado: Economia): AcaoPa
   const { jogo, jogador } = ctx;
   const rodada = jogo.turno!.rodada;
   const abertas = (jogo.ordens ?? []).filter(o => o.autorId === jogador.id && o.lado === "VENDA" &&
-    (o.produto === "CASA" || o.produto === "ATAQUE" || o.produto === "DEFESA"));
-  const antiga = abertas.find(o => rodada - (o.rodadaPublicacao ?? rodada) >= 3);
+    (o.produto === "CASA" || o.produto === "ATAQUE" || o.produto === "DEFESA" || o.produto === "DADO" || ehDireitoMovimento(o.produto)));
+  const antiga = abertas.find(o => (!ehDireitoMovimento(o.produto) || jogo.configuracao?.direitosMovimento) && rodada - (o.rodadaPublicacao ?? rodada) >= 3);
   if (antiga) return { tipo: "CANCELAR_ORDEM", ordemId: antiga.id };
-  const minhas = jogo.titulos.filter(t => quemOpera(t) === jogador.id && !abertas.some(o => o.companhiaId === t.id)
+  const minhas = jogo.titulos.filter(t => quemOpera(t) === jogador.id && !abertas.some(o => o.companhiaId === t.id && !ehDireitoMovimento(o.produto))
     && jogo.precosBots?.[t.id]?.rodada !== rodada);
   const obras = minhas.filter(t => subtipo(t) === "CONSTRUCAO" && t.nivel);
   const agencias = minhas.filter(t => subtipo(t) === "ATAQUE" || subtipo(t) === "DEFESA");
-  if (!obras.length && !agencias.length) return;
+  // Só uma oferta de dados por operador. Ao renovar, testa preços em moeda-base
+  // para não interpretar inflação como disposição maior a pagar.
+  const distribuidora = !abertas.some(o => o.produto === "DADO") &&
+    minhas.find(t => subtipo(t) === "COMBUSTIVEL" && (t.faces ?? 8) !== 6);
+  function oferecerDados(): AcaoPartida | undefined {
+    if (!distribuidora) return;
+    const empresa = distribuidora;
+    const referencia = empresa.taxaCentavos ?? tarifaPadraoDados;
+    if (!referencia) return;
+    const ultima = jogo.precosBots?.[empresa.id];
+    const tentativa = ultima?.operadorId === jogador.id && rodada - ultima.rodada <= 8
+      ? ultima.tarifaBase * (ultima.vendeu ? 1.1 : .85) : referencia * .9;
+    let limite = referencia * 1.5;
+    for (const o of jogo.ordens ?? []) {
+      if (o.produto !== "DADO" || o.lado !== "VENDA" || o.destinatarios?.length || o.autorId === jogador.id) continue;
+      const concorrente = jogo.titulos.find(t => t.id === o.companhiaId);
+      if (concorrente && (concorrente.faces ?? 8) === (empresa.faces ?? 8) && quemOpera(concorrente) === o.autorId)
+        limite = Math.min(limite, precoOrdem(jogo, o, mercado) / mercado.indice * .98);
+    }
+    const precoCentavos = Math.min(limiteValorCentavos, Math.max(1, Math.round(Math.max(referencia * .4, Math.min(tentativa, limite)))));
+    return { tipo: "ORDEM", oferta: { produto: "DADO", lado: "VENDA", companhiaId: empresa.id, quantidade: 3, precoCentavos } };
+  }
+  function oferecerDireito(): AcaoPartida | undefined {
+    if (!jogo.configuracao?.direitosMovimento) return;
+    const empresa = jogo.titulos.find(t => subtipo(t) === "COMBUSTIVEL" && quemOpera(t) === jogador.id);
+    if (!empresa) return;
+    for (const produto of ["MAIS_UM", "MENOS_UM"] as const) {
+      if (abertas.some(o => o.produto === produto)) continue;
+      const referencia = tarifaDireitoMovimento(produto, jogo.configuracao);
+      if (referencia < 1) continue;
+      let tarifa = referencia * .85;
+      for (const ordem of jogo.ordens ?? []) {
+        if (ordem.produto !== produto || ordem.lado !== "VENDA" || ordem.autorId === jogador.id || ordem.destinatarios?.length) continue;
+        tarifa = Math.min(tarifa, precoOrdem(jogo, ordem, mercado) / mercado.indice * .98);
+      }
+      const precoCentavos = Math.max(1, Math.round(Math.max(referencia * .5, tarifa)));
+      return { tipo: "ORDEM", oferta: { produto, lado: "VENDA", companhiaId: empresa.id, quantidade: 3, precoCentavos } };
+    }
+  }
+  if (!obras.length && !agencias.length) return oferecerDados() ?? oferecerDireito();
   let melhor: { receita: number; acao: AcaoPartida } | undefined;
   for (const rival of jogo.jogadores) {
-    if (rival.id === jogador.id || !rival.partida || rival.partida.saldoCentavos <= 0) continue;
+    if (rival.id === jogador.id || !rival.partida) continue;
     const parceiro = jogador.bot === "ESTRATEGISTA" || jogador.bot === "NEGOCIADOR" ? observarParceiro(ctx, rival.id) : undefined;
     const comprador = contextoPara(ctx, rival.id, true);
-    const caixa = rival.partida.saldoCentavos;
+    const caixa = orcamentoDeInvestimento(comprador, mercado, 0);
+    if (caixa <= 0) continue;
     function propor(empresa: Titulo, produto: "CASA" | "ATAQUE" | "DEFESA", limite: number, quantidade: number, adicional = 0) {
       if (limite <= 0) return;
       const transacao = produto === "CASA" ? "CONSTRUCAO_MERCADO" : produto;
@@ -134,5 +174,5 @@ export function anunciarServico(ctx: ContextoPartida, mercado: Economia): AcaoPa
       for (const empresa of obras) if (empresa.nivel === nivel) propor(empresa, "CASA", limite, 1, adicional);
     }
   }
-  return melhor?.acao;
+  return melhor?.acao ?? oferecerDados() ?? oferecerDireito();
 }

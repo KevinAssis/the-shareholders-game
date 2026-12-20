@@ -157,7 +157,7 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
     <h2>Mercado</h2>
     <TrocasCotas estado={estado} catalogo={catalogo} travado={travado} executar={executar} />
     <details><summary>Negociação automática</summary>
-      <p>Ordens compatíveis são negociadas automaticamente se houver saldo para o valor e os impostos e se os bens ou serviços estiverem disponíveis. O restante fica em aberto.</p>
+      <p>Ordens compatíveis são negociadas automaticamente quando os bens ou serviços estão disponíveis. Compras e impostos entram como dívidas, e o credor de um empréstimo precisa ter caixa para liberar o principal. O restante fica em aberto.</p>
       <p>Prioridade · {prioridadesMercado[regras.prioridade]}<br />Preço-base · {precosMercado[regras.preco]}</p>
     </details>
     <details onToggle={(e) => { if (e.currentTarget.open) abrirBalcoes(true) }}><summary>Comprar no balcão</summary>
@@ -195,6 +195,7 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
       {produto === 'SEGURO' && lado === 'VENDA' && !seguradoras.length && <p>Controle uma seguradora para oferecer apólices.</p>}
       {comNivel && lado === 'VENDA' && <p>O nível da oferta é o nível da construtora escolhida.</p>}
       {propriedade && <p>A negociação transfere o controle do título. Cada cotista conserva suas cotas e os rendimentos correspondentes.</p>}
+      {produto === 'DADO' && <p>Cada compra acrescenta um par de dados alugados à carteira. O comprador escolhe quando usá-lo.</p>}
       {produto === 'CASA' && tarifaBase !== undefined && <>
         <p>Referência da tarifa por casa · {dinheiro(Math.round(tarifaBase * indice))}.
           {estado.configuracao?.percentualCasa === undefined && ' Ao executar a obra, soma-se à tarifa 5% do valor-base atualizado do imóvel por nível da casa.'}</p>

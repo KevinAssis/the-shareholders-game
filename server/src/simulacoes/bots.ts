@@ -1,3 +1,4 @@
+import { channel } from "node:diagnostics_channel";
 import crypto from "node:crypto";
 import { syncBuiltinESMExports } from "node:module";
 import { performance } from "node:perf_hooks";
@@ -24,15 +25,17 @@ const { executarPassoBot, RepetirSimulacao } = await import("../lib/avancado/bot
 const { gerarGrades, selecionarTitulos } = await import("../lib/avancado/grade.ts");
 const { validarConfiguracao } = await import("../lib/avancado/configuracao.ts");
 const { liquidar, patrimonios } = await import("../lib/avancado/governo.ts");
+const { economia } = await import("../lib/avancado/economia.ts");
 const { abrirLeilao } = await import("../lib/avancado/leiloes.ts");
 const { criarBot } = await import("../lib/avancado/participacaoBots.ts");
+const { saldoDisponivel } = await import("../lib/partida/carteira.ts");
 const { jogoDoJogador } = await import("../lib/partida/estado.ts");
 
 const [quantidade = 60, rodadas = 24, primeiraSemente = 1] = process.argv.slice(2, 5).map(Number);
 const controleMultas = !process.argv.includes("--sem-controle-multas");
 const apenasNovos = process.argv.includes("--liga-novos");
 if (![quantidade, rodadas, primeiraSemente].every((n) => Number.isSafeInteger(n) && n > 0))
-  throw new Error("use: simular:bots -- <partidas> <rodadas> <primeira semente> [--sem-controle-multas] [--liga-novos] [--matriz|--todos|--selecao|--evolucao|--confirmar|--liga] [--caros] [--grande] [--titulos=N] [--mudancas] [--formulas] [--curvas] [--fluxo] [--referencia]");
+  throw new Error("use: simular:bots -- <partidas> <rodadas> <primeira semente> [--sem-controle-multas] [--liga-novos] [--matriz|--todos|--selecao|--evolucao|--confirmar|--liga] [--caros] [--grande] [--titulos=N] [--mudancas] [--formulas] [--curvas] [--produtos] [--direitos] [--sinuoso] [--compacto] [--fluxo] [--referencia] [--ajuste-juros=N]");
 const { aplicarRegra, validarRegra } = await import("../lib/avancado/regras.ts");
 const liga = process.argv.includes("--liga");
 const fluxo = process.argv.includes("--fluxo");
@@ -42,6 +45,9 @@ const mudar = process.argv.includes("--mudancas");
 const tamanho = process.argv.find(arg => arg.startsWith("--titulos="))?.slice(10);
 if (tamanho !== undefined && (!Number.isSafeInteger(Number(tamanho)) || Number(tamanho) < 1))
   throw new Error("número de títulos inválido");
+const ajusteJuros = process.argv.find(arg => arg.startsWith("--ajuste-juros="))?.slice("--ajuste-juros=".length);
+if (ajusteJuros !== undefined && (!ajusteJuros.trim() || !Number.isFinite(Number(ajusteJuros)) ||
+    Number(ajusteJuros) < -20 || Number(ajusteJuros) > 20)) throw new Error("ajuste de juros inválido");
 const grande = process.argv.includes("--grande");
 const evolucao = process.argv.includes("--evolucao");
 const confirmar = process.argv.includes("--confirmar");
@@ -65,6 +71,16 @@ const todos = process.argv.includes("--todos");
 const matriz = liga || evolucao || confirmar || selecionados || todos || process.argv.includes("--matriz");
 const originais = apenasNovos ? (["INVESTIDOR", "NEGOCIADOR", "PRUDENTE"] as const).flatMap((perfil) => [perfil, perfil])
   : (["BASICO", "ESTRATEGICO", "INVESTIDOR", "NEGOCIADOR", "PRUDENTE"] satisfies NivelBot[]);
+const sinuoso = process.argv.includes("--sinuoso");
+const compacto = process.argv.includes("--compacto");
+const direitos = process.argv.includes("--direitos");
+const auditar = process.argv.includes("--produtos");
+type Contagem = Record<string, number>;
+function contar(contagem: Contagem, produto: string) {
+  contagem[produto] = (contagem[produto] ?? 0) + 1;
+}
+let execucoes: Contagem;
+if (auditar) channel("banco.mercado.execucao").subscribe(produto => contar(execucoes, String(produto)));
 const tempo = performance.now();
 
 const rapido = matriz && !process.argv.includes("--referencia");
@@ -98,6 +114,8 @@ function jogar(indice: number, direto: boolean) {
     ...Array.from({ length: 4 }, (_, i) => outros[(n + i) % outros.length])] : originais;
   const variante = Math.floor(n / 8);
   const rico = grande || (confirmar ? n % 3 === 0 : !evolucao && !liga && (selecionados || todos || Math.floor(n / 144) % 2 === 1));
+  const malha = sinuoso || compacto ? { malha: { ...configuracaoPadrao.malha,
+    modelo: sinuoso ? "sinuoso" as const : "sorteio" as const, ocuparTabuleiro: compacto } } : {};
   const regras = matriz ? {
     mercado: { prioridade: (Object.keys(prioridadesMercado) as (keyof typeof prioridadesMercado)[])[n % 2],
       preco: (Object.keys(precosMercado) as (keyof typeof precosMercado)[])[Math.floor(n / 2) % 4] },
@@ -118,6 +136,7 @@ function jogar(indice: number, direto: boolean) {
   const configuracao = validarConfiguracao({
     ...configuracaoPadrao,
     ...(formulas ? precosNovos : {}),
+    ...(direitos ? { direitosMovimento: true } : {}),
     quantidade: tamanho !== undefined ? Number(tamanho) : id % 2 ? 32 : 58,
     propostas: 2,
     acompanharTitulos: true,
@@ -127,8 +146,10 @@ function jogar(indice: number, direto: boolean) {
     cidadesAdjacentes: concentracao ? 2 : 3,
     monopolio: concentracao ? 45 : 60,
     ...regras,
+    ...malha,
     ...(curvas ? { aluguel: id % 2 ? "EXPONENCIAL" : "LOGARITMICO", baseAluguelExponencial: 1.35,
       baseAluguelLogaritmico: 2, multiplicadorNiveisAluguel: 2 } : {}),
+    ...(ajusteJuros !== undefined ? { ajusteJurosPercentual: Number(ajusteJuros), periodicidadeJuros: "RODADA" } : {}),
   }, 0);
   const grades = gerarGrades(configuracao);
   const grade = grades[id % grades.length];
@@ -146,19 +167,23 @@ function jogar(indice: number, direto: boolean) {
   }
   jogo.turno = { jogadorId: jogo.jogadores[0].id, rodada: 1, fase: "DADO", duplas: 0 };
   abrirLeilao(jogo, 1);
+  execucoes = {};
+  const publicacoes: Contagem = {}, diretas: Contagem = {}, declaracoes: Contagem = {};
   const atividade = new Map(jogo.jogadores.map(({ id }) => [id, {
     trocasPropostas: 0, trocasFechadas: 0, cotasPorTroca: 0, cotasCedidas: 0, parceiros: new Set<number>(),
     ordens: 0, comprasPublicadas: 0, vendasPublicadas: 0, ofertasAntimonopolio: 0,
     ataquesAnunciados: 0, defesasAnunciadas: 0, ataquesComprados: 0, defesasCompradas: 0,
     casasAnunciadas: 0, casasNegociadas: 0, cotasRecebidas: 0, lances: 0, obras: 0,
-    ataques: 0, defesas: 0, vitoriasLeilao: 0, controle: 0,
+    ataques: 0, defesas: 0, vitoriasLeilao: 0, controle: 0, primeiroControle: 0,
   }]));
   const virada = Math.floor(rodadas / 2) + 1;
   let mudou = false;
   const exposicoes = jogo.jogadores.map(p => ({ aperto: 0, deficit: 0, menorSaldo: p.partida!.saldoCentavos,
     saldos: fluxo ? [p.partida!.saldoCentavos] : undefined }));
   let passos = 0;
+  const jurosObservados: number[] = [];
   while (jogo.turno!.rodada <= rodadas) {
+    if (ajusteJuros !== undefined && jurosObservados.length < jogo.turno!.rodada) jurosObservados.push(economia(jogo).juros * 100);
     if (mudar && !mudou && jogo.turno!.rodada >= virada) {
       const jogador = jogo.jogadores[0];
       const ctx = { jogo, jogador, carteira: jogador.partida!, agora: passos };
@@ -168,7 +193,9 @@ function jogar(indice: number, direto: boolean) {
         { tipo: "NIVEIS_ATAQUE", valor: configuracao.regraNiveisAtaque === "BLOQUEAR" ? "EQUIVALENCIA" : "BLOQUEAR" },
         { tipo: "CASAS_DO_BANCO", valor: !configuracao.bloquearCasasDoBancoPorCompanhia },
         { tipo: "PERIODICIDADE", valor: configuracao.periodicidadeJuros === "JOGADA" ? "RODADA" : "JOGADA" },
-      ] as const) aplicarRegra(ctx, validarRegra(jogo, regra));
+      ] as const) {
+        if (ajusteJuros === undefined || regra.tipo !== "PERIODICIDADE") aplicarRegra(ctx, validarRegra(jogo, regra));
+      }
       if (formulas) {
         const novos = { percentualCasa: 65, percentualAluguel: 12, percentualDefesa: 8, precoAtaquePorNivelCentavos: 2500,
           ...(curvas ? { baseAluguelExponencial: 1.5, baseAluguelLogaritmico: 10, multiplicadorNiveisAluguel: 1.5 } : {}) };
@@ -191,6 +218,18 @@ function jogar(indice: number, direto: boolean) {
     if (!passo || ++passos > rodadas * perfis.length * 150) throw new Error(`partida ${id} interrompida na rodada ${jogo.turno!.rodada}`);
     const eventos = atividade.get(jogadorId)!;
     const { acao } = passo;
+    if (auditar) {
+      switch (acao.tipo) {
+        case "ORDEM": if (!acao.oferta.troca) contar(publicacoes, acao.oferta.produto); break;
+        case "COMPRAR_DO_BANCO": case "COMPRAR_SERVICO_BALCAO": case "COMPRAR_DIREITO_BALCAO":
+          contar(diretas, acao.produto); break;
+        case "DADO_AJUSTADO": contar(declaracoes, acao.produto); break;
+        case "ALUGAR_DADO": contar(diretas, "DADO"); break;
+        case "COMPRAR_SEGURO_BALCAO": contar(diretas, "SEGURO"); break;
+        case "CONSTRUIR": contar(diretas, "CASA"); break;
+        case "COMPRAR_PASSAGEM_BALCAO": case "VOAR": contar(diretas, "VOO"); break;
+      }
+    }
     if (acao.tipo === "ORDEM") {
       eventos.ordens++;
       if (acao.oferta.troca) eventos.trocasPropostas++;
@@ -244,8 +283,13 @@ function jogar(indice: number, direto: boolean) {
     if (rodadaLeilao !== undefined && passo.jogo.resultadoLeilao?.rodada === rodadaLeilao && passo.jogo.resultadoLeilao.vencedorId)
       atividade.get(passo.jogo.resultadoLeilao.vencedorId)!.vitoriasLeilao++;
     jogo = passo.jogo;
+    if (jogo.turno!.rodada !== rodada) for (const t of jogo.titulos) {
+      if (t.jogadorId === null) continue;
+      const eventos = atividade.get(t.jogadorId)!;
+      eventos.primeiroControle ||= rodada;
+    }
     if (jogo.turno!.rodada !== rodada) jogo.jogadores.forEach((p, i) => {
-      const saldo = p.partida!.saldoCentavos;
+      const saldo = p.partida!.saldoCentavos - p.partida!.dividas.reduce((total, d) => total + (d.naoReservadoCentavos ?? 0), 0);
       const e = exposicoes[i];
       e.saldos?.push(saldo);
       e.menorSaldo = Math.min(e.menorSaldo, saldo);
@@ -271,6 +315,6 @@ function jogar(indice: number, direto: boolean) {
       comprasCotas: compras.length, comprasCentavos: compras.reduce((total, item) => total + item.valorCentavos, 0) }),
     };
   });
-  process.stdout.write(JSON.stringify({ id, regras, formulas, curvas, virada: mudou ? virada : undefined, controleMultas, apenasNovos, concentracao, concentracaoControle, titulos: titulos.length, rodadas, passos, resultados }) + "\n");
+  process.stdout.write(JSON.stringify({ id, ...(ajusteJuros !== undefined ? { ajusteJuros: Number(ajusteJuros), jurosObservados } : {}), regras: { ...regras, ...malha }, formulas, curvas, direitos, saldoLiquido: true, virada: mudou ? virada : undefined, controleMultas, apenasNovos, concentracao, concentracaoControle, titulos: titulos.length, rodadas, passos, resultados, produtos: auditar ? { publicacoes, execucoes, diretas, declaracoes } : undefined }) + "\n");
 }
 console.error(`${quantidade} partidas de ${confirmar ? 6 : liga || evolucao ? 4 : selecionados ? selecao.length : todos ? Object.keys(niveisBot).length : matriz ? 7 : originais.length} bots × ${rodadas} rodadas em ${((performance.now() - tempo) / 1000).toFixed(1)}s`);

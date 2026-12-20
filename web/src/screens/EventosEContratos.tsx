@@ -52,7 +52,7 @@ export function EventosEContratos({ estado, bases, jogadorId, travado, executar 
         ? `${pessoa(resultado.vencedorId)} comprou por ${dinheiro(resultado.valorCentavos ?? 0)}` : 'Sem lance válido'}</p>}
       {leilao && <>
         <p><strong>{nomeTitulo(leilao.tituloId)}</strong> · Lance mínimo {dinheiro(leilao.minimoCentavos)} · {leilao.participantes} participantes</p>
-        <p><strong>{prazo}</strong> Os lances são fechados. No fim da rodada, vence o maior lance com saldo para o preço e o imposto. Em caso de empate, vale o enviado primeiro.</p>
+        <p><strong>{prazo}</strong> Os lances são fechados. No fim da rodada, vence o maior lance válido. O preço e o imposto entram na dívida do vencedor. Em caso de empate, vale o enviado primeiro.</p>
         {leilao.seuLanceCentavos !== undefined && <p>Seu lance · {dinheiro(leilao.seuLanceCentavos)}</p>}
         <form onSubmit={(evento) => submeter({ tipo: 'LANCE_LEILAO', tituloId: leilao.tituloId, valorCentavos: centavos(lance) }, evento)}>
           <label>Seu lance em R$<input required inputMode="decimal" value={lance} onChange={(e) => setLance(e.target.value)} /></label>

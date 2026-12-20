@@ -121,23 +121,28 @@ export function trocaDoBot(ctx: ContextoPartida, mercado: Economia, disponivel: 
   const id = jogador.id;
   const rodada = jogo.turno!.rodada;
   const ordens = (jogo.ordens ?? []).filter(o => ordemVisivel(o, id));
-  const recebida = ordens.find(o => o.troca && o.autorId !== id);
+  const recebidas = ordens.filter(o => o.troca && o.autorId !== id);
+  const recebida = recebidas[0];
   if (recebida?.troca) {
     const titulos = new Map(jogo.titulos.map(t => [t.id, t]));
-    if (recebida.produto === "PROPRIEDADE" || recebida.troca.produto === "PROPRIEDADE") {
-      if (podeNegociar(ctx, recebida, [], mercado, titulos)) {
-        const { beneficio, imposto, multa } = avaliarAdministracao(ctx, mercado, recebida, titulos, id);
-        if (recebida.autorId !== lider && beneficio > 0 && imposto <= disponivel && !multa)
-          return { tipo: "ACEITAR_TROCA", ordemId: recebida.id };
+    let melhor: { ordemId: number; ganho: number } | undefined;
+    for (const ordem of recebidas) {
+      if (ordem.autorId === lider || !podeNegociar(ctx, ordem, [], mercado, titulos)) continue;
+      if (ordem.produto === "PROPRIEDADE" || ordem.troca!.produto === "PROPRIEDADE") {
+        const { beneficio, imposto, multa } = avaliarAdministracao(ctx, mercado, ordem, titulos, id);
+        if (beneficio > (melhor?.ganho ?? 0) && imposto <= disponivel && !multa) {
+          melhor = { ordemId: ordem.id, ganho: beneficio };
+        }
+        continue;
       }
-      return { tipo: "CANCELAR_ORDEM", ordemId: recebida.id };
+      const entrega = { titulo: titulos.get(ordem.troca!.tituloId)!, quantidade: ordem.troca!.quantidade };
+      const recebe = { titulo: titulos.get(ordem.tituloId!)!, quantidade: ordem.quantidade };
+      if (custoTroca(jogo, recebe.titulo, recebe.quantidade, mercado).imposto > disponivel) continue;
+      const beneficio = ganho(ctx, mercado, id, entrega, recebe);
+      if (beneficio <= (melhor?.ganho ?? 0) || aumentaMulta(ctx, mercado, ordem.autorId, entrega, recebe)) continue;
+      melhor = { ordemId: ordem.id, ganho: beneficio };
     }
-    const entrega = { titulo: titulos.get(recebida.troca.tituloId)!, quantidade: recebida.troca.quantidade };
-    const recebe = { titulo: titulos.get(recebida.tituloId!)!, quantidade: recebida.quantidade };
-    if (recebida.autorId !== lider && podeNegociar(ctx, recebida, [], mercado, titulos) &&
-        custoTroca(jogo, recebe.titulo, recebe.quantidade, mercado).imposto <= disponivel &&
-        ganho(ctx, mercado, id, entrega, recebe) > 0 && !aumentaMulta(ctx, mercado, recebida.autorId, entrega, recebe))
-      return { tipo: "ACEITAR_TROCA", ordemId: recebida.id };
+    if (melhor) return { tipo: "ACEITAR_TROCA", ordemId: melhor.ordemId };
     return { tipo: "CANCELAR_ORDEM", ordemId: recebida.id };
   }
   if (liquidando(ctx)) return;
@@ -148,11 +153,12 @@ export function trocaDoBot(ctx: ContextoPartida, mercado: Economia, disponivel: 
   if (administracao) return administracao;
   const minimo = jogo.configuracao?.cotasParaBalcao ?? 100;
   const padrao = Math.min(200, minimo || 100);
-  const adaptar = jogador.bot === "ESTRATEGISTA" || jogador.bot === "NEGOCIADOR";
+  const adaptar = jogador.bot === "ESTRATEGISTA" || jogador.bot === "NEGOCIADOR" || jogador.bot === "HIBRIDO";
   const meus = jogo.titulos.filter(t => (cotas(t)[id] ?? 0) - cotasAnunciadas(jogo, t.id, id) >= 2 * padrao);
   if (!meus.length) return;
   const parceiros = new Map<number, ReturnType<typeof observarParceiro>>();
   const candidatos: { entrega: Lote; recebe: Lote; outro: number; beneficio: number }[] = [];
+  const porId = new Map(jogo.titulos.map(t => [t.id, t]));
   for (const titulo of jogo.titulos) {
     const outro = titulo.jogadorId;
     if (outro === lider || outro === null || outro === id) continue;
@@ -173,19 +179,31 @@ export function trocaDoBot(ctx: ContextoPartida, mercado: Economia, disponivel: 
     const pedido = custoTroca(jogo, titulo, lote, mercado);
     if (pedido.imposto > disponivel) continue;
     for (const meu of meus) {
+      // Silêncio bloqueia só a repetição do par, não outras trocas com o jogador.
+      if (memoria?.some(n => n.tipo === "EXPIRADA" && n.tituloId === meu.id && n.pedidoId === titulo.id)) continue;
       const doOutro = cotas(meu)[outro] ?? 0;
       const completa = adaptar && companhiasComCompraDireta.has(subtipo(meu)!) && doOutro < minimo;
       if ((doOutro && !completa) || recusas.some(n => n.tituloId === meu.id)) continue;
-      const preferido = memoria?.some(n => (n.tipo === "ACEITE" || n.tipo === "VENDA") &&
-        subtipo(jogo.titulos.find(t => t.id === n.tituloId) ?? meu) === subtipo(meu));
-      const equivalente = Math.round(pedido.valor * FRACOES / patrimonioTitulo(meu, mercado));
-      const quantidade = completa && Math.abs(minimo - doOutro - equivalente) <= equivalente * .1 ? minimo - doOutro : equivalente;
-      if (doOutro && quantidade + doOutro < minimo) continue;
-      if (quantidade < 1 || quantidade > 200 || quantidade > (cotas(meu)[id] ?? 0) - cotasAnunciadas(jogo, meu.id, id)) continue;
-      const entrega = { titulo: meu, quantidade };
-      const beneficio = Math.min(ganho(ctx, mercado, id, entrega, recebe), ganho(ctx, mercado, outro, recebe, entrega));
-      const ajuste = parceiro?.negocia ? 1.15 : parceiro?.acumulador ? .8 : 1;
-      if (beneficio > 0) candidatos.push({ entrega, recebe, outro, beneficio: beneficio * ajuste * (preferido ? 1.2 : 1) });
+      const similares = memoria?.filter(n => n.pedidoId !== undefined &&
+        porId.has(n.tituloId) && porId.has(n.pedidoId) &&
+        subtipo(porId.get(n.tituloId)!) === subtipo(meu) && subtipo(porId.get(n.pedidoId)!) === subtipo(titulo)) ?? [];
+      const aceites = similares.filter(n => n.tipo === "ACEITE");
+      const alvo = Math.min(1.08, Math.max(.92, (2 + aceites.reduce((s, n) => s + n.proporcao, 0)) / (2 + aceites.length)));
+      const equivalente = pedido.valor * FRACOES / patrimonioTitulo(meu, mercado);
+      const quantidades = new Set((adaptar && !abreBalcao ? [.95, 1, 1.05, alvo] : [1]).map(p => Math.round(equivalente * p)));
+      if (completa && Math.abs(minimo - doOutro - equivalente) <= equivalente * .1) quantidades.add(minimo - doOutro);
+      const disponiveis = (cotas(meu)[id] ?? 0) - cotasAnunciadas(jogo, meu.id, id);
+      const ajuste = (parceiro?.negocia ? 1.15 : parceiro?.acumulador ? .8 : 1) *
+        (parceiro?.afinidadeTroca ?? 1) * (parceiro?.procura.has(meu.id) ? 1.25 : 1);
+      for (const quantidade of quantidades) {
+        if (doOutro && quantidade + doOutro < minimo) continue;
+        if (quantidade < 1 || quantidade > 200 || quantidade > disponiveis) continue;
+        const proporcao = custoTroca(jogo, meu, quantidade, mercado).valor / Math.max(1, pedido.valor);
+        const entrega = { titulo: meu, quantidade };
+        const beneficio = Math.min(ganho(ctx, mercado, id, entrega, recebe), ganho(ctx, mercado, outro, recebe, entrega));
+        if (beneficio > 0) candidatos.push({ entrega, recebe, outro, beneficio: beneficio * ajuste *
+          (aceites.length ? 1.2 - Math.abs(proporcao - alvo) : 1) });
+      }
     }
   }
   const melhor = candidatos.sort((a, b) => b.beneficio - a.beneficio).slice(0, 5)

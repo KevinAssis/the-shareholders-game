@@ -6,6 +6,7 @@ import { dinheiro, dinheiroCompleto, nomeCasa, numeroDePainel } from './formatos
 import { Desistencia } from './Desistencia.tsx'
 import { Admissoes } from './Admissoes.tsx'
 import { ProporRegra } from './ProporRegra.tsx'
+import { PreviaEconomia, regraTemPrevia } from './PreviaEconomia.tsx'
 import { ResumoVotoRegra } from './ResumoVotoRegra.tsx'
 import { VotacoesBots } from './Bots.tsx'
 import { EventosEContratos } from "./EventosEContratos.tsx"
@@ -59,7 +60,8 @@ export function Informacoes({ menu, estado, configuracao, bases, meuId, travado,
       <details className="propostas-regras" onToggle={(e) => setPropondo(e.currentTarget.open)}>
         <summary>Propor mudança de regra</summary>
         <p>Uma proposta passa com pelo menos 60% dos jogadores humanos. Alterações econômicas passam a valer após a aprovação. As Olimpíadas usam a nova configuração a partir da próxima rodada.</p>
-        {propondo && <ProporRegra config={config} titulos={estado.titulos ?? []} bases={bases} travado={travado} executar={executar} />}
+        {propondo && <ProporRegra config={config} titulos={estado.titulos ?? []} bases={bases}
+          indice={taxas?.indice} caixaSocial={estado.tesouroSocial} travado={travado} executar={executar} />}
       </details>
       <button disabled={travado} onClick={() => void executar({ tipo: 'VOTO', assunto: 'LIQUIDAR' })}>Propor encerramento imediato</button>
       <form onSubmit={(e) => { e.preventDefault(); void executar({ tipo: 'VOTO', assunto: 'MULTA', multiplicador: Number(multiplicador) }) }}>
@@ -72,6 +74,8 @@ export function Informacoes({ menu, estado, configuracao, bases, meuId, travado,
         <strong>{voto.tipo === 'MULTA' ? `Multiplicador ${voto.multiplicador}×` : 'Encerramento imediato'}</strong>}
       <p>{voto.situacao === 'ABERTO' ? 'Em votação' : voto.situacao === 'APROVADO' ? 'Aprovada' : 'Rejeitada'} · {voto.aFavor.length} a favor · {voto.contra.length} contra
         {voto.tipo === 'REGRA' && voto.situacao === 'ABERTO' && ` · ${Math.ceil(estado.jogadores.filter(({ bot }) => !bot).length * .6)} votos para aprovar`}</p>
+      {voto.situacao === 'ABERTO' && regraTemPrevia(voto.regra) && <PreviaEconomia config={config}
+        titulos={estado.titulos} bases={bases} indice={taxas?.indice} caixaSocial={estado.tesouroSocial} regra={voto.regra} />}
       {voto.situacao === 'ABERTO' && voto.autorId !== meuId && <div className="botoes">
         <button disabled={travado} aria-pressed={voto.aFavor.includes(meuId)}
           onClick={() => void executar({ tipo: 'VOTAR', votoId: voto.id, aFavor: true })}>A favor</button>

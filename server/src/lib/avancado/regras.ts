@@ -22,7 +22,7 @@ export function validarRegra(jogo: JogoRecord, regra?: MudancaRegra): MudancaReg
       const definicao = regrasNumericas[regra.campo];
       const config = jogo.configuracao ?? configuracaoPadrao;
       const minimo = regra.campo === "limiteInflacao" ? Math.max(0, config.metaInflacao) : definicao.minimo;
-      const maximo = regra.campo === "metaInflacao" ? config.limiteInflacao : definicao.maximo ?? Infinity;
+      const maximo = definicao.maximo ?? Infinity;
       conferirNumero(regra.valor, minimo, maximo, definicao.unidade !== "%" &&
         !["baseAluguelExponencial", "baseAluguelLogaritmico", "multiplicadorNiveisAluguel"].includes(regra.campo));
       return { tipo: "NUMERO", campo: regra.campo, valor: regra.valor };
@@ -89,7 +89,10 @@ export function regraAnterior(jogo: JogoRecord, regra: MudancaRegra): MudancaReg
 
 export function definirRegraDaConfiguracao(config: Configuracao, regra: Exclude<MudancaRegra, { tipo: "TITULO" }>): void {
   switch (regra.tipo) {
-    case "NUMERO": config[regra.campo] = regra.valor; break;
+    case "NUMERO":
+      config[regra.campo] = regra.valor;
+      if (regra.campo === "metaInflacao") config.limiteInflacao = Math.max(config.limiteInflacao, regra.valor);
+      break;
     case "OPCAO": config[regra.campo] = regra.valor; break;
     case "NIVEIS_ATAQUE": config.regraNiveisAtaque = regra.valor; break;
     case "ALUGUEL": config.aluguel = regra.valor; break;
@@ -102,16 +105,16 @@ export function definirRegraDaConfiguracao(config: Configuracao, regra: Exclude<
 
 export function aplicarRegra(ctx: ContextoPartida, regra: MudancaRegra): void {
   const { jogo, agora } = ctx;
-  if (["TITULO", "ALUGUEL", "NIVEIS_ATAQUE", "MERCADO", "CASAS_DO_BANCO", "IMPOSTOS"].includes(regra.tipo) ||
+  if (["TITULO", "ALUGUEL", "NIVEIS_ATAQUE", "MERCADO", "CASAS_DO_BANCO", "IMPOSTOS", "PERIODICIDADE"].includes(regra.tipo) ||
       (regra.tipo === "NUMERO" && ["cotasParaBalcao", "fatorNiveisAtaque", "percentualPedagio", "percentualAluguel", "percentualCasa",
         "percentualDefesa", "precoAtaquePorNivelCentavos", "baseAluguelExponencial", "baseAluguelLogaritmico",
-        "multiplicadorNiveisAluguel"].includes(regra.campo))) {
+        "multiplicadorNiveisAluguel", "ajusteJurosPercentual"].includes(regra.campo))) {
     for (const bot of jogo.jogadores) {
       if (!bot.bot) continue;
       // Só o autor retira suas próprias ofertas no próximo passo. Ignora propostas recebidas.
       bot.revisarOrdensBot = (jogo.ordens ?? []).filter(o => o.autorId === bot.id &&
         (o.troca || (o.produto === "COTA" && o.lado === "COMPRA") ||
-          ["CASA", "ATAQUE", "DEFESA"].includes(o.produto))).map(o => o.id);
+          ["CASA", "ATAQUE", "DEFESA", "DADO"].includes(o.produto))).map(o => o.id);
       delete bot.testesPrecoBot;
       if (bot.negociacoesBot) bot.negociacoesBot = bot.negociacoesBot.filter(n => n.tipo === "ACEITE" || n.tipo === "RECUSA");
     }
@@ -124,7 +127,7 @@ export function aplicarRegra(ctx: ContextoPartida, regra: MudancaRegra): void {
   }
 
   const config: Configuracao = { ...configuracaoPadrao, ...jogo.configuracao };
-  const camposDeJuros = ["intervaloJurosSazonais", "adicionalJurosSazonais", "carenciaJurosAntigos",
+  const camposDeJuros = ["ajusteJurosPercentual", "intervaloJurosSazonais", "adicionalJurosSazonais", "carenciaJurosAntigos",
     "adicionalJurosAntigos", "tetoJurosAntigos"];
   if (regra.tipo === "PERIODICIDADE" || (regra.tipo === "NUMERO" &&
       (chaveRegra(regra) === "INFLACAO" || camposDeJuros.includes(regra.campo)))) {

@@ -1,5 +1,5 @@
 import { ehNivelCasa, type SubtipoTitulo, type Titulo } from "@core";
-import { cobrar, saldoDisponivel, valorValido } from "./carteira.ts";
+import { cobrar, podeFinanciarCompra, valorValido } from "./carteira.ts";
 import { adicionarDefesas, alterarCasas, consumirDefesa, destruirCasas, validarAumentoCasas, validarAumentoDefesas } from "../construcoes.ts";
 import { exigir, geografico, subtipo, tituloPorId, type ContextoPartida } from "./estado.ts";
 import { tituloAtual } from "./movimento.ts";
@@ -14,7 +14,8 @@ function oferta(ctx: ContextoPartida, tipo: SubtipoTitulo): Titulo {
 
 function despesa(ctx: ContextoPartida, pagamentos: [number | null, number][]): void {
   const total = pagamentos.reduce((soma, [credor, valor]) => soma + (credor === ctx.jogador.id ? 0 : valor), 0);
-  exigir(!total || saldoDisponivel(ctx) >= total, "saldo insuficiente");
+  exigir(!total || valorValido(total), "valor da despesa inválido");
+  exigir(podeFinanciarCompra(ctx, total), "saldo insuficiente");
   for (const [credor, valor] of pagamentos) cobrar(ctx, credor, valor);
 }
 

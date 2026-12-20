@@ -22,6 +22,7 @@ def medidas(mesa):
 
 def cenario(m):
     return [m.get(k) for k in ("id", "titulos", "rodadas", "regras", "virada")] + [
+        bool(m.get("formulas")), bool(m.get("curvas")), bool(m.get("direitos")), bool(m.get("saldoLiquido")),
         sorted((p["jogadorId"], p["perfil"]) for p in m["resultados"])]
 
 

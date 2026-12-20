@@ -69,7 +69,7 @@ export function Passagens({ estado, titulos, bases, jogadorId, travado, executar
       </li>
     })}</ul>}
     {vooImediato && destino !== undefined && <>
-      <button type="button" disabled={travado || estado.carteira.saldoCentavos < tarifa.totalCentavos}
+      <button type="button" disabled={travado}
         onClick={() => void executar({ tipo: 'VOAR', tituloId: destino })}>
         Comprar voo imediato · {dinheiro(tarifa.totalCentavos)}
       </button>

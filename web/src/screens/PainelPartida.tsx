@@ -1,4 +1,5 @@
 import { AtaqueLote } from './AtaqueLote.tsx'
+import { DestinosDados } from './DestinosDados.tsx'
 import { usePreferencias, visoes3D, type VisaoTabuleiro } from '../preferencias/store.ts'
 import { corExibida } from '../preferencias/cores.ts'
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -84,6 +85,21 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
   const [selecionada, setSelecionada] = useState<number | null>(null)
   const [inspecao, setInspecao] = useState(false)
   const [rota, setRota] = useState<{ versao?: number; caminho: number[]; grupoId?: string }>()
+  const [dadoEscolhido, setDadoEscolhido] = useState<{ indice: number; faces: number }>()
+  const [compararDados, setCompararDados] = useState(false)
+  const alugados = estado.carteira.dadosAlugados ?? []
+  const dadoAlugado = dadoEscolhido && alugados[dadoEscolhido.indice] === dadoEscolhido.faces ? dadoEscolhido.indice : -1
+  const facesEscolhidas = dadoAlugado < 0 ? estado.carteira.dado : alugados[dadoAlugado]
+  const tiposAlugados = [...new Set(alugados)]
+  const dadosOfertados = compararDados && !recolhida ? (estado.ordens ?? []).flatMap(ordem => {
+    if (ordem.produto !== 'DADO' || ordem.lado !== 'VENDA' || ordem.autorId === jogadorId) return []
+    const faces = casas.find(c => c.id === ordem.companhiaId)?.faces
+    return faces ? [faces] : []
+  }) : []
+  if (compararDados && !recolhida) for (const companhia of casas) {
+    if (subtipo(companhia) === 'COMBUSTIVEL' && companhia.faces &&
+      ((companhia.jogadorId !== null && podeAcessarBalcao(companhia, jogadorId, configuracao)) || estado.acoesDaVisita?.tituloId === companhia.id)) dadosOfertados.push(companhia.faces)
+  }
   const peao = estado.jogadores.find((item) => item.id === jogadorId)
   const posicao = peao?.posicao ?? 0
   const atual = casas[posicao]
@@ -261,9 +277,9 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
     const preco = visitaAqui?.precoTituloCentavos
     if (preco === undefined && !balcao) return null
     return <div className="acoes-visita">
-      {preco !== undefined && <button disabled={bloqueado || saldo < preco}
+      {preco !== undefined && <button disabled={bloqueado || !configuracao?.financiarAcimaDoCaixa && saldo < preco}
         onClick={() => void executar({ tipo: 'COMPRAR_TITULO', tituloId: titulo.id })}>
-        Comprar título · {dinheiro(preco)}{saldo < preco ? ' · Saldo insuficiente' : ''}
+        Comprar título a prazo · {dinheiro(preco)}{!configuracao?.financiarAcimaDoCaixa && saldo < preco ? ' · Saldo insuficiente' : ''}
       </button>}
       {balcao && <BalcaoCompanhia key={titulo.id} companhia={titulo} tipo={balcao} indice={indicePrecos} compraDireta={compraDireta}
         travado={bloqueado} executar={executar} bases={bases} catalogo={catalogo}
@@ -333,39 +349,70 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
         onClick={() => setRecolhida((valor) => !valor)}>
         Sua jogada <Relogio fim={turno?.expiraEm} agora={estado.agora} /> <span aria-hidden="true">{recolhida ? '▸' : '▾'}</span>
       </button></h2>
+      {recolhida && visita?.precoTituloCentavos !== undefined && atual && <div className="acoes-visita">
+        <button disabled={bloqueado || saldo < visita.precoTituloCentavos} onClick={() => void executar({ tipo: 'COMPRAR_TITULO', tituloId: atual.id })}>
+          Comprar título · {dinheiro(visita.precoTituloCentavos)}{saldo < visita.precoTituloCentavos ? ' · Saldo insuficiente' : ''}
+        </button>
+      </div>}
       <div id={idJogada} className="conteudo-jogada" hidden={recolhida}>
         <DivisaoJogada acoes={<>
           <div className="cabecalho-painel"><div>
             {estado.carteira.detido ? <p>Detenção · {restantes} {restantes === 1 ? 'turno restante' : 'turnos restantes'}</p> :
               turno?.cumpriuDetencao ? <p>Detenção cumprida. Você pode encerrar o turno.</p> :
-                <p>Dois dados D{estado.carteira.dadosAlugados?.[0] ?? estado.carteira.dado}
+                <p>Dois dados D{facesEscolhidas}
                   {turno?.duplas ? ` · ${turno.duplas} dupla(s) consecutiva(s)` : ''}</p>}
             </div>
             <div className="botoes">
-              {turno?.fase === 'DADO' && botao(estado.carteira.detido ? 'Cumprir detenção' : 'Lançar dados', { tipo: 'DADO' })}
+              {turno?.fase === 'DADO' && <button disabled={bloqueado} onClick={() => void executar({ tipo: 'DADO', dadoAlugado }).then(ok => { if (ok) setDadoEscolhido(undefined) })}>{estado.carteira.detido ? 'Cumprir detenção' : 'Lançar dados'}</button>}
               {configuracao?.direitosMovimento && turno?.fase === 'DADO' && !estado.carteira.detido && !turno.ajusteMovimento &&
                 (Object.keys(direitosMovimento) as DireitoMovimento[]).map((produto) => {
                   const quantidade = estado.carteira.direitosMovimento?.[produto] ?? 0
                   return quantidade > 0 && <button key={produto} disabled={bloqueado}
-                    onClick={() => void executar({ tipo: 'DADO_AJUSTADO', produto })}>
+                    onClick={() => void executar({ tipo: 'DADO_AJUSTADO', produto, dadoAlugado }).then(ok => { if (ok) setDadoEscolhido(undefined) })}>
                     Declarar {direitosMovimento[produto]} e lançar ({quantidade})
                   </button>
                 })}
+              {configuracao?.direitosMovimento && turno?.fase === 'DADO' && !estado.carteira.detido && !turno.ajusteMovimento &&
+                (estado.carteira.direitosMovimento?.MAIS_UM ?? 0) > 0 && (estado.carteira.direitosMovimento?.MENOS_UM ?? 0) > 0 &&
+                <button disabled={bloqueado} onClick={() => void executar({
+                  tipo: 'DADO_AJUSTADO', produto: 'MAIS_UM', produtos: ['MAIS_UM', 'MENOS_UM'], dadoAlugado,
+                }).then(ok => { if (ok) setDadoEscolhido(undefined) })}>Declarar +1 e −1 e lançar</button>}
               {fianca !== undefined && botao(`Pagar fiança · ${dinheiro(fianca)}`, { tipo: 'PAGAR_FIANCA' })}
               {turno?.fase === 'ENCERRAR' && botao('Encerrar turno', { tipo: 'ENCERRAR_TURNO' })}
             </div>
           </div>
-          {turno?.fase === 'AJUSTE' && turno.ajusteMovimento && turno.dados && (() => {
-            const total = turno.dados[0] + turno.dados[1]
-            const distancia = total + (turno.ajusteMovimento === 'MAIS_UM' ? 1 : -1)
-            return <div>
-              <p>Os dados deram {total}. Você declarou {direitosMovimento[turno.ajusteMovimento]}. O direito é consumido em qualquer escolha.</p>
-              <div className="botoes">
-                {botao(`Usar direito · ${distancia} casas`, { tipo: 'DECIDIR_AJUSTE', usar: true })}
-                {botao(`Descartar direito · ${total} casas`, { tipo: 'DECIDIR_AJUSTE', usar: false })}
-              </div>
-            </div>
-          })()}
+          {turno?.fase === 'DADO' && !estado.carteira.detido && <section className="escolha-dados">
+            <label>Dados para este lançamento<select value={dadoAlugado} onChange={evento => {
+              const indice = Number(evento.target.value)
+              setDadoEscolhido(indice < 0 ? undefined : { indice, faces: alugados[indice] })
+            }}>
+              <option value={-1}>Dados normais D{estado.carteira.dado}</option>
+              {tiposAlugados.map(faces => <option key={faces} value={alugados.indexOf(faces)}>Dados alugados D{faces} · {alugados.filter(f => f === faces).length} par(es)</option>)}
+            </select></label>
+            <small>O par alugado escolhido é consumido no lançamento. Os outros ficam na carteira.</small>
+            <details onToggle={e => setCompararDados(e.currentTarget.open)}><summary>Comparar destinos dos dados</summary>
+              {compararDados && !recolhida && <DestinosDados casas={casas} bases={bases} posicao={posicao} anterior={estado.posicaoAnterior}
+                jogadorId={jogadorId} normal={estado.carteira.dado} alugados={alugados} ofertas={dadosOfertados}
+                duplas={turno.duplas} direitos={estado.carteira.direitosMovimento ?? {}} nome={rotuloDaCasa} />}
+            </details>
+          </section>}
+          {turno?.fase === 'AJUSTE' && turno.dados && <div>
+            <p>Os dados deram {turno.dados[0] + turno.dados[1]}. Todos os direitos declarados são consumidos, independentemente da escolha.</p>
+            {estado.caminhosAjuste?.map(({ ajuste, caminhos }) => <section key={ajuste ?? 'nenhum'}>
+              <h3>{ajuste ? `Usar ${direitosMovimento[ajuste]}` : 'Não usar direito'}</h3>
+              <p>Destinos finais possíveis:</p>
+              <ul>{caminhos.destinos.map(({ posicao, caminho }) => <li key={posicao}>
+                {rotuloDaCasa(posicao)}{referenciaDoDestino(posicao)}{caminho ? ' · alcançável sem sorteio' : ' · depende de sorteio'}
+              </li>)}</ul>
+              {caminhos.grupos.map(({ id, cruzamento, resultados }) => <div key={id}>
+                <p>Sorteio em {rotuloDaCasa(cruzamento)}:</p>
+                <ul>{resultados.map(({ posicao, probabilidade, passosParaEscolher }) => <li key={`${posicao}:${passosParaEscolher ?? 0}`}>
+                  {numeroDePainel(probabilidade * 100, 2)}% · {rotuloDaCasa(posicao)}{passosParaEscolher !== undefined ? ` · nova escolha com ${passosParaEscolher} passo(s)` : ''}
+                </li>)}</ul>
+              </div>)}
+              {botao(ajuste ? `Usar ${direitosMovimento[ajuste]}` : 'Não usar direito', { tipo: 'DECIDIR_AJUSTE', usar: !!ajuste, ajuste })}
+            </section>)}
+          </div>}
           {encerrandoAutomaticamente && !travado && <p>O turno será encerrado automaticamente.</p>}
           {turno?.fase === 'DADO' && estado.carteira.detido && fianca === undefined &&
             <p>A fiança fica disponível depois de cumprir o primeiro turno de detenção.</p>}

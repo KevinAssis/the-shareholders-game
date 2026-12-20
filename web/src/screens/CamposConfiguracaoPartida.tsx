@@ -1,9 +1,10 @@
+import { GuiaJuros } from './GuiaJuros.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { EntradaMonetaria } from './EntradaMonetaria.tsx'
 import { EntradaDecimal } from './EntradaDecimal.tsx'
 import { pesoNivelAluguel, precosNovos, configuracaoPadrao, bloqueiaCasasDoBancoPorCompanhia, bonusInicioPadraoCentavos, limitePropostas, limiteGruposDeCidades, limiteValorCentavos, maximoEspacoExtra, minimoDeTitulos,
   periodosJuros, regrasMercadoPadrao, saldoInicialDaPartida,
-  regrasBooleanas, type CampoRegraBooleana, type Configuracao, type Distribuicao } from '@core'
+  type CampoRegraBooleana, type Configuracao, type Distribuicao } from '@core'
 import { AjudaConfiguracao, CampoConfiguracao } from './AjudaConfiguracao.tsx'
 import { AjudaPrecos } from './AjudaEconomia.tsx'
 import { ConfigImpostos } from './ConfigImpostos.tsx'
@@ -51,8 +52,9 @@ const camposNumericos: Partial<Record<keyof Configuracao, string>> = {
   intervaloJurosSazonais: 'Zero desativa. Nas rodadas múltiplas do intervalo, o juro variável recebe o adicional sazonal. O jogo anuncia a mudança com uma rodada de antecedência.',
   adicionalJurosSazonais: 'Pontos percentuais somados à taxa variável na rodada sazonal. Empréstimos com taxa fixa mantêm a taxa contratada.',
   bonusOlimpiadas: 'Percentual acrescentado ao aluguel da cidade-sede durante a rodada. Com 50%, um aluguel de R$ 100 passa a R$ 150 antes do imposto.',
-  saldoInicialTesouroSocialCentavos: 'Saldo inicial do caixa social em centavos. Os impostos aumentam esse mesmo caixa durante toda a partida.',
-  percentualTesouroPorBeneficio: 'Teto percentual do caixa disponível por passagem. Tarifas abaixo de R$ 50 reduzem o benefício proporcionalmente; tarifas maiores não ultrapassam o teto.',
+  saldoInicialTesouroSocialCentavos: 'Saldo inicial do caixa social em centavos. Os pagamentos efetivos ao banco alimentam esse caixa durante a partida.',
+  percentualTesouroPorBeneficio: 'Limite da parcela do caixa efetivamente arrecadado que pode ser distribuída numa passagem. Tarifas abaixo de R$ 50 reduzem o benefício proporcionalmente; tarifas maiores não ultrapassam o teto.',
+  ajusteJurosPercentual: 'Pontos percentuais somados aos juros adaptativos a cada período. Valores negativos reduzem a taxa corrente até zero. Adicionais sazonais e por idade da dívida são calculados à parte.',
   janelaBonusInicio: 'Quantidade de rodadas usadas para suavizar a média. Zero usa o bônus indexado tradicional. Com a janela ativa, o bônus aumenta se a média cair e diminui se a média subir.',
   carenciaJurosAntigos: 'Quantidade de rodadas completas antes de haver adicional em uma dívida variável.',
   adicionalJurosAntigos: 'Acréscimo em pontos percentuais por rodada além da carência. Zero desativa. A taxa resultante incide no período de cobrança escolhido.',
@@ -76,7 +78,7 @@ export function CamposConfiguracaoPartida({ config, alterar, maximoTitulos = 500
     const principais = [...raiz.querySelectorAll<HTMLDetailsElement>('.campos-configuracao-partida > details, :scope > details')]
     principais.forEach((g, i) => { g.id = `secao-config-${i}` })
     const campos = [...raiz.querySelectorAll<HTMLElement>('.campo-com-ajuda, .formula-configuracao, .aliquota-consulta, label:has(> input), label:has(> select)')]
-      .filter(c => !c.closest('.busca-configuracoes-campo') && (!c.matches('label') || !c.closest('.campo-com-ajuda, .formula-configuracao')))
+      .filter(c => !c.closest('.busca-configuracoes-campo, .previa-economia') && (!c.matches('label') || !c.closest('.campo-com-ajuda, .formula-configuracao')))
     if (termo && anteriores.current.size === 0) for (const g of grupos) anteriores.current.set(g, g.open)
     let total = 0
     for (const campo of campos) {
@@ -108,7 +110,10 @@ export function CamposConfiguracaoPartida({ config, alterar, maximoTitulos = 500
     return <CampoConfiguracao key={chave} nome={rotulo} ajuda={camposNumericos[chave] ?? ''}>
       <Entrada required type="number" min={minimo} max={maximo} step={passo} value={Number(config[chave] ?? configuracaoPadrao[chave] ?? padrao)}
         onChange={(e) => {
-          atualizar({ ...config, [chave]: e.target.valueAsNumber || 0 })
+          const valor = e.target.valueAsNumber || 0
+          atualizar(chave === 'metaInflacao'
+            ? { ...config, metaInflacao: valor, limiteInflacao: Math.max(config.limiteInflacao, valor) }
+            : { ...config, [chave]: valor })
         }} />
     </CampoConfiguracao>
   }
@@ -257,10 +262,11 @@ export function CamposConfiguracaoPartida({ config, alterar, maximoTitulos = 500
           <IndicadorNivel3 config={config} />
         </div>
         <div className="campos">
-          {opcao('comprarComDividas', regrasBooleanas.comprarComDividas, 'Usa o saldo em caixa para autorizar cada transação. Compras em aberto podem acumular dívidas. O saldo só diminui quando o jogador paga, e os juros continuam sujeitos às regras da partida.')}
-          {opcao('beneficioComArrecadacao', 'Financiar Bancos Privados com o caixa social', 'Todo imposto cobrado entra no caixa. Cada benefício usa até o percentual configurado do saldo atual; tarifas abaixo de R$ 50 reduzem essa fração.')}
+          {opcao('comprarComDividas', 'Permitir compras com dívidas', 'Usa o saldo em caixa para autorizar cada transação. Compras em aberto podem acumular dívidas. O saldo só diminui quando o jogador paga, e os juros continuam sujeitos às regras da partida.')}
+          {opcao('financiarAcimaDoCaixa', 'Financiar compras acima do caixa', 'Permite assumir dívidas mesmo quando o valor da compra supera o saldo em caixa. O pagamento continua sujeito ao caixa disponível.')}
+          {opcao('beneficioComArrecadacao', 'Financiar Bancos Privados com o caixa social', 'Pagamentos ao banco entram no caixa quando efetivados. Cada passagem distribui até o percentual configurado do caixa atual.')}
           {numero('saldoInicialTesouroSocialCentavos', 'Saldo inicial do caixa social (centavos)', 0, limiteValorCentavos)}
-          {numero('percentualTesouroPorBeneficio', 'Percentual do caixa por benefício (%)', 0, 100, 'any')}
+          {numero('percentualTesouroPorBeneficio', 'Limite do caixa por passagem (%)', 0, 100, 'any')}
           {opcao('indiceComReservas', 'Incluir reservas privadas no índice', 'O índice de preços e a inflação incluem valores já reservados para pagar outros jogadores. Assim a quitação de uma dívida privada não cria um salto artificial de inflação.')}
           {numero('janelaBonusInicio', 'Janela do bônus do Início (rodadas)', 0, 30)}
           {numero('carenciaJurosAntigos', 'Carência das dívidas antigas (rodadas)', 0, 100000)}
@@ -289,8 +295,12 @@ export function CamposConfiguracaoPartida({ config, alterar, maximoTitulos = 500
             </div>
           </fieldset>)}
         <div className="campos">
-          {numero('metaInflacao', 'Meta de inflação por rodada (%)', -100, config.limiteInflacao, 'any')}
+          {numero('ajusteJurosPercentual', 'Ajuste dos juros correntes (p.p. por período)', -20, 20, 'any')}
+          {numero('metaInflacao', 'Meta de inflação por rodada (%)', -100, undefined, 'any')}
           {numero('limiteInflacao', 'Limite de inflação (%)', Math.max(0, config.metaInflacao), undefined, 'any')}
+        </div>
+        <GuiaJuros periodicidade={config.periodicidadeJuros} />
+        <div className="campos">
           {numero('monopolio', 'Limite de cotas por tipo (%)', 0, 100, .1)}
           {numero('cidadesAdjacentes', 'Limite de cidades adjacentes', 1, 50011)}
           {numero('lucroJusto', 'Margem de preço justo (%)', 0, 1000, .1)}

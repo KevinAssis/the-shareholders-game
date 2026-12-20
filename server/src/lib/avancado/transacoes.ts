@@ -1,5 +1,5 @@
 import { saldoInicialDaPartida, podeComprarDaCompanhia, type Titulo, type TransacaoTributavel } from "@core";
-import { cobrar, creditar, saldoDisponivel, tributo, valorValido } from "../partida/carteira.ts";
+import { cobrar, creditar, podeFinanciarCompra, tributo, valorValido } from "../partida/carteira.ts";
 import { jogoDoJogador, exigir, type ContextoPartida } from "../partida/estado.ts";
 import { vincularAluguel, registrarAluguelPago, registrarReceitaTitulo } from "./historicoTitulos.ts";
 import { cotas, FRACOES, taxaImposto } from "./economia.ts";
@@ -46,10 +46,9 @@ interface OpcoesReceita {
 
 function cobrarReceitas(ctx: ContextoPartida, receitas: ReturnType<typeof prepararReceita>[], imposto: number, motivo: string,
   { exigirSaldo, simular }: OpcoesReceita): void {
-  if (exigirSaldo) {
-    const total = receitas.reduce((soma, { base }) => soma + base, imposto);
-    exigir(total <= saldoDisponivel(ctx), "saldo insuficiente para o valor com impostos");
-  }
+  const total = receitas.reduce((soma, { base }) => soma + base, imposto);
+  exigir(Number.isSafeInteger(total) && total >= 0, "valor com impostos inválido");
+  if (exigirSaldo) exigir(podeFinanciarCompra(ctx, total), "saldo insuficiente para o valor com impostos");
   if (simular) return;
   for (const receita of receitas) {
     for (const [id, parcela] of receita.parcelas) {
@@ -75,7 +74,8 @@ export function cobrarBanco(ctx: ContextoPartida, companhia: Titulo, valor: numb
   simular = false): void {
   exigir(valor === 0 || valorValido(valor), "valor da compra inválido");
   const imposto = Math.round(valor * taxaImposto(ctx.jogo, transacao, companhia));
-  exigir(valor + imposto <= saldoDisponivel(ctx), "saldo insuficiente para o valor com impostos");
+  exigir(valor + imposto === 0 || valorValido(valor + imposto), "valor com impostos inválido");
+  exigir(podeFinanciarCompra(ctx, valor + imposto), "saldo insuficiente para o valor com impostos");
   if (!simular) cobrar(ctx, null, valor, motivo, transacao, companhia);
 }
 

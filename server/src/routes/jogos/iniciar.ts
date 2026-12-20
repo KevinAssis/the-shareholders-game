@@ -47,7 +47,7 @@ export function iniciarRouter(ctx: RouteContext): Router {
     const ativo = { ...jogo, montagemInicial: guardarMontagem(jogo), ativo: true, configuracao, jogadores,
       turno: novoTurno(configuracao, jogadores[0].id, 1, Date.now()),
       mediaAnterior: saldoInicial, inflacao: 0, versao: 1,
-      tesouroSocial: configuracao.beneficioComArrecadacao ? configuracao.saldoInicialTesouroSocialCentavos ?? 0 : undefined,
+      tesouroSocial: configuracao.saldoInicialTesouroSocialCentavos ?? 0,
       alteracoes: [{ versao: 1, tipo: "INICIO", data: Date.now() }] };
     abrirOlimpiadas(ativo, 1);
     abrirLeilao(ativo, 1);

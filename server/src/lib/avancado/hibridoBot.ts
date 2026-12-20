@@ -1,10 +1,13 @@
-import { ajustarPerfil, liquidando, revisarOrdem } from "./adaptacaoBot.ts";
+import { avaliarObras } from "./retornoBot.ts";
+import { seguroParaProximaJogada } from "./seguroBot.ts";
+import { ajustarPerfil, liquidando, orcamentoDeInvestimento, quitacoesDoBot, revisarOrdem } from "./adaptacaoBot.ts";
+import { rolagemComDireitoBot, selecionarDadosBot, usarAjusteBot, viagemPorValorEsperado } from "./rotaBot.ts";
 import { trocaDoBot } from "./trocasBot.ts";
 import { readFileSync } from "node:fs";
 import { saldoInicialDaPartida, carregarHibrido, ordenarHibrido, type Titulo } from "@core";
-import type { ContextoPartida } from "../partida/estado.ts";
+import { geografico, type ContextoPartida } from "../partida/estado.ts";
 import { saldoDisponivel } from "../partida/carteira.ts";
-import { aluguel, economia, FRACOES, taxaImposto } from "./economia.ts";
+import { aluguel, corrigir, economia, FRACOES, taxaImposto } from "./economia.ts";
 import { custoLance, lanceDoBot, multaComCompra, perfisBots } from "./estrategiasBots.ts";
 import { anunciarServico, comprarObra } from "./precosBot.ts";
 import { taticasDoBot } from "./taticaBot.ts";
@@ -22,23 +25,44 @@ export function prepararHibrido(ctx: ContextoPartida, economicas: number, foraDo
   const { jogo, jogador } = ctx;
   const responder = !foraDoTurno && jogo.turno?.fase === "DADO" && economicas < 4 &&
     jogo.ordens?.some(o => o.troca && o.destinatarios?.includes(jogador.id));
-  if (lista.length === 1 && !responder && jogo.turno?.fase !== "CAMINHO" && jogo.turno?.fase !== "ENCERRAR")
+  if (lista.length === 1 && !responder && !(jogo.configuracao?.direitosMovimento && jogo.turno?.fase === "DADO" && !foraDoTurno) && !ctx.carteira.dadosAlugados?.length && jogo.turno?.fase !== "CAMINHO" && jogo.turno?.fase !== "ENCERRAR")
     return { acoes: [lista[0].acao] };
   const mercado = economia(jogo);
   const perfil = ajustarPerfil(ctx, perfisBots.PLANEJADOR!, mercado);
   const reservado = custoLance(ctx);
-  const saldo = saldoDisponivel(ctx) - reservado;
-  const disponivel = saldo - saldoInicialDaPartida(jogo.configuracao) * perfil.reserva;
+  const disponivel = Math.max(0, orcamentoDeInvestimento(ctx, mercado, saldoInicialDaPartida(jogo.configuracao) * perfil.reserva) - reservado);
+  if (!foraDoTurno && jogo.turno?.fase === "AJUSTE")
+    return { acoes: [{ tipo: "DECIDIR_AJUSTE" as const, usar: usarAjusteBot(ctx, disponivel) }] };
+  if (!foraDoTurno && jogo.turno?.fase === "DADO" && ctx.carteira.dadosAlugados?.length) {
+    for (const { acao } of lista) {
+      if (acao.tipo === "DADO" || acao.tipo === "DADO_AJUSTADO")
+        acao.dadoAlugado = selecionarDadosBot(ctx, disponivel, acao.tipo === "DADO" ? 0 : acao.produto === "MAIS_UM" ? 1 : -1);
+    }
+  }
   const ordens = jogo.ordens ?? [];
   const compras = ordens.filter(o => o.autorId === jogador.id && o.produto === "COTA" && o.lado === "COMPRA");
-  const visita = lista.find(o => o.acao.tipo === "COMPRAR_TITULO");
+  const visita = foraDoTurno ? undefined : lista.find(o => o.acao.tipo === "COMPRAR_TITULO");
   const semControle = !jogo.titulos.some(t => t.jogadorId === jogador.id);
-  const comprar = !liquidando(ctx) && visita?.alvo && visita.preco && visita.preco * (1 + taxaImposto(jogo, "COMPRA_TITULO", visita.alvo)) <= disponivel &&
+  const buscandoControle = semControle && !liquidando(ctx);
+  const emLeilao = jogo.titulos.find(t => t.id === jogo.leilao?.tituloId);
+  const disponivelPrimeiro = Math.max(disponivel, orcamentoDeInvestimento(ctx, mercado,
+    saldoInicialDaPartida(jogo.configuracao) * Math.max(.08, perfil.reserva - .05)) - reservado);
+  const custoVisita = visita?.alvo && visita.preco ? visita.preco * (1 + taxaImposto(jogo, "COMPRA_TITULO", visita.alvo)) : Infinity;
+  const mercadoAberto = buscandoControle && jogo.titulos.some(t => t.jogadorId === null && geografico(t) &&
+    corrigir(t.valorCentavos, mercado) * (1 + taxaImposto(jogo, "COMPRA_TITULO", t)) <= disponivelPrimeiro);
+  const prioridadeVisita = buscandoControle && visita?.alvo && (geografico(visita.alvo) || !mercadoAberto);
+  const comprar = !liquidando(ctx) && visita?.alvo && visita.preco && custoVisita <= (prioridadeVisita ? disponivelPrimeiro : disponivel) &&
     multaComCompra(ctx, visita.alvo, FRACOES, mercado) <= visita.preco * perfil.toleranciaMulta;
   // Mantém uma saída válida se o executor recusar a primeira opção.
-  if (comprar && (semControle || visita.preco! <= disponivel * .08)) return { acoes: [visita.acao, lista[0].acao] };
+  if (comprar && (prioridadeVisita || (!foraDoTurno && jogo.turno!.duplas > 0) || visita.preco! <= disponivel * .08)) return { acoes: [visita.acao, lista[0].acao] };
   if (lista.some(o => o.acao.tipo === "LANCE_LEILAO")) {
-    const lance = lanceDoBot(ctx, mercado, perfil, disponivel, true);
+    const primeiro = buscandoControle && emLeilao && geografico(emLeilao);
+    const anteriores = (jogo.leiloesAnteriores ?? []).filter(l => l.vencedor !== undefined && l.vencedor !== jogador.id).slice(-4);
+    const faixa = anteriores.map(l => l.proporcao).sort((a, b) => a - b);
+    const referencia = faixa[Math.floor(faixa.length / 2)] ?? perfil.lance;
+    const lance = primeiro ? lanceDoBot(ctx, mercado, {
+      ...perfil, lance: Math.max(perfil.lance, Math.min(perfil.lance + .12, referencia + .025)),
+    }, disponivelPrimeiro, true) : lanceDoBot(ctx, mercado, perfil, disponivel, true);
     if (lance) return { acoes: [lance, lista[0].acao] };
   }
   if (responder) {
@@ -46,21 +70,50 @@ export function prepararHibrido(ctx: ContextoPartida, economicas: number, foraDo
     if (resposta) return { acoes: [resposta, lista[0].acao] };
   }
   if (!foraDoTurno && economicas < 4 && jogo.turno?.fase === "ENCERRAR") {
+    const base = saldoInicialDaPartida(jogo.configuracao);
+    const caixa = saldoDisponivel(ctx) - reservado - base * perfil.reserva;
+    const quitar = quitacoesDoBot(ctx, mercado, caixa, perfil.retorno?.horizonte ?? 4)[0];
+    if (quitar && quitar.beneficio >= base * .02 &&
+      quitar.beneficio >= (avaliarObras(ctx, mercado, disponivel, perfil.retorno)[0]?.beneficio ?? 0))
+      return { acoes: [quitar.acao, lista[0].acao] };
     const tatica = trocaDoBot(ctx, mercado, disponivel) ?? anunciarServico(ctx, mercado) ?? comprarObra(ctx, mercado, disponivel) ??
       taticasDoBot(ctx, mercado, disponivel, false) ?? taticasDoBot(ctx, mercado, disponivel, true);
     if (tatica) return { acoes: [tatica, lista[0].acao] };
   }
+  if (!foraDoTurno && economicas < 4 && jogo.turno?.fase === "DADO" && !ctx.carteira.dadosAlugados?.length) {
+    const dados = viagemPorValorEsperado(ctx, disponivel, true);
+    if (dados) return { acoes: [dados, lista[0].acao] };
+  }
+  if (!foraDoTurno && jogo.turno?.fase === "DADO") {
+    const seguro = economicas < 4 && !mercadoAberto && seguroParaProximaJogada(ctx, disponivel);
+    if (seguro) return { acoes: [seguro, lista[0].acao] };
+    const ajuste = rolagemComDireitoBot(ctx, disponivel, economicas < 4);
+    if (ajuste) return { acoes: [ajuste, lista[0].acao] };
+  }
+  const caixa = saldoDisponivel(ctx) - reservado - saldoInicialDaPartida(jogo.configuracao) * perfil.reserva;
+  const quitacoes = lista.some(o => o.acao.tipo === "PAGAR") ? quitacoesDoBot(ctx, mercado, caixa, perfil.retorno?.horizonte ?? 4) : [];
   const candidatas = lista.filter(opcao => {
     const { acao, preco, alvo } = opcao;
-    if (acao.tipo === "CANCELAR_ORDEM" && ordens.some(o => o.id === acao.ordemId && ["CASA", "ATAQUE", "DEFESA"].includes(o.produto))) return false;
+    if (acao.tipo === "DADO_AJUSTADO" || acao.tipo === "COMPRAR_DIREITO_BALCAO") return false;
+    if (acao.tipo === "CANCELAR_ORDEM" && ordens.some(o => o.id === acao.ordemId && ["CASA", "ATAQUE", "DEFESA", "DADO", "MAIS_UM", "MENOS_UM"].includes(o.produto))) return false;
     if (acao.tipo === "CANCELAR_ORDEM" && compras.some(o => o.id === acao.ordemId &&
       (o.rodadaPublicacao ?? 0) + 3 > jogo.turno!.rodada && compras.length <= 2)) return false;
     if (acao.tipo === "COMPRAR_SERVICO_BALCAO" && (acao.produto === "DEFESA" || jogo.configuracao?.percentualCasa !== undefined)) return false;
+    if (acao.tipo === "ALUGAR_DADO") return false;
     if (acao.tipo === "LANCE_LEILAO" || acao.tipo === "ATACAR") return false;
-    if (acao.tipo === "COMPRAR_TITULO") return comprar;
-    if (acao.tipo === "NEGOCIAR" && ordens.some(o => o.id === acao.ordemId && ["ATAQUE", "DEFESA"].includes(o.produto))) return false;
+    if (acao.tipo === "COMPRAR_TITULO") return comprar && (!mercadoAberto || prioridadeVisita);
+    if (mercadoAberto && acao.tipo === "NEGOCIAR" && ordens.some(o => o.id === acao.ordemId &&
+      o.produto === "COTA" && o.lado === "VENDA")) return false;
+    if (acao.tipo === "NEGOCIAR" && ordens.some(o => o.id === acao.ordemId && ["ATAQUE", "DEFESA", "DADO", "MAIS_UM", "MENOS_UM", "SEGURO"].includes(o.produto))) return false;
+    if (acao.tipo === "PAGAR") {
+      const opcaoPagamento = quitacoes.find(q => q.acao.credorId === acao.credorId &&
+        q.acao.priorizarTaxa === acao.priorizarTaxa && q.acao.priorizarRodada === acao.priorizarRodada);
+      if (!opcaoPagamento) return false;
+      acao.valorCentavos = opcaoPagamento.acao.valorCentavos;
+      opcao.preco = acao.valorCentavos;
+    }
     if (acao.tipo === "ORDEM" && acao.oferta.produto === "COTA" && acao.oferta.lado === "COMPRA") {
-      if (liquidando(ctx) || !alvo || !preco || compras.length >= 2 || acao.oferta.quantidade > 200) return false;
+      if (mercadoAberto || liquidando(ctx) || !alvo || !preco || compras.length >= 2 || acao.oferta.quantidade > 200) return false;
       // Só oferece prêmio quando há renda observada para compensar o custo.
       const visitas = (alvo.historico?.chegadas ?? 0) / (jogo.turno!.rodada + 8);
       const renda = aluguel(jogo, alvo, mercado) * visitas / FRACOES;

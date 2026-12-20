@@ -49,6 +49,10 @@ export function negocios(jogo: JogoRecord, jogador: JogadorRecord, desde?: numbe
       3: cotacaoPassagemNoBalcao(contexto, titulo, 3, mercado),
     }])),
     caminhos: jogo.encerrado ? undefined : preview({ jogo, jogador: { ...jogador }, carteira, agora }),
+    caminhosAjuste: !jogo.encerrado && jogo.turno?.jogadorId === jogador.id && jogo.turno.fase === "AJUSTE" && jogo.turno.dados
+      ? [undefined, ...(jogo.turno.ajustesDeclarados ?? (jogo.turno.ajusteMovimento ? [jogo.turno.ajusteMovimento] : []))].map((ajuste) => ({
+        ajuste, caminhos: preview({ jogo, jogador, carteira, agora }, jogo.turno!.dados![0] + jogo.turno!.dados![1] + (ajuste === "MAIS_UM" ? 1 : ajuste === "MENOS_UM" ? -1 : 0))!,
+      })) : undefined,
     economia: mercado,
     avisosPropriedades: {
       semDefesa: propriedades.filter((titulo) =>

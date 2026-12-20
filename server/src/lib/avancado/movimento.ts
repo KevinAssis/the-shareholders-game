@@ -68,15 +68,15 @@ function calcularProbabilidades(ctx: ContextoPartida, posicao: number, anterior:
   return [...resultados.values()].sort((a, b) => b.probabilidade - a.probabilidade || a.posicao - b.posicao);
 }
 
-export function preview(ctx: ContextoPartida): Caminhos | undefined {
+export function preview(ctx: ContextoPartida, distancia?: number): Caminhos | undefined {
   const turno = ctx.jogo.turno;
-  if (turno?.jogadorId !== ctx.jogador.id || turno.fase !== "CAMINHO") return;
+  if (turno?.jogadorId !== ctx.jogador.id || turno.fase !== "CAMINHO" && !(turno.fase === "AJUSTE" && distancia !== undefined)) return;
   const { posicao } = jogoDoJogador(ctx.jogador);
-  const atual = direcoes(ctx, posicao, turno.anterior);
+  const atual = direcoes(ctx, posicao, distancia === undefined ? turno.anterior : jogoDoJogador(ctx.jogador).posicaoAnterior);
   const grupos: Caminhos["grupos"] = [];
   type Estado = { pos: number; anterior?: number; caminho?: number[] };
-  let camada: Estado[] = [{ pos: posicao, anterior: turno.anterior, caminho: [] }];
-  const restantes = turno.restantes ?? 0;
+  let camada: Estado[] = [{ pos: posicao, anterior: distancia === undefined ? turno.anterior : jogoDoJogador(ctx.jogador).posicaoAnterior, caminho: [] }];
+  const restantes = distancia ?? turno.restantes ?? 0;
   for (let i = 0; i < restantes; i++) {
     const proxima = new Map<string, Estado>();
     for (const passo of camada) {
@@ -180,11 +180,15 @@ function avancar(ctx: ContextoPartida, escolha: number[] = [], aleatoria = false
   return percurso;
 }
 
-export function rolar(ctx: ContextoPartida, dadosFixos?: [number, number], ajuste?: DireitoMovimento): void {
+export function rolar(ctx: ContextoPartida, dadosFixos?: [number, number], ajuste?: DireitoMovimento | DireitoMovimento[], dadoAlugado?: number): void {
   const turno = turnoDe(ctx, "DADO");
   const partida = jogoDoJogador(ctx.jogador);
-  if (ajuste !== undefined) exigir(ctx.jogo.configuracao?.direitosMovimento && ehDireitoMovimento(ajuste) &&
-    !partida.detido && (partida.direitosMovimento?.[ajuste] ?? 0) > 0 && !turno.ajusteMovimento, "direito de movimento indisponível neste turno");
+  exigir(dadoAlugado === undefined || (Number.isInteger(dadoAlugado) && dadoAlugado >= -1 &&
+    (dadoAlugado === -1 || dadoAlugado < (partida.dadosAlugados?.length ?? 0))), "dado selecionado indisponível");
+  const declarados = ajuste === undefined ? [] : Array.isArray(ajuste) ? ajuste : [ajuste];
+  if (ajuste !== undefined) exigir(ctx.jogo.configuracao?.direitosMovimento && declarados.length > 0 && declarados.length <= 2 &&
+    new Set(declarados).size === declarados.length && declarados.every((item) => ehDireitoMovimento(item) && (partida.direitosMovimento?.[item] ?? 0) > 0) &&
+    !partida.detido && !turno.ajusteMovimento, "direito de movimento indisponível neste turno");
   delete turno.visitaAnterior;
   if (partida.detido) {
     cumprirDetencao(ctx);
@@ -193,7 +197,8 @@ export function rolar(ctx: ContextoPartida, dadosFixos?: [number, number], ajust
     evento(ctx, "DETENCAO", []);
     return;
   }
-  const alugado = partida.dadosAlugados?.shift();
+  const alugado = dadoAlugado === -1 ? undefined : dadoAlugado === undefined
+    ? partida.dadosAlugados?.shift() : partida.dadosAlugados?.splice(dadoAlugado, 1)[0];
   const faces = alugado ?? (partida.dado || 6);
   if (alugado === undefined) partida.dado = 6;
   const dados = dadosFixos ?? [randomInt(1, faces + 1), randomInt(1, faces + 1)];
@@ -202,8 +207,9 @@ export function rolar(ctx: ContextoPartida, dadosFixos?: [number, number], ajust
   turno.duplas = dupla ? turno.duplas + 1 : 0;
   if (ajuste) {
     const direitos = partida.direitosMovimento!;
-    direitos[ajuste] = direitos[ajuste]! - 1;
-    turno.ajusteMovimento = ajuste;
+    for (const item of declarados) direitos[item] = direitos[item]! - 1;
+    turno.ajusteMovimento = declarados[0];
+    turno.ajustesDeclarados = declarados;
   }
   if (turno.duplas === 3) {
     const destinos = ctx.jogo.titulos.flatMap((item, i) => subtipo(item) === "DETENCAO" ? [i] : []);
@@ -232,12 +238,14 @@ function andarComDados(ctx: ContextoPartida, dados: [number, number], faces: num
   evento(ctx, "DADO", avancar(ctx), dados, faces);
 }
 
-export function decidirAjuste(ctx: ContextoPartida, usar: boolean): void {
+export function decidirAjuste(ctx: ContextoPartida, usar: boolean, ajuste?: DireitoMovimento): void {
   const turno = turnoDe(ctx, "AJUSTE");
   exigir(typeof usar === "boolean" && turno.dados && turno.ajusteMovimento && turno.facesDoAjuste, "decisão de movimento inválida");
+  const escolhido = usar ? ajuste ?? turno.ajusteMovimento : undefined;
+  exigir(!escolhido || (turno.ajustesDeclarados ?? [turno.ajusteMovimento]).includes(escolhido), "direito não declarado");
   const faces = turno.facesDoAjuste;
   delete turno.facesDoAjuste;
-  andarComDados(ctx, turno.dados, faces, usar ? turno.ajusteMovimento : undefined);
+  andarComDados(ctx, turno.dados, faces, escolhido);
 }
 
 export function resolverCruzamento(ctx: ContextoPartida, caminho?: number[]): void {

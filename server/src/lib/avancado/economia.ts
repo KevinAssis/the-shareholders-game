@@ -7,7 +7,17 @@ export const FRACOES = cotasPorTitulo;
 
 export function saldoDoTesouroSocial(jogo: JogoRecord): number | undefined {
   if (!jogo.configuracao?.beneficioComArrecadacao) return;
-  return (jogo.tesouroSocial ?? 0) + (jogo.tributosDaRodada ?? 0);
+  return saldoContabilDoTesouro(jogo);
+}
+
+function saldoContabilDoTesouro(jogo: JogoRecord): number {
+  return (jogo.tesouroSocial ?? jogo.configuracao?.saldoInicialTesouroSocialCentavos ?? 0) + (jogo.tributosDaRodada ?? 0);
+}
+
+export function arrecadarNoTesouroSocial(jogo: JogoRecord, valor: number): void {
+  if (valor <= 0) return;
+  jogo.tesouroSocial = saldoContabilDoTesouro(jogo) + valor;
+  delete jogo.tributosDaRodada;
 }
 
 export function economia(jogo: JogoRecord): Economia {
@@ -42,7 +52,8 @@ export function economia(jogo: JogoRecord): Economia {
   const impostos = jogo.configuracao?.impostos;
   const { minimo, maximo } = faixaImpostoAdaptativo(impostos);
   const impostoAdaptativo = Math.min(maximo / 100, Math.max(minimo / 100, 0.025 + diferenca * 0.005 + excesso * 0.01));
-  const jurosBase = Math.min(0.05, Math.max(0, 0.0025 + diferenca * 0.0005 + excesso * 0.001));
+  const adaptativo = Math.min(0.05, Math.max(0, 0.0025 + diferenca * 0.0005 + excesso * 0.001));
+  const jurosBase = Math.max(0, adaptativo + (jogo.configuracao?.ajusteJurosPercentual ?? 0) / 100);
   const intervalo = jogo.configuracao?.intervaloJurosSazonais ?? 0;
   const adicional = (jogo.configuracao?.adicionalJurosSazonais ?? configuracaoPadrao.adicionalJurosSazonais ?? 0) / 100;
   const sazonal = (r: number) => intervalo > 0 && r % intervalo === 0 ? adicional : 0;
