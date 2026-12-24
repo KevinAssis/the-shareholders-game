@@ -61,4 +61,5 @@ export interface ContextoPartida {
   jogador: JogadorRecord;
   carteira: Carteira;
   agora: number;
+  auditarPartida?: boolean;
 }

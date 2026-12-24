@@ -1,4 +1,4 @@
-import { adicionalConstrucao, contagemCasas, saldoInicialDaPartida, valorLoteMercado, type AcaoPartida, type Economia, type NivelBot, type OfertaMercado,
+import { adicionalConstrucao, companhiasComCompraDireta, podeAcessarBalcao, contagemCasas, saldoInicialDaPartida, valorLoteMercado, type AcaoPartida, type Economia, type NivelBot, type OfertaMercado,
   type Ordem, type Titulo } from "@core";
 
 import { geografico, subtipo, type ContextoPartida } from "../partida/estado.ts";
@@ -127,6 +127,11 @@ export function ofertaAntimonopolio(ctx: ContextoPartida, mercado: Economia): Of
   return melhor?.oferta;
 }
 
+function cotasQueFaltamParaBalcao(ctx: ContextoPartida, titulo: Titulo) {
+  if (!companhiasComCompraDireta.has(subtipo(titulo)!) || podeAcessarBalcao(titulo, ctx.jogador.id, ctx.jogo.configuracao)) return 0;
+  return Math.max(0, (ctx.jogo.configuracao?.cotasParaBalcao ?? 100) - (cotas(titulo)[ctx.jogador.id] ?? 0));
+}
+
 export function comercioDoBot(ctx: ContextoPartida, mercado: Economia, perfil: PerfilBot, disponivel: number,
   controlarMulta: boolean): AcaoPartida | undefined {
   const { jogo, jogador } = ctx;
@@ -179,7 +184,9 @@ export function comercioDoBot(ctx: ContextoPartida, mercado: Economia, perfil: P
     if (!ref || !preco || preco * (1 + taxaImposto(jogo, "COTAS", titulos.get(ordem.tituloId!))) > ref * perfil.limiteCompra) return [];
     const titulo = titulos.get(ordem.tituloId!);
     if (!titulo) return [];
-    const quantidade = Math.min(perfil.lote, ordem.quantidade, Math.floor(disponivel / (preco * (1 + taxaImposto(jogo, "COTAS", titulo)))));
+    const suficientes = cotasQueFaltamParaBalcao(ctx, titulo);
+    const maximo = Math.min(ordem.quantidade, Math.floor(disponivel / (preco * (1 + taxaImposto(jogo, "COTAS", titulo)))));
+    const quantidade = Math.min(suficientes <= maximo ? Math.max(perfil.lote, suficientes) : perfil.lote, maximo);
     return quantidade >= 1 ? [{ ordem, titulo, quantidade, preco, valor: preco / ref }] : [];
   }).sort((a, b) => a.valor - b.valor);
   for (const { ordem, titulo, quantidade, preco } of ofertas.slice(0, 5)) {
@@ -189,16 +196,18 @@ export function comercioDoBot(ctx: ContextoPartida, mercado: Economia, perfil: P
   const minhas = ordens.filter((ordem) => ordem.autorId === jogador.id && ordem.produto === "COTA");
   if (!perfil.priorizarTitulos && minhas.filter(({ lado }) => lado === "COMPRA").length < 2) {
     const alvo = jogo.titulos.filter((titulo) => titulo.jogadorId !== null && titulo.jogadorId !== jogador.id &&
-      (cotas(titulo)[jogador.id] ?? 0) < perfil.lote && !minhas.some((ordem) => ordem.tituloId === titulo.id))
+      ((cotas(titulo)[jogador.id] ?? 0) < perfil.lote || cotasQueFaltamParaBalcao(ctx, titulo) > 0) && !minhas.some((ordem) => ordem.tituloId === titulo.id))
       .sort((a, b) => (b.historico?.chegadas ?? 0) - (a.historico?.chegadas ?? 0)).slice(0, 4);
     for (const titulo of alvo) {
-      const oferta = { produto: "COTA", lado: "COMPRA", tituloId: titulo.id, quantidade: perfil.lote, precoCentavos: 1 } as const;
+      const acesso = cotasQueFaltamParaBalcao(ctx, titulo);
+      const quantidade = acesso > 0 ? Math.max(perfil.lote, acesso) : perfil.lote;
+      const oferta = { produto: "COTA", lado: "COMPRA", tituloId: titulo.id, quantidade, precoCentavos: 1 } as const;
       const ref = referenciaOrdem(jogo, oferta, mercado, titulos);
       if (!ref) continue;
       const fator = 1 + taxaImposto(jogo, "COTAS", titulo);
       const precoCentavos = ref * perfil.limiteCompra / fator;
-      if (precoCentavos * perfil.lote * fator > disponivel ||
-        (controlarMulta && multaComCompra(ctx, titulo, perfil.lote, mercado) > precoCentavos * perfil.lote * perfil.toleranciaMulta)) continue;
+      if (precoCentavos * quantidade * fator > disponivel ||
+        (controlarMulta && multaComCompra(ctx, titulo, quantidade, mercado) > precoCentavos * quantidade * perfil.toleranciaMulta)) continue;
       return { tipo: "ORDEM", oferta: { ...oferta, precoCentavos, acompanharReferencia: true } };
     }
   }

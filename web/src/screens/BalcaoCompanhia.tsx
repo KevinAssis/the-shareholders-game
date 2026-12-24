@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { categoriasPassagem, direitosMovimento, tarifaDireitoMovimento, contagemCasas, ehNivelCasa, precoServicoCompanhia, seguroDoBanco, servicosDeCompanhia,
   tarifaPadraoDados,
-  type AcaoPartida, type Configuracao, type DireitoMovimento, type Bilhete, type CotacaoPassagem, type ModalidadeSeguro, type ServicoCompanhia, type SubtipoTitulo, type Titulo, type TituloBase } from '@core'
+  valorLoteMercado, type AcaoPartida, type EstadoPartida, type Configuracao, type DireitoMovimento, type Bilhete, type CotacaoPassagem, type ModalidadeSeguro, type ServicoCompanhia, type SubtipoTitulo, type Titulo, type TituloBase } from '@core'
+import { PreviaConstrucao } from './PreviaConstrucao.tsx'
 import { dinheiro, nomeCasa } from './formatos.ts'
 import { SelecionarTitulo } from './SelecionarTitulo.tsx'
 import type { CatalogoSelecao } from './ListaTitulos.tsx'
@@ -9,6 +10,7 @@ import { EscolherModalidadeSeguro } from './ModalidadeSeguro.tsx'
 
 interface DadosBalcao {
   configuracao?: Configuracao
+  estado?: EstadoPartida
   companhia: Titulo
   tipo: SubtipoTitulo
   indice: number
@@ -21,7 +23,7 @@ interface DadosBalcao {
 const servicos = Object.keys(servicosDeCompanhia) as ServicoCompanhia[]
 
 function Servicos({ companhia: companhiaInicial, indice, travado, executar, compraDireta, opcoes, propriedades, bases, configuracao,
-  agencias, resumo, catalogo }: DadosBalcao & {
+  agencias, resumo, catalogo, estado }: DadosBalcao & {
   opcoes: ServicoCompanhia[]
   propriedades: Titulo[]
   bases: Map<number, TituloBase>
@@ -72,6 +74,8 @@ function Servicos({ companhia: companhiaInicial, indice, travado, executar, comp
       </div>
       {(!precisaImovel || imovel) && <p>Preço por unidade antes do imposto · {dinheiro(preco.precoUnitario)}
         {produto === 'DEMOLICAO' && <> · Revenda por casa {dinheiro(preco.revendaUnitaria)}</>}</p>}
+      {estado && produto === 'CASA' && imovel && <PreviaConstrucao estado={estado} titulo={imovel}
+        jogadorId={catalogo.jogadorId} {...{ nivel, quantidade }} custo={valorLoteMercado(preco.precoUnitario, quantidade)} />}
       <button disabled={travado || (precisaImovel && !imovel)}>{compraDireta ? 'Contratar à distância' : 'Contratar no balcão'}</button>
     </form>
   </details>

@@ -63,3 +63,12 @@ Na liga de quatro, o Híbrido terminou em primeiro por patrimônio em 90 de 266 
 Na revisão, as mesas de quatro e 12 bots somaram 17.499 execuções de cotas, 2.045 de ataques, 1.057 de casas, 926 de defesas e 407 de dados. Mesmo com direitos habilitados, +1 e −1 só apareceram em compras diretas e declarações. Também houve voos diretos. Continuaram sem execução no mercado os sete produtos listados acima. O próximo experimento sugerido é avaliar os direitos de ajuste pela diferença entre os destinos alcançáveis e descontar o valor de guardar o direito antes de anunciá-lo.
 
 Para reproduzir, use `npm run simular:bots -w server -- 96 14 985001 --liga --formulas --direitos --produtos` em oito blocos numerados de 0 a 7, somando 96 à semente inicial a cada bloco. Para 12 bots, use blocos de 12, primeira semente 1065001, incremento 12 e substitua `--liga` por `--todos --titulos=58`. Inclua `--sinuoso` nos blocos ímpares, `--compacto` nos blocos 2, 3, 6 e 7 e `--mudancas` nos quatro últimos. Use o simulador desta revisão também nas bases históricas. A instrumentação de execuções de mercado só está presente a partir da intermediária.
+
+## Auditoria da partida
+
+O servidor grava os eventos no próprio JSON da partida. Uma partida em andamento começa a registrar com a primeira ação correspondente após a atualização. Reiniciar o servidor preserva os eventos já gravados. Cada lista guarda os últimos 2.400 eventos e fica disponível no arquivo do servidor.
+
+- `auditoriaMercado` guarda publicações, cancelamentos, expirações de trocas, trocas concluídas e execuções. Os registros incluem ID da ordem, autor, destinatários, quantidade, cotação, índice e taxa do banco por período, quando aplicáveis. Execuções registram comprador, vendedor, caixa e dívida dos dois antes e depois, taxa efetivamente contratada do empréstimo e administração e cotas antes e depois da transferência.
+- `auditoriaEconomica` guarda decisões econômicas executadas pelos bots, recusas registradas antes de recorrer a outra ação, aluguéis em chegadas e serviços de construtoras e agências. Nas obras, inclui canal, companhia, título, nível, quantidade, preço bruto, casas e aluguel antes e depois. Os aluguéis incluem cobertura do seguro e a mudança no saldo e na dívida de quem chegou. Uma cobrança registrada ainda pode aguardar pagamento.
+
+Os valores monetários dos registros usam centavos. `jurosBanco` é uma fração por período, enquanto as taxas das ordens e `jurosContratados` usam pontos percentuais. O histórico anterior à atualização permanece com os campos que já existiam.

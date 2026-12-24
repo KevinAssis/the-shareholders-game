@@ -6,6 +6,7 @@ import { creditarBeneficio, pagarBeneficioSocial } from "../partida/beneficios.t
 import { exigir, geografico, jogoDoJogador, subtipo, tituloPorId, type ContextoPartida } from "../partida/estado.ts";
 import { cobrarPassagemNoBalcao } from "./balcao.ts";
 import { cumprirDetencao, deter } from "./detencao.ts";
+import { observarEconomia } from "./auditoria.ts";
 import { aluguel, economia } from "./economia.ts";
 import { historicoDoTitulo } from "./historicoTitulos.ts";
 import { adjacencias } from "./grade.ts";
@@ -130,22 +131,27 @@ function chegada(ctx: ContextoPartida): void {
   partida.ofertasUsadas = false;
   if (subtipo(titulo) === "DETENCAO") deter(partida);
   if (!geografico(titulo) || titulo.jogadorId === null) return;
-  const valor = aluguel(ctx.jogo, titulo, economia(ctx.jogo));
-  if (titulo.jogadorId === ctx.jogador.id) {
+  const mercado = economia(ctx.jogo);
+  const valor = aluguel(ctx.jogo, titulo, mercado);
+  const registrar = observarEconomia(ctx, mercado);
+  const apolice = titulo.jogadorId !== ctx.jogador.id
+    ? ctx.jogo.seguros?.find(seguro => seguro.aceita && seguro.seguradoId === ctx.jogador.id)
+    : undefined;
+  const cobertura = apolice ? valorCobertoPeloSeguro(valor, apolice) : 0;
+  if (!apolice) {
     receita(ctx, titulo, valor, "Aluguel", "ALUGUEL");
-    return;
-  }
-  const apolice = ctx.jogo.seguros?.find((seguro) => seguro.aceita && seguro.seguradoId === ctx.jogador.id);
-  if (!apolice) return receita(ctx, titulo, valor, "Aluguel", "ALUGUEL");
-  const cobertura = valorCobertoPeloSeguro(valor, apolice);
-  if (apolice.seguradoraId === null || apolice.companhiaId !== undefined) {
-    const seguradora = apolice.companhiaId === undefined ? undefined : tituloPorId(ctx.jogo, apolice.companhiaId);
-    aluguelComCobertura(ctx, titulo, seguradora, valor, cobertura);
   } else {
-    receita(contextoPara(ctx, apolice.seguradoraId), titulo, cobertura, "Cobertura de aluguel", "COBERTURA_SEGURO");
-    receita(ctx, titulo, valor - cobertura, "Aluguel", "ALUGUEL");
+    if (apolice.seguradoraId === null || apolice.companhiaId !== undefined) {
+      const seguradora = apolice.companhiaId === undefined ? undefined : tituloPorId(ctx.jogo, apolice.companhiaId);
+      aluguelComCobertura(ctx, titulo, seguradora, valor, cobertura);
+    } else {
+      receita(contextoPara(ctx, apolice.seguradoraId), titulo, cobertura, "Cobertura de aluguel", "COBERTURA_SEGURO");
+      receita(ctx, titulo, valor - cobertura, "Aluguel", "ALUGUEL");
+    }
+    ctx.jogo.seguros = ctx.jogo.seguros?.filter(seguro => seguro.id !== apolice.id);
   }
-  ctx.jogo.seguros = ctx.jogo.seguros?.filter((seguro) => seguro.id !== apolice.id);
+  registrar?.({ tipo: "ALUGUEL", tituloId: titulo.id, administradorId: titulo.jogadorId, casas: titulo.casas,
+    aluguelBrutoCentavos: valor, coberturaCentavos: cobertura, apoliceId: apolice?.id });
 }
 
 function avancar(ctx: ContextoPartida, escolha: number[] = [], aleatoria = false): number[] {

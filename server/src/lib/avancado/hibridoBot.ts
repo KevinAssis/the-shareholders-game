@@ -13,7 +13,7 @@ import { anunciarServico, comprarObra } from "./precosBot.ts";
 import { taticasDoBot } from "./taticaBot.ts";
 import { adjacencias } from "./grade.ts";
 import { vetorEstadoBot } from "./observacaoBot.ts";
-import { descrever, opcoes, opcoesHibridas } from "./opcoesBot.ts";
+import { descrever, necessidadeDeEmprestimo, opcoes, opcoesHibridas } from "./opcoesBot.ts";
 
 const arquivo = readFileSync(new URL("./hibrido-pesos.bin", import.meta.url));
 export const pontuarAcoesHibrido = carregarHibrido(new DataView(arquivo.buffer, arquivo.byteOffset, arquivo.byteLength));
@@ -40,6 +40,11 @@ export function prepararHibrido(ctx: ContextoPartida, economicas: number, foraDo
     }
   }
   const ordens = jogo.ordens ?? [];
+  const emprestimoAntigo = ordens.find(o => o.autorId === jogador.id && o.produto === "EMPRESTIMO" && o.lado === "COMPRA" &&
+    ((o.adicional ?? Infinity) > necessidadeDeEmprestimo(ctx, mercado.juros) ||
+      (o.jurosEmprestimoPercentual ?? Infinity) > mercado.juros * 100));
+  if (emprestimoAntigo && (foraDoTurno || economicas < 4))
+    return { acoes: [{ tipo: "CANCELAR_ORDEM" as const, ordemId: emprestimoAntigo.id }, lista[0].acao] };
   const compras = ordens.filter(o => o.autorId === jogador.id && o.produto === "COTA" && o.lado === "COMPRA");
   const visita = foraDoTurno ? undefined : lista.find(o => o.acao.tipo === "COMPRAR_TITULO");
   const semControle = !jogo.titulos.some(t => t.jogadorId === jogador.id);

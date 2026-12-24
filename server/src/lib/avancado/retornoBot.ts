@@ -85,8 +85,8 @@ export function avaliarObras(ctx: ContextoPartida, mercado: Economia, disponivel
 }
 
 // Valor para o comprador antes de descontar o custo, inclusive nos níveis bloqueados no banco.
-export function valoresBrutos(ctx: ContextoPartida, mercado: Economia) {
-  return projetarObras(ctx, mercado, Infinity, {}, true);
+export function valoresBrutos(ctx: ContextoPartida, mercado: Economia, lotes: number[] = [1]) {
+  return projetarObras(ctx, mercado, Infinity, { lotes }, true);
 }
 
 function projetarObras(ctx: ContextoPartida, mercado: Economia, disponivel: number,

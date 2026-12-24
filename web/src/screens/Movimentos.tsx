@@ -1,20 +1,22 @@
 import { useEffect, useState } from 'react'
-import type { Movimento } from '@core'
+import { pausaAtual, tempoAtivoRestante, type Movimento, type PausaTurno } from '@core'
 
-export function Relogio({ fim, agora }: { fim?: number; agora?: number }) {
-  const [segundos, setSegundos] = useState(0)
+export function Relogio({ fim, agora, pausa }: { fim?: number; agora?: number; pausa?: PausaTurno }) {
+  const [instante, setInstante] = useState(() => agora ?? Date.now())
   useEffect(() => {
     if (!fim) return
     const inicio = Date.now()
-    const atualizar = () => setSegundos(Math.max(0, Math.ceil((fim - (agora ?? inicio) - (Date.now() - inicio)) / 1000)))
+    const atualizar = () => setInstante((agora ?? inicio) + Date.now() - inicio)
     atualizar()
     const timer = setInterval(atualizar, 500)
     return () => clearInterval(timer)
   }, [fim, agora])
   if (!fim) return null
+  const segundos = Math.ceil(tempoAtivoRestante(instante, fim, pausa) / 1000)
+  const pausado = (pausaAtual(instante, pausa)?.fim ?? 0) > instante && segundos > 0
   const dois = (n: number) => String(n).padStart(2, '0')
-  return <span className="relogio" role="timer" aria-label="Tempo restante" data-urgente={segundos <= 10}>
-    {segundos >= 3600 && Math.floor(segundos / 3600) + ':'}{dois(Math.floor(segundos / 60) % 60)}:{dois(segundos % 60)}
+  return <span className="relogio" role="timer" aria-label={pausado ? 'Tempo restante, relógio pausado' : 'Tempo restante'} data-urgente={!pausado && segundos <= 10}>
+    {pausado && 'Pausado · '}{segundos >= 3600 && Math.floor(segundos / 3600) + ':'}{dois(Math.floor(segundos / 60) % 60)}:{dois(segundos % 60)}
   </span>
 }
 

@@ -1,3 +1,4 @@
+import type { PausaTurno } from "./pausaTurno";
 import type { ProibicoesCompanhias, QuantidadesCompanhias, ReservasCompanhias } from "./reservas";
 import type { AparenciaPeao } from "./peoes";
 import type { MudancaRegra } from "./regras";
@@ -40,6 +41,7 @@ export interface Configuracao {
   percentualDefesa?: number;
   precoAtaquePorNivelCentavos?: number;
   segundosPorTurno?: number;
+  pausaTurno?: PausaTurno | null;
   sortearTurnos?: boolean;
   cotasParaBalcao?: number;
   quantidade: number;
@@ -227,6 +229,7 @@ export interface Economia {
 
 export interface Turno {
   expiraEm?: number;
+  pausaTurno?: PausaTurno;
   jogadorId: number;
   rodada: number;
   fase: "DADO" | "AJUSTE" | "CAMINHO" | "ENCERRAR";
@@ -468,5 +471,5 @@ export interface EstadoEspectador {
   olimpiadas?: Pick<Olimpiadas, "bonus" | "rodada"> & { posicao: number };
   movimentos?: Movimento[];
   agora?: number;
-  turno?: Pick<Turno, "expiraEm" | "jogadorId" | "rodada" | "fase">;
+  turno?: Pick<Turno, "expiraEm" | "pausaTurno" | "jogadorId" | "rodada" | "fase">;
 }

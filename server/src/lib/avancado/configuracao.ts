@@ -3,7 +3,7 @@ import { companhiaPermitida, companhiasPorNivel, companhiasSemNivel, companhiasT
   precosMercado, prioridadesMercado, regrasMercadoPadrao, reservasVazias, totalCompanhias, transacoesTributaveis,
   type CompanhiaComNivel, type CompanhiaSemNivel, type Configuracao, type Distribuicao,
   type ImpostosConfigurados, type PreferenciasMalha, type ProibicoesCompanhias, type QuantidadesCompanhias,
-  type RegrasMercado, type ReservasCompanhias } from "@core";
+  type PausaTurno, type RegrasMercado, type ReservasCompanhias } from "@core";
 import { cidades, especiais } from "../catalogo.ts";
 import { exigir } from "../partida/estado.ts";
 
@@ -21,6 +21,16 @@ function numero(valor: unknown, minimo: number, maximo: number, campo: string, i
     (!inteiro || Number.isInteger(valor)), Number.isFinite(maximo)
     ? `${campo} deve estar entre ${minimo} e ${maximo}` : `${campo} deve ser um número finito a partir de ${minimo}`);
   return valor;
+}
+
+export function validarPausaTurno(entrada: unknown): PausaTurno | null {
+  if (entrada === null) return null;
+  exigir(entrada !== null && typeof entrada === "object", "intervalo da pausa inválido");
+  const pausa = entrada as PausaTurno;
+  const inicio = numero(pausa.inicio, 0, 1439, "início da pausa em minutos", true);
+  const fim = numero(pausa.fim, 0, 1439, "fim da pausa em minutos", true);
+  exigir(inicio !== fim, "início e fim da pausa devem ser diferentes");
+  return { inicio, fim };
 }
 
 function tabela<T>(entrada: unknown, chaves: readonly string[], validar: (valor: unknown, chave: string) => T,
@@ -183,6 +193,7 @@ export function validarConfiguracao(entrada: unknown, jogadores: number): Config
     quantidade, gruposCidades, regraNiveisAtaque: dados.regraNiveisAtaque, fatorNiveisAtaque, ataqueSuperiorMultiplo: dados.ataqueSuperiorMultiplo,
     sortearTurnos: dados.sortearTurnos,
     cotasParaBalcao: numero(dados.cotasParaBalcao, 0, 1000, "cotas para acessar o balcão", true),
+    pausaTurno: dados.pausaTurno === undefined ? undefined : validarPausaTurno(dados.pausaTurno),
     segundosPorTurno: numero(dados.segundosPorTurno, 0, 604800, "tempo por turno em segundos", true),
     direitosMovimento: dados.direitosMovimento, contratosOperacao: dados.contratosOperacao,
     acompanharTitulos: dados.acompanharTitulos, liquidarObrasPorCusto: dados.liquidarObrasPorCusto,

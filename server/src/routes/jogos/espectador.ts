@@ -51,7 +51,7 @@ export function espectadorRouter(ctx: RouteContext): Router {
       totalTitulos: titulos.length, economia: economia(jogo),
       olimpiadas: evento && posicaoOlimpiadas >= 0 ? { posicao: posicaoOlimpiadas, bonus: evento.bonus, rodada: evento.rodada } : undefined,
       agora: Date.now(), movimentos: jogo.movimentos,
-      turno: turno && { expiraEm: turno.expiraEm, rodada: turno.rodada, fase: turno.fase, jogadorId: turno.jogadorId },
+      turno: turno && { expiraEm: turno.expiraEm, pausaTurno: turno.pausaTurno, rodada: turno.rodada, fase: turno.fase, jogadorId: turno.jogadorId },
     };
     if (mapaId !== undefined && Number(req.query.mapa) !== mapaId) {
       // A projeção do formato antigo usa a ordem do percurso para que os peões mantenham suas posições.

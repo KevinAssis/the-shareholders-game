@@ -55,7 +55,7 @@ export function BalcoesDisponiveis({ estado, catalogo, travado, executar }: {
         <strong>{nomeCasa(bases.get(companhia.tituloBaseId), companhia.nivel)} · {companhia.posX + 1}, {companhia.posY + 1}</strong>
         <small>{acesso}{local && remoto && ' · também disponível à distância'}</small>
         <p>{ofertas.join(' · ')}</p>
-        <BalcaoCompanhia {...{ companhia, tipo, bases, catalogo, propriedades, travado, executar, configuracao }}
+        <BalcaoCompanhia {...{ companhia, tipo, bases, catalogo, propriedades, travado, executar, configuracao, estado }}
           compraDireta={remoto} indice={estado.economia?.indice ?? 1} temOutroAeroporto={aeroportos > 1}
           ofertaUsada={carteira.ofertasUsadas} tarifas={estado.tarifasPassagem?.[companhia.id]}
           seguroAtivo={estado.seguros.some((seguro) => seguro.seguradoId === jogadorId && seguro.aceita)} />

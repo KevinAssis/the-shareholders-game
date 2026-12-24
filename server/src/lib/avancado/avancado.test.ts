@@ -1,6 +1,6 @@
 import { seguroParaProximaJogada } from "./seguroBot.ts";
 import { describe, expect, it } from "vitest";
-import { alertaDePedagio, beneficioSocialDoTitulo, previaEconomica, configuracaoPadrao, contagemCasas, controlesDaMalha, limiteValorCentavos, medirMalha, medirVazios, pesoCasas, preferenciasMalhaPadrao,
+import { projetarConstrucao, alertaDePedagio, beneficioSocialDoTitulo, previaEconomica, configuracaoPadrao, contagemCasas, controlesDaMalha, limiteValorCentavos, medirMalha, medirVazios, pesoCasas, preferenciasMalhaPadrao,
   valorFianca, type Titulo } from "@core";
 import type { JogoRecord, JogadorRecord } from "../../types.ts";
 import { executarAcao } from "../partida/acoes.ts";
@@ -32,6 +32,7 @@ import { rolagemComDireitoBot, rotaPorValorEsperado, selecionarDadosBot, viagemP
 import { trocaDoBot } from "./trocasBot.ts";
 import { taticasDoBot } from "./taticaBot.ts";
 import { anunciarServico, comprarObra } from "./precosBot.ts";
+import { necessidadeDeEmprestimo, opcoes } from "./opcoesBot.ts";
 import { prepararHibrido, pontuarAcoesHibrido } from "./hibridoBot.ts";
 
 it("gera um contorno conectado com poucos circuitos e ruas que atravessam o mapa", () => {
@@ -234,6 +235,50 @@ function cenario() {
   });
   return { jogo, contexto };
 }
+
+it("registra a taxa de referência, o caixa e as condições efetivas de um empréstimo", () => {
+  const { jogo, contexto } = cenario();
+  const tomador = contexto(0);
+  const credor = contexto(1);
+  jogo.configuracao!.contratosOperacao = true;
+  jogo.configuracao!.ajusteJurosPercentual = 2;
+  executarAcao(jogo, tomador.jogador, { tipo: "ORDEM", oferta: { produto: "EMPRESTIMO",
+    lado: "COMPRA", quantidade: 1, precoCentavos: 0, adicional: 1000, jurosEmprestimoPercentual: 1 } });
+  const ordemId = jogo.ordens![0].id;
+  executarAcao(jogo, credor.jogador, { tipo: "NEGOCIAR", ordemId, quantidade: 1, jurosEmprestimoPercentual: .5 });
+  expect(jogo.auditoriaMercado).toMatchObject([
+    { tipo: "PUBLICACAO", ordem: { id: ordemId, adicional: 1000 }, saldoCentavos: tomador.carteira.saldoCentavos - 1000 },
+    { tipo: "EXECUCAO", ordem: { id: ordemId, quantidade: 1 }, quantidade: 1, jurosContratados: .5,
+      jurosBanco: economia(jogo).juros, contraparteId: credor.jogador.id },
+  ]);
+  expect(jogo.ordens).toHaveLength(0);
+});
+
+it("o Híbrido só pede principal para cobrir falta de caixa e limita os juros aos do banco", () => {
+  const { jogo, contexto } = cenario();
+  const ctx = contexto(0);
+  jogo.configuracao!.contratosOperacao = true;
+  jogo.configuracao!.ajusteJurosPercentual = 2;
+  jogo.configuracao!.saldoInicialCentavos = 100_000;
+  ctx.carteira.saldoCentavos = 100_000;
+  const pedidos = () => opcoes(ctx, true).flatMap(o => o.acao.tipo === "ORDEM" && o.acao.oferta.produto === "EMPRESTIMO" ? [o.acao.oferta] : []);
+  expect(pedidos()).toEqual([]);
+  ctx.carteira.saldoCentavos = 10_000;
+  expect(pedidos()).toMatchObject([{ lado: "COMPRA", adicional: 5000, jurosEmprestimoPercentual: economia(jogo).juros * 100 }]);
+  expect(necessidadeDeEmprestimo(ctx, 0)).toBe(0);
+  ctx.carteira.dividas.push({ credorId: 3, valorCentavos: 1000, atualizadoEm: ctx.agora, jurosEmprestimoPercentual: .5 });
+  expect(pedidos()).toEqual([]);
+});
+
+it("estima a recuperação do lote pela parcela incremental das cotas no aluguel", () => {
+  const { jogo, contexto } = cenario();
+  const titulo = { ...jogo.titulos[1], cotas: { 2: 500, 3: 500 } };
+  const config = { ...jogo.configuracao!, aluguel: "EXPONENCIAL" as const, baseAluguelExponencial: 2, percentualAluguel: 10 };
+  expect(projetarConstrucao(titulo, contexto(0).jogador.id, 1, 2, 4000, config)).toEqual({
+    antes: 2000, depois: 8000, aumentoPorVisita: 3000, visitasParaPagar: 2, saldoPrimeiraVisita: -1000,
+  });
+  expect(projetarConstrucao(titulo, contexto(2).jogador.id, 1, 2, 4000, config).visitasParaPagar).toBeUndefined();
+});
 
 it("o bot evita um aluguel N5 impagável após aprovação do multiplicador", () => {
   const { jogo, contexto } = cenario();

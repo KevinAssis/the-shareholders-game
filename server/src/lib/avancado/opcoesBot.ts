@@ -1,14 +1,14 @@
 import { tiposAcoesHibrido as tipos } from "@core";
-import { companhiasComCompraDireta, cotasDoTitulo, limiteValorCentavos, niveisCasas, saldoInicialDaPartida, valorFianca, type AcaoPartida, type Titulo } from "@core";
+import { companhiasComCompraDireta, podeAcessarBalcao, cotasDoTitulo, limiteValorCentavos, niveisCasas, saldoInicialDaPartida, valorFianca, type AcaoPartida, type Titulo } from "@core";
 import { catalogo } from "../catalogo.ts";
 import { rodadaParaCandidatura } from "./olimpiadas.ts";
 import { limitePagamentoBot } from "./adaptacaoBot.ts";
-import { orcamentoDeInvestimento } from "./adaptacaoBot.ts";
+import { liquidando, orcamentoDeInvestimento } from "./adaptacaoBot.ts";
 import { saldoDisponivel } from "../partida/carteira.ts";
 import { geografico, subtipo, type ContextoPartida } from "../partida/estado.ts";
 import { economia, patrimonioTitulo, taxaImposto } from "./economia.ts";
 import { avaliarObras, custoObraBot, orcamentosConstrucao } from "./retornoBot.ts";
-import { ordemVisivel, podeNegociar, precoOrdem, referenciaOrdem } from "./mercado.ts";
+import { cotasAnunciadas, ordemVisivel, podeNegociar, precoOrdem, referenciaOrdem } from "./mercado.ts";
 import { direcoes } from "./movimento.ts";
 import { rotaPorValorEsperado } from "./rotaBot.ts";
 import { acoesDaVisita } from "./visita.ts";
@@ -22,6 +22,15 @@ interface Opcao {
   preco?: number;
   quantidade?: number;
   variante?: number;
+}
+
+export function necessidadeDeEmprestimo(ctx: ContextoPartida, jurosBanco: number) {
+  if (!ctx.jogo.configuracao?.contratosOperacao || liquidando(ctx) || jurosBanco <= 0 ||
+    ctx.carteira.dividas.some(d => d.jurosEmprestimoPercentual !== undefined)) return 0;
+  const inicial = saldoInicialDaPartida(ctx.jogo.configuracao);
+  const caixa = Math.min(saldoDisponivel(ctx), ctx.carteira.saldoCentavos -
+    ctx.carteira.dividas.reduce((soma, d) => soma + (d.naoReservadoCentavos ?? 0), 0));
+  return Math.min(limiteValorCentavos, Math.floor(inicial / 5), Math.max(0, Math.floor(inicial * .15 - caixa)));
 }
 
 export function opcoes(ctx: ContextoPartida, economicas: boolean, foraDoTurno = false, obrasEmLote = false): Opcao[] {
@@ -94,12 +103,20 @@ export function opcoes(ctx: ContextoPartida, economicas: boolean, foraDoTurno = 
   const minhas = ordens.filter((ordem) => ordem.autorId === jogador.id);
   for (const ordem of minhas) lista.push({ acao: { tipo: "CANCELAR_ORDEM", ordemId: ordem.id },
     alvo: titulos.get(ordem.tituloId ?? ordem.companhiaId ?? 0), preco: precoOrdem(jogo, ordem, mercado, titulos), quantidade: ordem.quantidade });
+  const principalNecessario = necessidadeDeEmprestimo(ctx, mercado.juros);
   for (const ordem of ordens) {
     if (ordem.autorId === jogador.id || !ordemVisivel(ordem, jogador.id)) continue;
     if (!podeNegociar(ctx, ordem, [], mercado, titulos)) continue;
     const alvo = titulos.get(ordem.tituloId ?? ordem.companhiaId ?? 0);
     const preco = precoOrdem(jogo, ordem, mercado, titulos);
-    for (const quantidade of new Set([1, ordem.quantidade])) {
+    if (ordem.produto === "EMPRESTIMO" && (ordem.lado !== "VENDA" || (ordem.adicional ?? Infinity) > principalNecessario ||
+      preco > 0 || (ordem.jurosEmprestimoPercentual ?? Infinity) > mercado.juros * 100)) continue;
+    const acesso = ordem.produto === "COTA" && ordem.lado === "VENDA" && alvo && companhiasComCompraDireta.has(subtipo(alvo)!) &&
+      !podeAcessarBalcao(alvo, jogador.id, jogo.configuracao)
+      ? (jogo.configuracao?.cotasParaBalcao ?? 100) - (cotasDoTitulo(alvo)[jogador.id] ?? 0) : 0;
+    const lotes = acesso > 0 && acesso <= ordem.quantidade ? [acesso, ordem.quantidade] : [1, ordem.quantidade];
+    for (const quantidade of new Set(lotes)) {
+      if (ordem.produto === "EMPRESTIMO" && (ordem.adicional ?? Infinity) * quantidade > principalNecessario) continue;
       if (ordem.lado === "VENDA" && preco * quantidade > saldo && ordem.produto !== "EMPRESTIMO") continue;
       lista.push({ acao: { tipo: "NEGOCIAR", ordemId: ordem.id, quantidade }, alvo, preco, quantidade,
         variante: ordem.lado === "COMPRA" ? -1 : 1 });
@@ -170,25 +187,25 @@ export function opcoes(ctx: ContextoPartida, economicas: boolean, foraDoTurno = 
     for (const lado of ["COMPRA", "VENDA"] as const) {
       const referencia = referenciaOrdem(jogo, { produto: "COTA", lado, tituloId: alvo.id, precoCentavos: 1, quantidade: 1 }, mercado, titulos);
       if (!referencia || referencia > limiteValorCentavos) continue;
-      const maximo = lado === "VENDA" ? minhasCotas : Math.min(1000 - minhasCotas, Math.floor(saldo / referencia));
-      for (const quantidade of new Set([Math.ceil(maximo * .1), maximo])) {
+      const maximo = lado === "VENDA" ? Math.max(0, minhasCotas - cotasAnunciadas(jogo, alvo.id, jogador.id) -
+        (alvo.jogadorId === jogador.id && geografico(alvo) ? 1 : 0)) : Math.min(1000 - minhasCotas, Math.floor(saldo / referencia));
+      const acesso = lado === "COMPRA" && companhiasComCompraDireta.has(subtipo(alvo)!) &&
+        !podeAcessarBalcao(alvo, jogador.id, jogo.configuracao) ? (jogo.configuracao?.cotasParaBalcao ?? 100) - minhasCotas : 0;
+      const loteMenor = acesso > 0 && acesso <= maximo ? acesso : Math.ceil(maximo * .1);
+      for (const quantidade of new Set([loteMenor, maximo])) {
         if (quantidade < 1) continue;
         lista.push({ acao: { tipo: "ORDEM", oferta: { produto: "COTA", lado, tituloId: alvo.id, precoCentavos: referencia,
           quantidade, acompanharReferencia: true } }, alvo, preco: referencia * quantidade, quantidade, variante: lado === "VENDA" ? -1 : 1 });
       }
     }
   }
-  if (jogo.configuracao?.contratosOperacao && minhas.length < 8) {
-    for (const lado of ["COMPRA", "VENDA"] as const) {
-      if (minhas.some((ordem) => ordem.produto === "EMPRESTIMO" && ordem.lado === lado)) continue;
-      const principal = Math.min(limiteValorCentavos, Math.round(exercicio / 5));
-      if (lado === "VENDA" && caixa < principal) continue;
-      for (const jurosEmprestimoPercentual of [1, 5]) lista.push({
-        acao: { tipo: "ORDEM", oferta: { produto: "EMPRESTIMO", lado, precoCentavos: 0,
-          quantidade: 1, adicional: principal, jurosEmprestimoPercentual } },
-        preco: principal, variante: (lado === "VENDA" ? -1 : 1) * (2 + jurosEmprestimoPercentual / 100),
-      });
-    }
+  if (principalNecessario > 0 && minhas.length < 8 && !minhas.some(o => o.produto === "EMPRESTIMO" && o.lado === "COMPRA")) {
+    const jurosEmprestimoPercentual = mercado.juros * 100;
+    lista.push({
+      acao: { tipo: "ORDEM", oferta: { produto: "EMPRESTIMO", lado: "COMPRA", precoCentavos: 0,
+        quantidade: 1, adicional: principalNecessario, jurosEmprestimoPercentual } },
+      preco: principalNecessario, variante: 2 + jurosEmprestimoPercentual / 100,
+    });
   }
   for (const divida of carteira.dividas) {
     const limite = limitePagamentoBot(divida, carteira.saldoCentavos, caixa);

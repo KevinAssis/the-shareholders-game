@@ -5,7 +5,8 @@ import { exigir, geografico, jogoDoJogador, subtipo, tituloPorId, type ContextoP
 import { responderSeguro } from "../partida/seguro.ts";
 import { alugarDadosNoBalcao, comprarDireitoNoBalcao, comprarDoBanco, comprarPassagemNoBalcao, comprarSeguroNoBalcao, comprarServicoNoBalcao } from "./balcao.ts";
 import { pagarFianca } from "./detencao.ts";
-import { corrigir, economia, FRACOES, taxaImposto } from "./economia.ts";
+import { observarEconomia } from "./auditoria.ts";
+import { aluguel, corrigir, economia, FRACOES, taxaImposto } from "./economia.ts";
 import { ajustarCustoDasObras, registrarInvestimento, registrarObra } from "./historicoTitulos.ts";
 import { darLance } from "./leiloes.ts";
 import { candidatarOlimpiadas } from "./olimpiadas.ts";
@@ -95,9 +96,14 @@ export function executarAvancado(ctx: ContextoPartida, acao: AcaoPartida): void 
         (ctx.jogo.configuracao?.percentualCasa === undefined ? adicionalConstrucao(alvo.valorCentavos, nivel) :
           alvo.valorCentavos * ctx.jogo.configuracao.percentualCasa / 100 * nivel), mercado) * quantidade;
       exigir(valor === 0 || valorValido(valor), "valor inválido");
+      const registrar = observarEconomia(ctx, mercado);
+      const aluguelAntesCentavos = registrar && aluguel(ctx.jogo, alvo, mercado);
       pagarFornecedor(ctx, construtora, valor, "Construção pelo banco", "CONSTRUCAO_BANCO", { exigirSaldo: true });
       alterarCasas(alvo, nivel, quantidade);
       registrarObra(ctx, alvo, nivel, quantidade, valor, mercado.indice);
+      registrar?.({ tipo: "SERVICO", produto: "CASA", via: "BANCO", tituloId: alvo.id, companhiaId: construtora?.id,
+        nivel, quantidade, precoBrutoCentavos: valor, casasAntes: alvo.casas - quantidade, casasDepois: alvo.casas,
+        aluguelAntesCentavos, aluguelDepoisCentavos: aluguel(ctx.jogo, alvo, mercado) });
       return;
     }
     case "ATACAR": {

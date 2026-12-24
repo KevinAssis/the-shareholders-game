@@ -1,3 +1,4 @@
+import { CamposPausaTurno } from './CamposPausaTurno.tsx'
 import { GuiaJuros } from './GuiaJuros.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { EntradaMonetaria } from './EntradaMonetaria.tsx'
@@ -148,6 +149,7 @@ export function CamposConfiguracaoPartida({ config, alterar, maximoTitulos = 500
       <div className="campos">
         {numero('quantidade', 'Número de títulos', minimoDeTitulos(config.minimoPorCompanhia, config.reservasCompanhias, 0, config.quantidadesCompanhias), maximoTitulos)}
         {numero('segundosPorTurno', 'Tempo por turno (segundos, 0 sem limite)', 0, 604800)}
+        <CamposPausaTurno pausa={config.pausaTurno} mudar={pausaTurno => atualizar({ ...config, pausaTurno })} />
         <CampoConfiguracao nome="Saldo inicial por jogador (centavos)"
           ajuda="Valor que cada jogador cadastrado recebe ao iniciar a partida. O padrão é R$ 1.500,00. Esse valor é a referência do índice de preços e da fiança. Quem entrar depois recebe o saldo médio dos jogadores presentes.">
           <EntradaMonetaria required min="1" max={limiteValorCentavos}

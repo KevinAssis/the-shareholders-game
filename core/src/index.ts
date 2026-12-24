@@ -15,3 +15,5 @@ export * from "./destinosDado";
 
 export * from "./combate";
 export * from "./previaEconomia";
+export * from "./previaConstrucao";
+export * from "./pausaTurno";

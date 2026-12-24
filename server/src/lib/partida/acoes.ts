@@ -12,9 +12,9 @@ import { exigir, jogoDoJogador, type ContextoPartida } from "./estado.ts";
 import { girarRoleta, lancarDado, voar } from "./movimento.ts";
 import { responderSeguro } from "./seguro.ts";
 
-export function executarAcao(jogo: JogoRecord, jogador: JogadorRecord, acao: AcaoPartida, agora = Date.now()): void {
+export function executarAcao(jogo: JogoRecord, jogador: JogadorRecord, acao: AcaoPartida, agora = Date.now(), auditarPartida = true): void {
   const carteira = jogoDoJogador(jogador, saldoInicialDaPartida(jogo.configuracao));
-  const ctx = { jogo, jogador, carteira, agora };
+  const ctx = { jogo, jogador, carteira, agora, auditarPartida };
   const origem = carteira.posicao;
   const anterior = carteira.jogada;
   exigir(!jogo.encerrado, "partida encerrada");

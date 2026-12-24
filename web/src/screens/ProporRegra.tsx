@@ -1,10 +1,11 @@
+import { CamposPausaTurno } from './CamposPausaTurno.tsx'
 import { GuiaJuros } from './GuiaJuros.tsx'
 import { useState, type FormEvent } from 'react'
 import { EntradaMonetaria } from './EntradaMonetaria.tsx'
 import { bloqueiaCasasDoBancoPorCompanhia, camposDeTitulo, configuracaoPadrao, periodosJuros, regrasDeTitulo, regrasMercadoPadrao,
   regrasNumericas, regrasBooleanas, modosNiveisAtaque, valorRegraDeTitulo, type AcaoPartida,
   type CampoRegraBooleana, type CampoRegraDeTitulo, type CampoRegraNumerica, type Configuracao, type ImpostosConfigurados,
-  type MudancaRegra, type PeriodicidadeJuros, type RegrasMercado, type Titulo, type TituloBase } from '@core'
+  type MudancaRegra, type PausaTurno, type PeriodicidadeJuros, type RegrasMercado, type Titulo, type TituloBase } from '@core'
 import { CamposRegrasMercado } from './CamposRegrasMercado.tsx'
 import { ConfigImpostos } from './ConfigImpostos.tsx'
 import { dinheiro, localCidade, nomeCasa, numeroDePainel } from './formatos.ts'
@@ -15,7 +16,7 @@ import { PreviaEconomia, regraTemPrevia } from './PreviaEconomia.tsx'
 const numeros = Object.keys(regrasNumericas) as CampoRegraNumerica[]
 const precos: CampoRegraNumerica[] = ['percentualPedagio', 'percentualAluguel', 'baseAluguelExponencial', 'baseAluguelLogaritmico', 'multiplicadorNiveisAluguel', 'percentualCasa', 'percentualDefesa', 'precoAtaquePorNivelCentavos', 'tarifaMaisUmCentavos', 'tarifaMenosUmCentavos', 'bonusInicioCentavos']
 const booleanas = Object.keys(regrasBooleanas) as CampoRegraBooleana[]
-type Opcao = CampoRegraNumerica | CampoRegraBooleana | 'NIVEIS_ATAQUE' | 'ALUGUEL' | 'PERIODICIDADE' | 'MERCADO' | 'CASAS_DO_BANCO' | 'IMPOSTOS' | 'TITULO' | 'BENEFICIO_SOCIAL'
+type Opcao = CampoRegraNumerica | CampoRegraBooleana | 'NIVEIS_ATAQUE' | 'ALUGUEL' | 'PERIODICIDADE' | 'MERCADO' | 'CASAS_DO_BANCO' | 'IMPOSTOS' | 'TITULO' | 'BENEFICIO_SOCIAL' | 'PAUSA_TURNO'
 
 export function ProporRegra({ config, titulos, bases, indice, caixaSocial, travado, executar }: {
   config: Configuracao
@@ -29,6 +30,7 @@ export function ProporRegra({ config, titulos, bases, indice, caixaSocial, trava
   const [opcao, setOpcao] = useState<Opcao>('lucroJusto')
   const [valor, setValor] = useState('')
   const [impostos, setImpostos] = useState<ImpostosConfigurados>(config.impostos ?? {})
+  const [pausa, setPausa] = useState<PausaTurno | null>(config.pausaTurno ?? null)
   const [mercado, setMercado] = useState<RegrasMercado>()
   const [termo, setTermo] = useState('')
   const [buscaRegra, setBuscaRegra] = useState('')
@@ -62,11 +64,14 @@ export function ProporRegra({ config, titulos, bases, indice, caixaSocial, trava
   const impostosMudaram = opcao === 'IMPOSTOS' && diferencasImpostos(config.impostos, impostos).length > 0
   const mercadoAtual = config.mercado ?? regrasMercadoPadrao
   const mercadoMudou = mercado && (mercado.prioridade !== mercadoAtual.prioridade || mercado.preco !== mercadoAtual.preco)
-  const podeEnviar = opcao === 'IMPOSTOS' ? impostosMudaram : opcao === 'MERCADO' ? mercadoMudou : !!valor
+  const pausaMudou = (!pausa || pausa.inicio !== pausa.fim) &&
+    (pausa?.inicio !== config.pausaTurno?.inicio || pausa?.fim !== config.pausaTurno?.fim)
+  const podeEnviar = opcao === 'PAUSA_TURNO' ? pausaMudou : opcao === 'IMPOSTOS' ? impostosMudaram : opcao === 'MERCADO' ? mercadoMudou : !!valor
 
   function montarRegra(): MudancaRegra | undefined {
     switch (opcao) {
       case 'NIVEIS_ATAQUE': return { tipo: 'NIVEIS_ATAQUE', valor: valor as keyof typeof modosNiveisAtaque }
+      case 'PAUSA_TURNO': return { tipo: 'PAUSA_TURNO', valor: pausa }
       case 'ALUGUEL': return { tipo: 'ALUGUEL', valor: valor as Configuracao['aluguel'] }
       case 'PERIODICIDADE': return { tipo: 'PERIODICIDADE', valor: valor as PeriodicidadeJuros }
       case 'CASAS_DO_BANCO':
@@ -101,6 +106,7 @@ export function ProporRegra({ config, titulos, bases, indice, caixaSocial, trava
     .includes(combinarBusca)
   const combinarBusca = buscaRegra.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
   const especiais: [Opcao, string][] = [
+    ['PAUSA_TURNO', 'Pausa noturna do relógio'],
     ['ALUGUEL', 'Fórmula do aluguel'], ['PERIODICIDADE', 'Periodicidade dos juros'],
     ['MERCADO', 'Negociação automática no mercado'], ['CASAS_DO_BANCO', 'Construção pelo banco nos níveis com dono'],
     ['IMPOSTOS', 'Alíquotas de imposto'], ['NIVEIS_ATAQUE', 'Comparação de níveis no combate'],
@@ -136,6 +142,7 @@ export function ProporRegra({ config, titulos, bases, indice, caixaSocial, trava
       {Object.entries(modosNiveisAtaque).map(([modo, nome]) =>
         <option key={modo} value={modo} disabled={modo === (config.regraNiveisAtaque ?? 'IGNORAR')}>{nome}</option>)}
     </select></label>}
+    {opcao === 'PAUSA_TURNO' && <CamposPausaTurno pausa={pausa} mudar={setPausa} />}
     {definicao && <>
       <p>Em vigor · {formulaLegada ? 'Fórmula anterior' : definicao.unidade === 'centavos' ? dinheiro(atualNumero ?? 0) : `${numeroDePainel(atualNumero ?? (opcao === 'percentualAluguel' ? 10 : 0))} ${definicao.unidade}`}</p>
       {opcao === 'segundosPorTurno' && <p>Vale a partir do próximo turno. Zero desativa o relógio.</p>}

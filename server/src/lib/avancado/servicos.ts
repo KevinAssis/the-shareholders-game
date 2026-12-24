@@ -4,7 +4,8 @@ import { adicionarDefesas, alterarCasas, validarAumentoCasas, validarAumentoDefe
 import { creditar, valorValido } from "../partida/carteira.ts";
 import { exigir, geografico, type ContextoPartida } from "../partida/estado.ts";
 import { ajustarCustoDasObras, registrarInvestimento, registrarObra, registrarVenda } from "./historicoTitulos.ts";
-import { FRACOES } from "./economia.ts";
+import { observarEconomia } from "./auditoria.ts";
+import { aluguel, FRACOES } from "./economia.ts";
 import { cobrarBanco, compraPropriaVaiAoBanco, pagarFornecedor, receita } from "./transacoes.ts";
 
 const transacoes = {
@@ -55,6 +56,10 @@ export function prestarServico(ctx: ContextoPartida, pedido: PedidoServico, simu
   const banco = balcao && compraPropriaVaiAoBanco(companhia, ctx.jogador.id);
   const motivo = `${banco ? "Banco" : balcao ? "Balcão" : "Mercado"} · ${produto}`;
   const transacao = balcao && produto === "CASA" ? "CONSTRUCAO_BALCAO" : transacoes[produto];
+  const registrar = simular ? undefined : observarEconomia(ctx, pedido.mercado);
+  const mudaCasas = !!imovel && (produto === "CASA" || produto === "DEMOLICAO");
+  const casasAntes = mudaCasas ? imovel.casas : undefined;
+  const aluguelAntesCentavos = registrar && mudaCasas ? aluguel(ctx.jogo, imovel, pedido.mercado) : undefined;
   const opcoes = { exigirSaldo: true, simular };
   if (banco) cobrarBanco(ctx, companhia, valor, motivo, transacao, simular);
   else if (produto === "DEMOLICAO") receita(ctx, companhia, valor, motivo, transacao, opcoes);
@@ -83,4 +88,8 @@ export function prestarServico(ctx: ContextoPartida, pedido: PedidoServico, simu
       (ctx.carteira.ataques ??= []).push(...Array.from({ length: quantidade }, () => ({ vendedorId: balcao && podeComprarDaCompanhia(companhia, ctx.jogador.id) ? null : quemOpera(companhia), nivel })));
       break;
   }
+  registrar?.({ tipo: "SERVICO", produto, via: banco ? "BANCO" : balcao ? "BALCAO" : "MERCADO",
+    companhiaId: companhia.id, tituloId: imovel?.id, nivel, quantidade, precoBrutoCentavos: valor,
+    revendaCentavos: produto === "DEMOLICAO" ? revenda : undefined, casasAntes, casasDepois: mudaCasas ? imovel.casas : undefined,
+    aluguelAntesCentavos, aluguelDepoisCentavos: mudaCasas ? aluguel(ctx.jogo, imovel, pedido.mercado) : undefined });
 }

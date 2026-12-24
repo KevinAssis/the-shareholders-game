@@ -1,3 +1,4 @@
+import { PreviaConstrucao } from "./PreviaConstrucao.tsx"
 import { TrocasCotas } from "./TrocasCotas.tsx"
 import { useState, type FormEvent } from 'react'
 import { categoriasPassagem, configuracaoPadrao, contagemCasas, cotacaoPorReferencia, desvioPrecoMercado, ehDireitoMovimento, quemOpera, tarifaDireitoMovimento,
@@ -194,14 +195,15 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
         aoLimpar={lado === 'COMPRA' ? () => setEmpresa('') : undefined} />}
       {produto === 'SEGURO' && lado === 'VENDA' && !seguradoras.length && <p>Controle uma seguradora para oferecer apólices.</p>}
       {comNivel && lado === 'VENDA' && <p>O nível da oferta é o nível da construtora escolhida.</p>}
-      {propriedade && <p>A negociação transfere o controle do título. Cada cotista conserva suas cotas e os rendimentos correspondentes.</p>}
+      {propriedade && <p>A negociação transfere o controle do título. Cada cotista conserva suas cotas e os rendimentos correspondentes. Quem assumir a administração com zero cotas paga pelas obras e não recebe parte do aluguel.</p>}
       {produto === 'DADO' && <p>Cada compra acrescenta um par de dados alugados à carteira. O comprador escolhe quando usá-lo.</p>}
       {produto === 'CASA' && tarifaBase !== undefined && <>
         <p>Referência da tarifa por casa · {dinheiro(Math.round(tarifaBase * indice))}.
           {estado.configuracao?.percentualCasa === undefined && ' Ao executar a obra, soma-se à tarifa 5% do valor-base atualizado do imóvel por nível da casa.'}</p>
         {precoValido && <small>Tarifa anunciada por casa · {dinheiroUnitario(tarifaDaObra)}</small>}
-        {alvoDaObra && precoValido && <p>Preço por casa no imóvel escolhido · {dinheiroUnitario(precoServicoCompanhia(
-          'CASA', tarifaDaObra, indice, nivelCasa, alvoDaObra.valorCentavos, false, estado.configuracao).precoUnitario)} antes do imposto.</p>}
+        {alvoDaObra && precoValido && <PreviaConstrucao {...{ estado, jogadorId, quantidade }} titulo={alvoDaObra}
+          nivel={nivelCasa} custo={valorLoteMercado(precoServicoCompanhia('CASA', tarifaDaObra, indice, nivelCasa,
+            alvoDaObra.valorCentavos, false, estado.configuracao).precoUnitario, quantidade)} />}
       </>}
       {produto === 'SEGURO' && <EscolherModalidadeSeguro valor={modalidadeSeguro} selecionar={setModalidadeSeguro} />}
       {(produto === 'SEGURO' || emprestimo) && <label>{emprestimo ? 'Principal por empréstimo em R$'
@@ -214,6 +216,7 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
         <label>{lado === 'VENDA' ? 'Taxa fixa de juros' : 'Taxa máxima de juros'} (% por {periodoJuros})
           <input type="number" required min="0" step="any" value={jurosEmprestimo} onChange={(e) => setJurosEmprestimo(e.target.value)} />
         </label>
+        {estado.economia && <p>Juros atuais do banco · {numeroDePainel(estado.economia.juros * 100, 4)}% por {periodoJuros}.</p>}
         <p>A tarifa é somada uma vez ao principal. Os juros definidos pelo credor incidem sobre a dívida restante.</p>
       </>}
       {produto === 'VOO' && <>
@@ -260,7 +263,7 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
       const alvosDaOrdem = exigeAlvo ? imoveis.filter((item) => ordem.produto !== 'DEMOLICAO' ||
         (ordem.nivelCasa === undefined ? item.casas : contagemCasas(item)[ordem.nivelCasa - 1]) >= lote) : []
       const alvoValido = !exigeAlvo || alvosDaOrdem.some(({ id }) => id === Number(alvo))
-      const imovelDaOrdem = escolhida === ordem.id && ordem.produto === 'CASA' &&
+      const imovelDaOrdem = escolhida === ordem.id && ordem.produto === 'CASA' && ordem.lado === 'VENDA' &&
         titulos.find(({ id }) => id === (ordem.tituloId ?? Number(alvo)))
       return <article className="registro ordem-mercado" data-comparacao={comparacao.cor} key={ordem.id}>
         <strong>{ordem.lado === 'COMPRA' ? 'Compra' : 'Venda'} · {produtos[ordem.produto]} · {nome(ordem.autorId)}</strong>
@@ -325,8 +328,9 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
           {['COTA', 'VOO', 'ATAQUE', 'DEFESA', 'DADO', 'DEMOLICAO', 'SEGURO', 'MAIS_UM', 'MENOS_UM'].includes(ordem.produto) && <p>
             Total do lote · {dinheiro(valorLoteMercado(negociado, lote))} antes do imposto
             {ordem.precoNoBalcaoCentavos !== undefined && ' · Tarifa de balcão'}</p>}
-          {imovelDaOrdem && ordem.nivelCasa && <p>Total da obra · {dinheiro(valorLoteMercado(precoServicoCompanhia(
-            'CASA', negociado, indice, ordem.nivelCasa, imovelDaOrdem.valorCentavos, false, estado.configuracao).precoUnitario, lote))} antes do imposto.</p>}
+          {imovelDaOrdem && ordem.nivelCasa && <PreviaConstrucao {...{ estado, jogadorId }} titulo={imovelDaOrdem}
+            quantidade={lote} nivel={ordem.nivelCasa} custo={valorLoteMercado(precoServicoCompanhia(
+              'CASA', negociado, indice, ordem.nivelCasa, imovelDaOrdem.valorCentavos, false, estado.configuracao).precoUnitario, lote)} />}
           <button disabled={travado || !alvoValido}>Confirmar negociação</button>
         </form>}
       </article>

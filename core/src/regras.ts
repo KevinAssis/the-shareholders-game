@@ -1,5 +1,6 @@
 import { limiteValorCentavos, type Configuracao, type PeriodicidadeJuros, type RegrasMercado } from "./avancado";
 import { adicionalConstrucao, contagemCasas, contagemDefesas, niveisCasas, type NivelCasa } from "./construcoes";
+import type { PausaTurno } from "./pausaTurno";
 import type { ImpostosConfigurados } from "./impostos";
 import type { Titulo, TituloBase } from "./types";
 
@@ -124,6 +125,7 @@ export type MudancaRegra =
   | { tipo: "OPCAO"; campo: CampoRegraBooleana; valor: boolean }
   | { tipo: "NIVEIS_ATAQUE"; valor: keyof typeof modosNiveisAtaque }
   | { tipo: "ALUGUEL"; valor: Configuracao["aluguel"] }
+  | { tipo: "PAUSA_TURNO"; valor: PausaTurno | null }
   | { tipo: "PERIODICIDADE"; valor: PeriodicidadeJuros }
   | { tipo: "MERCADO"; valor: RegrasMercado }
   | { tipo: "CASAS_DO_BANCO"; valor: boolean }

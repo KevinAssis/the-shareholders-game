@@ -28,6 +28,7 @@ import { Informacoes } from './Informacoes.tsx'
 import { useDeslizeAbas } from './useDeslizeAbas.ts'
 import { IconeAba } from './IconeAba.tsx'
 import { EfeitoJogada } from './EfeitoJogada.tsx'
+import { PreviaConstrucao } from './PreviaConstrucao.tsx'
 import { ConstruirCasas, DetalhesMelhorias, InspecaoTitulo } from './Construcoes.tsx'
 import type { EfeitoJogada as Efeito, PassoAnimado } from './animacoes.ts'
 
@@ -281,7 +282,7 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
         onClick={() => void executar({ tipo: 'COMPRAR_TITULO', tituloId: titulo.id })}>
         Comprar título a prazo · {dinheiro(preco)}{!configuracao?.financiarAcimaDoCaixa && saldo < preco ? ' · Saldo insuficiente' : ''}
       </button>}
-      {balcao && <BalcaoCompanhia key={titulo.id} companhia={titulo} tipo={balcao} indice={indicePrecos} compraDireta={compraDireta}
+      {balcao && <BalcaoCompanhia estado={estado} key={titulo.id} companhia={titulo} tipo={balcao} indice={indicePrecos} compraDireta={compraDireta}
         travado={bloqueado} executar={executar} bases={bases} catalogo={catalogo}
         propriedades={meusImoveis}
         ofertaUsada={estado.carteira.ofertasUsadas} temOutroAeroporto={temOutroAeroporto}
@@ -318,6 +319,7 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
     {acoesDoTitulo(casa)}
     {casa.jogadorId === jogadorId && geografico(casa) &&
       <ConstruirCasas key={casa.id} ocupado={bloqueado} precos={precosBanco}
+        previa={(nivel, quantidade, custo) => <PreviaConstrucao {...{ estado, jogadorId, nivel, quantidade, custo }} titulo={casa} />}
         construir={(nivel, quantidade) => executar({ tipo: 'CONSTRUIR', tituloId: casa.id, nivel, quantidade })} />}
     {!final && casa.jogadorId === jogadorId && geografico(casa) && <DefesasDoBanco
       agencias={casas.filter((item) => podeAcessarBalcao(item, jogadorId, configuracao) && subtipo(item) === 'DEFESA')}
@@ -343,11 +345,11 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
       <h2>Partida encerrada</h2><button onClick={() => escolherAba('Informações')}>Ver placar final</button>
     </section>}
     {!final && <p className="estado-turno" aria-live="polite">Rodada {turno?.rodada} · {minhaVez ? 'Sua vez' :
-      `Vez de ${estado.jogadores.find((item) => item.id === turno?.jogadorId)?.nome ?? 'outro jogador'}`}{!minhaVez && <Relogio fim={turno?.expiraEm} agora={estado.agora} />}</p>}
+      `Vez de ${estado.jogadores.find((item) => item.id === turno?.jogadorId)?.nome ?? 'outro jogador'}`}{!minhaVez && <Relogio pausa={turno?.pausaTurno} fim={turno?.expiraEm} agora={estado.agora} />}</p>}
     {(minhaVez || (animacao?.girando && travado)) && <section ref={painelJogada} className="painel jogada">
       <h2><button type="button" className="titulo-jogada" aria-expanded={!recolhida} aria-controls={idJogada}
         onClick={() => setRecolhida((valor) => !valor)}>
-        Sua jogada <Relogio fim={turno?.expiraEm} agora={estado.agora} /> <span aria-hidden="true">{recolhida ? '▸' : '▾'}</span>
+        Sua jogada <Relogio pausa={turno?.pausaTurno} fim={turno?.expiraEm} agora={estado.agora} /> <span aria-hidden="true">{recolhida ? '▸' : '▾'}</span>
       </button></h2>
       {recolhida && visita?.precoTituloCentavos !== undefined && atual && <div className="acoes-visita">
         <button disabled={bloqueado || saldo < visita.precoTituloCentavos} onClick={() => void executar({ tipo: 'COMPRAR_TITULO', tituloId: atual.id })}>

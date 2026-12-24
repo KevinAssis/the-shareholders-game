@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { contagemCasas, contagemDefesas, niveisCasas, type CasaProposta, type NivelCasa, type QuantidadesPorNivel } from '@core'
+import { contagemCasas, contagemDefesas, niveisCasas, valorLoteMercado, type CasaProposta, type NivelCasa, type QuantidadesPorNivel } from '@core'
 import { dinheiro, faixasIndicador, indicadorQuantidade, rotuloCasas, rotuloDefesas } from './formatos.ts'
 
 const inteiro = new Intl.NumberFormat('pt-BR')
@@ -66,9 +66,10 @@ export function DetalhesMelhorias({ titulo }: { titulo: DadosConstrucao & DadosD
   </>
 }
 
-export function ConstruirCasas({ precos, ocupado, construir }: {
+export function ConstruirCasas({ precos, ocupado, construir, previa }: {
   precos: Partial<Record<NivelCasa, number>>; ocupado: boolean;
   construir: (nivel: NivelCasa, quantidade: number) => Promise<boolean>;
+  previa?: (nivel: NivelCasa, quantidade: number, custo: number) => ReactNode;
 }) {
   const [nivel, setNivel] = useState<NivelCasa>(1)
   const [quantidade, setQuantidade] = useState(1)
@@ -87,6 +88,7 @@ export function ConstruirCasas({ precos, ocupado, construir }: {
       <label>Quantidade de casas<input required type="number" min="1" step="1" value={quantidade || ''}
         onChange={(event) => setQuantidade(event.target.valueAsNumber || 0)} /></label>
     </div>
+    {previa?.(escolhido, quantidade, valorLoteMercado(precos[escolhido]!, quantidade))}
     <button disabled={ocupado || !Number.isSafeInteger(quantidade) || quantidade < 1}>Construir pelo banco</button>
   </form>
 }

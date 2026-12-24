@@ -4,7 +4,7 @@ import type { JogoRecord } from "../../types.ts";
 import { catalogo } from "../catalogo.ts";
 import { jurosPorMinuto } from "../partida/carteira.ts";
 import { exigir, tituloPorId, type ContextoPartida } from "../partida/estado.ts";
-import { validarImpostos, validarRegrasMercado } from "./configuracao.ts";
+import { validarImpostos, validarPausaTurno, validarRegrasMercado } from "./configuracao.ts";
 import { rodadaParaCandidatura } from "./olimpiadas.ts";
 import { economia } from "./economia.ts";
 
@@ -36,6 +36,7 @@ export function validarRegra(jogo: JogoRecord, regra?: MudancaRegra): MudancaReg
     case "ALUGUEL":
       exigir(regra.valor === "LOGARITMICO" || regra.valor === "EXPONENCIAL", "fórmula de aluguel inválida");
       return { tipo: "ALUGUEL", valor: regra.valor };
+    case "PAUSA_TURNO": return { tipo: "PAUSA_TURNO", valor: validarPausaTurno(regra.valor) };
     case "PERIODICIDADE":
       exigir(Object.hasOwn(periodosJuros, regra.valor), "periodicidade de juros inválida");
       return { tipo: "PERIODICIDADE", valor: regra.valor };
@@ -75,6 +76,7 @@ export function regraAnterior(jogo: JogoRecord, regra: MudancaRegra): MudancaReg
     case "OPCAO": return { ...regra, valor: config[regra.campo] ?? configuracaoPadrao[regra.campo] ?? false };
     case "NIVEIS_ATAQUE": return { ...regra, valor: config.regraNiveisAtaque ?? "IGNORAR" };
     case "ALUGUEL": return { ...regra, valor: config.aluguel };
+    case "PAUSA_TURNO": return { ...regra, valor: config.pausaTurno ?? null };
     case "PERIODICIDADE": return { ...regra, valor: config.periodicidadeJuros ?? configuracaoPadrao.periodicidadeJuros };
     case "MERCADO": return { ...regra, valor: config.mercado ?? regrasMercadoPadrao };
     case "CASAS_DO_BANCO": return { ...regra, valor: bloqueiaCasasDoBancoPorCompanhia(config) };
@@ -96,6 +98,7 @@ export function definirRegraDaConfiguracao(config: Configuracao, regra: Exclude<
     case "OPCAO": config[regra.campo] = regra.valor; break;
     case "NIVEIS_ATAQUE": config.regraNiveisAtaque = regra.valor; break;
     case "ALUGUEL": config.aluguel = regra.valor; break;
+    case "PAUSA_TURNO": config.pausaTurno = regra.valor; break;
     case "PERIODICIDADE": config.periodicidadeJuros = regra.valor; break;
     case "MERCADO": config.mercado = regra.valor; break;
     case "CASAS_DO_BANCO": config.bloquearCasasDoBancoPorCompanhia = regra.valor; break;

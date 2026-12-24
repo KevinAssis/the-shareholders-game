@@ -1,3 +1,4 @@
+import { horarioDaPausa } from './CamposPausaTurno.tsx'
 import { periodosJuros, precosMercado, prioridadesMercado, regrasDeTitulo, regrasMercadoPadrao, regrasNumericas, regrasBooleanas, modosNiveisAtaque,
   type ImpostosConfigurados, type MudancaRegra } from '@core'
 import { dinheiro, numeroDePainel } from './formatos.ts'
@@ -19,6 +20,11 @@ export function ResumoVotoRegra({ regra, antes, nomeTitulo }: {
     <strong>Alíquotas de imposto</strong>
     <DiferencasImpostos antes={antes?.tipo === 'IMPOSTOS' ? antes.valor : undefined} depois={regra.valor} />
   </>
+  if (regra.tipo === 'PAUSA_TURNO') {
+    const formatar = (pausa: typeof regra.valor) => pausa ?
+      horarioDaPausa(pausa.inicio) + '–' + horarioDaPausa(pausa.fim) + ' (Brasília)' : 'Desativada'
+    return <><strong>Pausa noturna do relógio</strong><p>{formatar(antes?.tipo === 'PAUSA_TURNO' ? antes.valor : null)} → {formatar(regra.valor)}</p></>
+  }
   if (regra.tipo === 'MERCADO') {
     const anterior = antes?.tipo === 'MERCADO' ? antes.valor : regrasMercadoPadrao
     return <>
@@ -64,6 +70,6 @@ export function ResumoVotoRegra({ regra, antes, nomeTitulo }: {
   }
   return <>
     <strong>{nome}</strong>
-    <p>{antes && antes.tipo !== 'IMPOSTOS' && antes.tipo !== 'MERCADO' ? formatar(antes.valor) : 'Padrão do jogo'} → {formatar(regra.valor)}</p>
+    <p>{antes && antes.tipo !== 'IMPOSTOS' && antes.tipo !== 'MERCADO' && antes.tipo !== 'PAUSA_TURNO' ? formatar(antes.valor) : 'Padrão do jogo'} → {formatar(regra.valor)}</p>
   </>
 }

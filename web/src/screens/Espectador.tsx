@@ -173,7 +173,7 @@ export function Espectador({ id }: { id: number }) {
         <h1>{estado.nome}</h1>
       </div>
       <div className="espectador-marcadores">
-        {turno && <div><small>Rodada {turno.rodada} · {fases[turno.fase]}</small><strong>{atual?.nome ?? '—'}<Relogio fim={turno.expiraEm} agora={estado.agora} /></strong></div>}
+        {turno && <div><small>Rodada {turno.rodada} · {fases[turno.fase]}</small><strong>{atual?.nome ?? '—'}<Relogio pausa={turno.pausaTurno} fim={turno.expiraEm} agora={estado.agora} /></strong></div>}
         <div><small>Saldo médio</small><strong title={dinheiroCompleto(estado.economia.mediaCentavos)}>{dinheiro(estado.economia.mediaCentavos)}</strong></div>
         <div><small>Inflação</small><strong>{numeroDePainel(estado.economia.inflacao, 2)}%</strong></div>
         <div><small>Juros por {periodosJuros[estado.economia.periodicidadeJuros].toLowerCase()}</small>

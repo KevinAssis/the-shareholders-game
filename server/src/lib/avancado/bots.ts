@@ -9,6 +9,7 @@ import { AcaoInvalida, geografico, jogoDoJogador, type ContextoPartida } from ".
 import type { JogoRecord } from "../../types.ts";
 import { saveJogo, type DataState } from "../../storage.ts";
 import type { BroadcastMessage } from "../../ws.ts";
+import { observarEconomia } from "./auditoria.ts";
 import { aluguel, cotas, economia, FRACOES, taxaImposto } from "./economia.ts";
 import { ordemVisivel, podeNegociar, precoOrdem, referenciaOrdem } from "./mercado.ts";
 import { direcoes, preview } from "./movimento.ts";
@@ -292,6 +293,11 @@ export function aplicarCandidatosDelegados(atual: JogoRecord, acoes: AcaoBot[], 
 
 function aplicarCandidatos(atual: JogoRecord, botId: number, acoes: Iterable<AcaoBot>, agora: number, simulacao: boolean | SimulacaoDireta) {
   const janela = atual.turno!.janelaBotId;
+  const bot = atual.jogadores.find(j => j.id === botId)!;
+  const recusadas: { tipo: AcaoPartida["tipo"]; motivo: string }[] = [];
+  const observar = !simulacao && bot.partida && observarEconomia({
+    jogo: atual, jogador: bot, carteira: bot.partida, agora, auditarPartida: true,
+  });
   for (const { acao, etapa } of acoes) {
     const direto = typeof simulacao === "object" && simulacao.mutarPartida;
     if (direto) simulacao.antesDaAcao(acao);
@@ -300,21 +306,27 @@ function aplicarCandidatos(atual: JogoRecord, botId: number, acoes: Iterable<Aca
     if (janela !== undefined) delete jogo.turno!.janelaBotId;
     if (acao.tipo === "PASSAR_JANELA") {
       if (!simulacao) registrar(jogo, acao.tipo, agora);
+      if (observar && recusadas.length) observar({ tipo: "DECISAO_BOT", acao, foraDoTurno: true, recusadas }, jogo);
       return { jogo, acao };
     }
     try {
       if (etapa) jogo.turno!.etapaBot = etapa;
-      executarAcao(jogo, jogador, acao, simulacao ? agora : undefined);
+      executarAcao(jogo, jogador, acao, agora, !simulacao);
     } catch (erro) {
       if (!(erro instanceof AcaoInvalida)) throw erro;
       if (direto) throw new RepetirSimulacao(acao.tipo);
+      if (observar && recusadas.length < 5) recusadas.push({ tipo: acao.tipo, motivo: erro.message });
       continue;
     }
     if (simulacao) {
       for (const participante of jogo.jogadores) {
         if (participante.partida) delete participante.partida.extrato;
       }
-    } else registrar(jogo, acao.tipo, agora);
+    } else {
+      registrar(jogo, acao.tipo, agora);
+      if (observar && (recusadas.length || !["DADO", "DADO_AJUSTADO", "ENCERRAR_TURNO", "DIRECAO", "ROLETA", "DECIDIR_AJUSTE"].includes(acao.tipo)))
+        observar({ tipo: "DECISAO_BOT", acao, foraDoTurno: janela !== undefined, etapa, recusadas: recusadas.length ? recusadas : undefined }, jogo);
+    }
     return { jogo, acao };
   }
 }
