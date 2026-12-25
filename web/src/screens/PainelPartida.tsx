@@ -17,7 +17,7 @@ import { Tabuleiro } from './Tabuleiro.tsx'
 import { TabuleiroCelular } from './TabuleiroCelular.tsx'
 import { CameraJogada } from './CameraJogada.tsx'
 import { PeaoVisual } from './PeaoVisual.tsx'
-import { dinheiro, dinheiroCompleto, localCidade, nomeCasa, numeroDePainel } from './formatos.ts'
+import { dinheiroCompleto, localCidade, nomeCasa, useFormatosNumericos } from './formatos.ts'
 import { ListaTitulos, TitulosDoJogador } from './ListaTitulos.tsx'
 import { Placar, coresPeoes, type EntradaPlacar } from './Placar.tsx'
 import { BalcoesDisponiveis } from './BalcoesDisponiveis.tsx'
@@ -71,6 +71,7 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
   animacao?: Efeito
   encerrandoAutomaticamente: boolean
 }) {
+  const { dinheiro, numeroDePainel } = useFormatosNumericos()
   const { coresTitulos, coresEspeciais, cameraJogada } = usePreferencias(({ dados }) => dados)
   const visaoTabuleiro = usePreferencias(({ dados }) => dados.visaoTabuleiro)
   const tridimensional = visaoTabuleiro.startsWith('3d')
@@ -221,12 +222,12 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
       <p>Casa {(posicoes.get(casa.id) ?? 0) + 1} · {compravel(casa) ? dinheiro(cotacao?.valorCentavos ?? casa.valorCentavos) : 'Especial'}
         {cor && <> · Cor <span className="amostra-cor" style={{ backgroundColor: cor }} /> {cor.toUpperCase()}</>}</p>
       {evento?.tituloId === casa.id && <p className="selo-olimpiadas">🏅 Olimpíadas · +{numeroDePainel(evento.bonus)}% no aluguel nesta rodada</p>}
-      {!!cotacao?.aluguelCentavos && <p>Aluguel {dinheiro(cotacao.aluguelCentavos)} · bônus ×{cotacao.bonusCor.toFixed(2)}</p>}
+      {!!cotacao?.aluguelCentavos && <p>Aluguel {dinheiro(cotacao.aluguelCentavos)} · bônus ×{numeroDePainel(cotacao.bonusCor, 2)}</p>}
       {cotacao?.pedagioCentavos !== undefined ? <p>Pedágio por passagem {dinheiro(cotacao.pedagioCentavos)} antes do imposto.</p> : beneficio ? <p>
         Ao passar ou parar, o jogador recebe {dinheiro(beneficio.visitanteCentavos)} antes do imposto.
         {casa.jogadorId !== null && <> Repasse aos cotistas de {numeroDePainel(beneficio.repasse * 100, 2)}%.</>}
       </p> : cotacao && casa.taxaCentavos !== undefined && <p>Tarifa {dinheiro(cotacao.taxaCentavos)}
-        {casa.repasse !== undefined && <> · Repasse {(casa.repasse * 100).toFixed(1)}%</>}
+        {casa.repasse !== undefined && <> · Repasse {numeroDePainel(casa.repasse * 100, 1)}%</>}
         {casa.faces && <> · Dois dados D{casa.faces}</>}
       </p>}
       {geografico(casa) && <DetalhesMelhorias titulo={casa} />}
@@ -260,8 +261,8 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
   const catalogo = { bases, cotacoes, jogadores: estado.jogadores, jogadorId }
   const dadosLista = { ...catalogo, casas,
     renderizar: (titulo: Titulo, detalhado: boolean) => dadosTitulo(titulo, false, detalhado), noTabuleiro: irAoTitulo }
-  const { camada, legenda } = useMemo(() => dadosDaCamada(visaoTabuleiro, casas, bases, cotacoes, estado.jogadores),
-    [visaoTabuleiro, casas, bases, cotacoes, estado.jogadores])
+  const { camada, legenda } = useMemo(() => dadosDaCamada(visaoTabuleiro, casas, bases, cotacoes, estado.jogadores, dinheiro),
+    [visaoTabuleiro, casas, bases, cotacoes, estado.jogadores, dinheiro])
   const alvos = estado.carteira.ataques.length && !final ? casas.filter((titulo) => geografico(titulo) &&
     titulo.jogadorId !== null && titulo.jogadorId !== jogadorId && (titulo.casas > 0 || titulo.defesas > 0) &&
     estado.carteira.ataques.some(({ vendedorId }) => vendedorId !== titulo.jogadorId)) : []
@@ -371,7 +372,7 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
                   const quantidade = estado.carteira.direitosMovimento?.[produto] ?? 0
                   return quantidade > 0 && <button key={produto} disabled={bloqueado}
                     onClick={() => void executar({ tipo: 'DADO_AJUSTADO', produto, dadoAlugado }).then(ok => { if (ok) setDadoEscolhido(undefined) })}>
-                    Declarar {direitosMovimento[produto]} e lançar ({quantidade})
+                    Declarar {direitosMovimento[produto]} e lançar ({numeroDePainel(quantidade, 0)})
                   </button>
                 })}
               {configuracao?.direitosMovimento && turno?.fase === 'DADO' && !estado.carteira.detido && !turno.ajusteMovimento &&

@@ -1,12 +1,12 @@
 import { horarioDaPausa } from './CamposPausaTurno.tsx'
 import { periodosJuros, precosMercado, prioridadesMercado, regrasDeTitulo, regrasMercadoPadrao, regrasNumericas, regrasBooleanas, modosNiveisAtaque,
   type ImpostosConfigurados, type MudancaRegra } from '@core'
-import { dinheiro, numeroDePainel } from './formatos.ts'
+import { useFormatosNumericos } from './formatos.ts'
 import { diferencasImpostos } from './diferencasImpostos.ts'
 
-const percentual = (valor?: number) => valor === undefined ? 'Herdada' : `${numeroDePainel(valor, 20)}%`
-
 export function DiferencasImpostos({ antes, depois }: { antes?: ImpostosConfigurados; depois: ImpostosConfigurados }) {
+  const { numeroDePainel } = useFormatosNumericos()
+  const percentual = (valor?: number) => valor === undefined ? 'Herdada' : `${numeroDePainel(valor, 20)}%`
   const diferencas = diferencasImpostos(antes, depois)
   return diferencas.length ? <ul className="mudancas-impostos">{diferencas.map((item) => <li key={item.nome}>
     {item.nome} · {percentual(item.antes)} → {percentual(item.depois)}
@@ -16,6 +16,8 @@ export function DiferencasImpostos({ antes, depois }: { antes?: ImpostosConfigur
 export function ResumoVotoRegra({ regra, antes, nomeTitulo }: {
   regra: MudancaRegra; antes?: MudancaRegra; nomeTitulo: (id: number) => string
 }) {
+  const { dinheiro, numeroDePainel } = useFormatosNumericos()
+  const percentual = (valor?: number) => valor === undefined ? 'Herdada' : `${numeroDePainel(valor, 20)}%`
   if (regra.tipo === 'IMPOSTOS') return <>
     <strong>Alíquotas de imposto</strong>
     <DiferencasImpostos antes={antes?.tipo === 'IMPOSTOS' ? antes.valor : undefined} depois={regra.valor} />

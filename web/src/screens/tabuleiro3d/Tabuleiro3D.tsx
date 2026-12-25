@@ -5,7 +5,7 @@ import { usePreferencias } from '../../preferencias/store.ts'
 import { coresPeoes } from '../Placar.tsx'
 import { bandeiraTitulo, ilustracaoTitulo, tipoVisualTitulo } from '../arteTabuleiro.ts'
 import { corDoParque, criarTerreno, sementeDaPaisagem, terreno, tipoParque } from '../terrenoTabuleiro.ts'
-import { encurtarNomeCidade, localCidade, nomeCasa, rotuloCasas, rotuloDefesas } from '../formatos.ts'
+import { encurtarNomeCidade, localCidade, nomeCasa, useFormatosNumericos } from '../formatos.ts'
 import { figuraPeao, urlArquivoPeao } from '../imagemPeao.ts'
 import type { PropsTabuleiro } from '../Tabuleiro.tsx'
 import { criarCena, excedente, torreAlta, type Lote3D } from './cena.ts'
@@ -18,6 +18,7 @@ export default function Tabuleiro3D({ casas, bases, selecionada, jogadores, meuI
   seguirPeao = true, focoNaSelecao, ajustarTela, comecarComMapaCompleto, posicaoOlimpiadas, camada, aoFalhar }: PropsTabuleiro<CasaProposta> & {
   aoFalhar: () => void
 }) {
+  const { numeroDePainel, rotuloCasas, rotuloDefesas } = useFormatosNumericos()
   const preferencias = usePreferencias(({ dados }) => dados)
   const paleta = preferencias.tema === 'customizado' ? preferencias.paleta : temas[preferencias.tema].paleta
   const [navegacao, setNavegacao] = useState<Navegacao>(() => meuId !== undefined && seguirPeao && preferencias.seguirPeao &&
@@ -230,8 +231,8 @@ export default function Tabuleiro3D({ casas, bases, selecionada, jogadores, meuI
       <button type="button" onClick={() => clicar(casaAlvo, alvo)}>{lote.nome}</button>
       <span aria-live="polite">
         {[lote.sede && '🏅 Sede das Olimpíadas', lote.marca,
-          casasExtras ? `Casas: ${lote.limite + casasExtras} (${lote.limite} visíveis + ${casasExtras})` : undefined,
-          defesasExtras ? `Defesas: ${lote.limite + defesasExtras} (${lote.limite} visíveis + ${defesasExtras})` : undefined,
+          casasExtras ? `Casas: ${numeroDePainel(lote.limite + casasExtras, 0)} (${numeroDePainel(lote.limite, 0)} visíveis + ${numeroDePainel(casasExtras, 0)})` : undefined,
+          defesasExtras ? `Defesas: ${numeroDePainel(lote.limite + defesasExtras, 0)} (${numeroDePainel(lote.limite, 0)} visíveis + ${numeroDePainel(defesasExtras, 0)})` : undefined,
           casaAlvo.casas ? `Casas ${rotuloCasas(casaAlvo)}` : undefined,
           casaAlvo.defesas ? `Defesas ${rotuloDefesas(casaAlvo)}` : undefined].filter(Boolean).join(' · ')}
       </span>

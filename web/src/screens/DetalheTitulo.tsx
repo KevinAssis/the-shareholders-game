@@ -1,5 +1,5 @@
 import { ehNivelCasa, indiceCasa, limiteValorCentavos, pesoCasas, precoServicoCompanhia, servicosDeCompanhia, type AcaoPartida, type EstadoPartida, type Titulo, type TituloBase } from '@core'
-import { dinheiro, localCidade, nomeCasa } from './formatos.ts'
+import { localCidade, nomeCasa, useFormatosNumericos } from './formatos.ts'
 import { CotasTitulo } from './CotasTitulo.tsx'
 import { ConstruirCasas, DetalhesMelhorias } from './Construcoes.tsx'
 
@@ -14,6 +14,7 @@ export function DetalheTitulo({ titulo, casas, bases, estado, meuId, estouAqui, 
   mostrarNome?: boolean
   executar: (acao: AcaoPartida) => Promise<boolean>
 }) {
+  const { dinheiro } = useFormatosNumericos()
   const base = bases.get(titulo.tituloBaseId)
   const local = localCidade(base)
   const tipo = base && 'subtipo' in base ? base.subtipo : undefined

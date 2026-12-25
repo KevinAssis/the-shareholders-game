@@ -1,5 +1,5 @@
 import { limiteValorCentavos, projetarConstrucao, type EstadoPartida, type NivelCasa, type Titulo } from '@core'
-import { dinheiro } from './formatos.ts'
+import { useFormatosNumericos } from './formatos.ts'
 
 export function PreviaConstrucao({ estado, titulo, jogadorId, nivel, quantidade, custo }: {
   estado: EstadoPartida
@@ -9,6 +9,7 @@ export function PreviaConstrucao({ estado, titulo, jogadorId, nivel, quantidade,
   quantidade: number
   custo: number
 }) {
+  const { dinheiro, numeroDePainel } = useFormatosNumericos()
   if (!Number.isSafeInteger(quantidade) || quantidade <= 0 || !Number.isSafeInteger(titulo.casas + quantidade)) return null
   if (custo > limiteValorCentavos) return <p>O custo do lote ultrapassa o limite monetário da partida.</p>
   const cor = estado.cotacoes?.find(cotacao => cotacao.tituloId === titulo.id)?.bonusCor ?? 1
@@ -30,7 +31,7 @@ export function PreviaConstrucao({ estado, titulo, jogadorId, nivel, quantidade,
     <p>Acréscimo na sua parcela por visita {dinheiro(previa.aumentoPorVisita)}</p>
     <p>{previa.visitasParaPagar === undefined
       ? 'A obra não se paga pelo aumento do aluguel nas condições atuais.'
-      : `Visitas com pagamento integral para recuperar o custo · ${previa.visitasParaPagar.toLocaleString('pt-BR')}`}</p>
+      : `Visitas com pagamento integral para recuperar o custo · ${numeroDePainel(previa.visitasParaPagar, 0)}`}</p>
     {previa.visitasParaPagar !== undefined && <p>
       {previa.saldoPrimeiraVisita >= 0 ? 'Sobra após uma visita' : 'Falta após uma visita'} {dinheiro(Math.abs(previa.saldoPrimeiraVisita))}
     </p>}

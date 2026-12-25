@@ -3,7 +3,7 @@ import { companhiasComCompraDireta, cotasDoTitulo, podeAcessarBalcao, podeCompra
   type AcaoPartida, type EstadoPartida, type SubtipoTitulo } from '@core'
 import { BalcaoCompanhia } from './BalcaoCompanhia.tsx'
 import type { CatalogoSelecao } from './ListaTitulos.tsx'
-import { nomeCasa, numeroDePainel } from './formatos.ts'
+import { nomeCasa, useFormatosNumericos } from './formatos.ts'
 
 const produtos = new Map<SubtipoTitulo, string[]>([
   ['COMBUSTIVEL', ['Aluguel de dois dados']],
@@ -20,6 +20,7 @@ export function BalcoesDisponiveis({ estado, catalogo, travado, executar }: {
   travado: boolean
   executar: (acao: AcaoPartida) => Promise<boolean>
 }) {
+  const { numeroDePainel } = useFormatosNumericos()
   const { bases, jogadorId } = catalogo
   const { configuracao, acoesDaVisita, carteira } = estado
   const balcoes = useMemo(() => (estado.titulos ?? []).flatMap((companhia) => {

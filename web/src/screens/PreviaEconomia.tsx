@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { alertaDePedagio, previaEconomica, type Configuracao, type FaixaEconomica, type MudancaRegra, type Titulo, type TituloBase } from '@core'
-import { dinheiroCompleto, numeroDePainel } from './formatos.ts'
+import { useFormatosNumericos } from './formatos.ts'
 
 const camposEconomicos = new Set([
   'percentualPedagio', 'percentualAluguel', 'baseAluguelExponencial', 'baseAluguelLogaritmico',
@@ -21,12 +21,13 @@ export function regraTemPrevia(regra?: MudancaRegra) {
 }
 
 export function AlertaPedagio({ config }: Pick<Referencia, 'config'>) {
+  const { dinheiro, numeroDePainel } = useFormatosNumericos()
   const aviso = alertaDePedagio(config)
   if (!aviso) return null
   return <p className="alerta-pedagio" role="status">
     <strong>Pedágios altos em relação ao saldo inicial.</strong>{' '}
-    Uma passagem custa em média {dinheiroCompleto(Math.round(aviso.media))} ({numeroDePainel(100 * aviso.fracaoMedia, 1)}% do saldo)
-    e pode chegar a {dinheiroCompleto(aviso.maximo)} ({numeroDePainel(100 * aviso.fracaoMaxima, 1)}%) no índice inicial, antes dos impostos.
+    Uma passagem custa em média {dinheiro(Math.round(aviso.media))} ({numeroDePainel(100 * aviso.fracaoMedia, 1)}% do saldo)
+    e pode chegar a {dinheiro(aviso.maximo)} ({numeroDePainel(100 * aviso.fracaoMaxima, 1)}%) no índice inicial, antes dos impostos.
     Passagens repetidas podem acumular dívidas rapidamente.
   </p>
 }
@@ -41,6 +42,7 @@ export function PreviaEconomia({ regra, ...referencia }: Referencia & { regra?: 
 }
 
 function TabelaPrevia({ config, titulos, bases, indice, caixaSocial, regra }: Referencia & { regra?: MudancaRegra }) {
+  const { dinheiro, numeroDePainel } = useFormatosNumericos()
   const [casas, mudarCasas] = useState(5)
   const escopo = { titulos, bases, indice, caixaSocial, casas, tituloEmVotacao: regra?.tipo === 'TITULO' ? regra.tituloId : undefined }
   const atual = useMemo(() => previaEconomica(config, escopo), [config, titulos, bases, indice, caixaSocial, casas, escopo.tituloEmVotacao])
@@ -66,8 +68,8 @@ function TabelaPrevia({ config, titulos, bases, indice, caixaSocial, regra }: Re
       ? `Valores do tabuleiro com índice de preços ${numeroDePainel(indice ?? 1, 4)}×, mantido na comparação.`
       : 'Estimativa do sorteio inicial com índice de preços 1×. As faixas usam os limites configurados.'}
       {' '}Valores brutos, sem impostos, bônus de cor ou Olimpíadas. O pedágio usa o percentual definido sobre a tarifa corrigida de transporte. O aluguel usa o valor do imóvel.</p>
-    <p><strong>Saldo inicial por pessoa</strong> {dinheiroCompleto(saldo)} · <strong>Caixa social inicial</strong> {dinheiroCompleto(atual.caixaInicial)}
-      {caixaSocial !== undefined && <> · <strong>Caixa social atual</strong> {dinheiroCompleto(caixaSocial)}</>}</p>
+    <p><strong>Saldo inicial por pessoa</strong> {dinheiro(saldo)} · <strong>Caixa social inicial</strong> {dinheiro(atual.caixaInicial)}
+      {caixaSocial !== undefined && <> · <strong>Caixa social atual</strong> {dinheiro(caixaSocial)}</>}</p>
     {progressao.length > 0 && <>
       <label>Comparar até quantas casas<input type="number" value={casas} min={1} max={20}
         onChange={evento => mudarCasas(Math.min(20, Math.max(1, Math.floor(evento.target.valueAsNumber || 1))))} /></label>
@@ -84,7 +86,7 @@ function TabelaPrevia({ config, titulos, bases, indice, caixaSocial, regra }: Re
               const anterior = depois ? antesPorNivel.get(linha.nivel)?.[i]?.media : undefined
               return <td key={atual.quantidades[i]}>
                 {anterior !== undefined && <small className="previa-economia-faixa">
-                  Em vigor {dinheiroCompleto(Math.round(anterior))}
+                  Em vigor {dinheiro(Math.round(anterior))}
                 </small>}
                 <ConteudoFaixa faixa={faixa} saldo={saldo} anterior={anterior} />
               </td>
@@ -122,15 +124,16 @@ function Valores(props: ValoresProps) {
 }
 
 function ConteudoFaixa({ faixa, saldo, anterior, caixa }: ValoresProps) {
+  const { dinheiro, numeroDePainel } = useFormatosNumericos()
   const proporcao = 100 * faixa.media / saldo
   const diferenca = anterior === undefined || anterior === faixa.media ? undefined : faixa.media - anterior
   return <>
-    <strong>{dinheiroCompleto(Math.round(faixa.media))}</strong>
+    <strong>{dinheiro(Math.round(faixa.media))}</strong>
     {saldo > 0 && <small> · {numeroDePainel(proporcao, 1)}% do saldo inicial</small>}
     {caixa !== undefined && caixa > 0 && <small> · {numeroDePainel(100 * faixa.media / caixa, 1)}% do caixa social</small>}
-    {diferenca !== undefined && <small> · {diferenca > 0 ? '+' : '−'}{dinheiroCompleto(Math.round(Math.abs(diferenca)))}</small>}
+    {diferenca !== undefined && <small> · {diferenca > 0 ? '+' : '−'}{dinheiro(Math.round(Math.abs(diferenca)))}</small>}
     {faixa.minimo !== faixa.maximo && <small className="previa-economia-faixa">
-      Mín. {dinheiroCompleto(faixa.minimo)} · Máx. {dinheiroCompleto(faixa.maximo)}
+      Mín. {dinheiro(faixa.minimo)} · Máx. {dinheiro(faixa.maximo)}
     </small>}
   </>
 }

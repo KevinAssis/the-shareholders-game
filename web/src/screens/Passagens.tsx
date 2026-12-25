@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { categoriasPassagem, origemAceitaPeloBilhete, type AcaoPartida, type Bilhete, type EstadoPartida,
   type Titulo, type TituloBase } from '@core'
 import { SelecionarTitulo } from './SelecionarTitulo.tsx'
-import { dinheiro, nomeCasa } from './formatos.ts'
+import { nomeCasa, useFormatosNumericos } from './formatos.ts'
 
 export function dadosDeVoo(estado: EstadoPartida, titulos: Titulo[], bases: Map<number, TituloBase>, jogadorId: number) {
   const posicao = estado.jogadores.find(({ id }) => id === jogadorId)?.posicao ?? 0
@@ -34,6 +34,7 @@ export function Passagens({ estado, titulos, bases, jogadorId, travado, executar
   executar: (acao: AcaoPartida) => Promise<boolean>
   exibirVazio?: boolean
 }) {
+  const { dinheiro, numeroDePainel } = useFormatosNumericos()
   const [escolhido, setEscolhido] = useState<number>()
   const { aeroportos, destinos, origemId, impedimento } = dadosDeVoo(estado, titulos, bases, jogadorId)
   const destino = destinos.find(([id]) => id === escolhido)?.[0] ?? destinos[0]?.[0]
@@ -60,7 +61,7 @@ export function Passagens({ estado, titulos, bases, jogadorId, travado, executar
       const emissor = aeroportos.get(bilhete.companhiaId) ?? `Aeroporto #${bilhete.companhiaId}`
       const motivo = !origemAceitaPeloBilhete(bilhete, origemId) ? `Embarque em ${emissor}` : impedimento
       return <li key={chave}>
-        <strong>{quantidade} × Categoria {bilhete.categoria}</strong>
+        <strong>{numeroDePainel(quantidade, 0)} × Categoria {bilhete.categoria}</strong>
         <small>{categoriasPassagem[bilhete.categoria]} · {emissor}</small>
         {motivo ? <small>{motivo}</small> : destino !== undefined && <button type="button" disabled={travado}
           onClick={() => void executar({ tipo: 'USAR_PASSAGEM', passagem, tituloId: destino })}>

@@ -1,3 +1,4 @@
+import { useFormatosNumericos } from './formatos.ts'
 import { CamposPausaTurno } from './CamposPausaTurno.tsx'
 import { GuiaJuros } from './GuiaJuros.tsx'
 import { useEffect, useRef, useState } from 'react'
@@ -66,6 +67,7 @@ const camposNumericos: Partial<Record<keyof Configuracao, string>> = {
 export function CamposConfiguracaoPartida({ config, alterar, maximoTitulos = 50011 }: {
   config: Configuracao; alterar?: (dados: Configuracao) => void; maximoTitulos?: number
 }) {
+  const { numeroDePainel } = useFormatosNumericos()
   const [busca, setBusca] = useState('')
   const [encontrados, setEncontrados] = useState(0)
   const area = useRef<HTMLDivElement>(null)
@@ -245,7 +247,7 @@ export function CamposConfiguracaoPartida({ config, alterar, maximoTitulos = 500
             {numero('baseAluguelLogaritmico', 'Base do logaritmo de aluguel', 1.01, 10, 'any')}
             {numero('multiplicadorNiveisAluguel', 'Multiplicador dos níveis das casas (0 usa soma dos níveis)', 0, 10, 'any')}
           </div>
-          <p>Peso por casa · {[1, 2, 3, 4, 5].map(n => `N${n}: ${pesoNivelAluguel(n as 1 | 2 | 3 | 4 | 5, config).toLocaleString('pt-BR', { maximumFractionDigits: 3 })}`).join(' · ')}</p>
+          <p>Peso por casa · {[1, 2, 3, 4, 5].map(n => `N${n}: ${numeroDePainel(pesoNivelAluguel(n as 1 | 2 | 3 | 4 | 5, config))}`).join(' · ')}</p>
           {([
             ['percentualAluguel', 'Aluguel básico (% do título)', precosNovos.percentualAluguel],
             ['percentualCasa', 'Casa (% do título)', precosNovos.percentualCasa],

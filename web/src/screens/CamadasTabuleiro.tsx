@@ -1,11 +1,11 @@
 import type { Cotacao, JogadorDTO, Titulo, TituloBase } from '@core'
 import type { VisaoTabuleiro } from '../preferencias/store.ts'
 import type { MarcaTabuleiro } from './Tabuleiro.tsx'
-import { dinheiro } from './formatos.ts'
+import type { useFormatosNumericos } from './formatos.ts'
 import { coresPeoes } from './Placar.tsx'
 
 export function dadosDaCamada(visao: VisaoTabuleiro, casas: Titulo[], bases: Map<number, TituloBase>,
-  cotacoes: ReadonlyMap<number, Pick<Cotacao, 'aluguelCentavos'>>, jogadores: JogadorDTO[]) {
+  cotacoes: ReadonlyMap<number, Pick<Cotacao, 'aluguelCentavos'>>, jogadores: JogadorDTO[], dinheiro: ReturnType<typeof useFormatosNumericos>['dinheiro']) {
   const camada = new Map<number, MarcaTabuleiro>()
   const legenda: MarcaTabuleiro[] = []
   if (visao === 'controle' || visao === '3d-controle') {
@@ -43,6 +43,6 @@ export function dadosDaCamada(visao: VisaoTabuleiro, casas: Titulo[], bases: Map
 
 export function LegendaCamada({ marcas }: { marcas: MarcaTabuleiro[] }) {
   return marcas.length > 0 && <ul className="legenda-camada-tabuleiro">
-    {marcas.map(({ cor, rotulo }) => <li key={rotulo}><span className="amostra-cor" style={{ background: cor }} />{rotulo}</li>)}
+    {marcas.map(({ cor, rotulo }, i) => <li key={i}><span className="amostra-cor" style={{ background: cor }} />{rotulo}</li>)}
   </ul>
 }

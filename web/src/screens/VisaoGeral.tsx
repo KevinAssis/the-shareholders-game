@@ -4,7 +4,7 @@ import { corDoTexto, corExibida, type CoresEspeciais, type Paleta } from '../pre
 import { figuraPeao } from './imagemPeao.ts'
 import casaSvg from '../assets/casa.svg'
 import defesaSvg from '../assets/tabuleiro/shield.svg'
-import { encurtarNomeCidade, indicadorQuantidade } from './formatos.ts'
+import { encurtarNomeCidade, useFormatosNumericos } from './formatos.ts'
 import { ilustracaoTitulo } from './arteTabuleiro.ts'
 import type { MarcaTabuleiro } from './Tabuleiro.tsx'
 import { desenharParque, terreno, tipoParque } from './terrenoTabuleiro.ts'
@@ -156,7 +156,7 @@ function desenharNome(contexto: CanvasRenderingContext2D, texto: string, x: numb
 }
 
 function desenharIndicador(ctx: CanvasRenderingContext2D, quantidade: number, niveis: QuantidadesPorNivel,
-  x: number, y: number, largura: number, icone: HTMLImageElement | undefined, defesa: boolean) {
+  x: number, y: number, largura: number, icone: HTMLImageElement | undefined, defesa: boolean, indicadorQuantidade: ReturnType<typeof useFormatosNumericos>['indicadorQuantidade']) {
   if (largura < 13) return
   const { texto, cor } = indicadorQuantidade(quantidade)
   ctx.font = '700 8px system-ui, sans-serif'
@@ -205,6 +205,7 @@ export function VisaoGeral({ casas, colunas, linhas, peoes, meuId, selecionada, 
   sedeOlimpiadas?: CasaProposta
   camada?: ReadonlyMap<number, MarcaTabuleiro>
 }) {
+  const { indicadorQuantidade } = useFormatosNumericos()
   const elemento = useRef<HTMLCanvasElement>(null)
   const vista = useRef<Vista>({ passo: 0, esquerda: 0, topo: 0 })
   const cacheImagens = useRef(new Map<string, HTMLImageElement>())
@@ -311,9 +312,9 @@ export function VisaoGeral({ casas, colunas, linhas, peoes, meuId, selecionada, 
           const casaIcone = espaco >= 26 ? imagens.get(casaSvg) : undefined
           const defesaIcone = espaco >= 26 ? imagens.get(defesaSvg) : undefined
           if (casa.casas) desenharIndicador(contexto, casa.casas, contagemCasas(casa), x + lado - espaco, y, espaco,
-            casaIcone?.naturalWidth ? casaIcone : undefined, false)
+            casaIcone?.naturalWidth ? casaIcone : undefined, false, indicadorQuantidade)
           if (casa.defesas) desenharIndicador(contexto, casa.defesas, contagemDefesas(casa), x, y, espaco,
-            defesaIcone?.naturalWidth ? defesaIcone : undefined, true)
+            defesaIcone?.naturalWidth ? defesaIcone : undefined, true, indicadorQuantidade)
         }
         if (lado >= 24 && 'jogadorId' in casa) {
           const titulo = casa as Titulo
@@ -442,7 +443,7 @@ export function VisaoGeral({ casas, colunas, linhas, peoes, meuId, selecionada, 
       redimensionar.disconnect()
       for (const imagem of carregando) imagem.removeEventListener('load', desenhar)
     }
-  }, [casas, colunas, linhas, peoes, meuId, selecionada, caminho, paleta, cores, bases, rotular, coresEspeciais,
+  }, [indicadorQuantidade, casas, colunas, linhas, peoes, meuId, selecionada, caminho, paleta, cores, bases, rotular, coresEspeciais,
     terrenoMapa, ruas, sementeParques, ilustracoes, peaoGrande, limiteNomeCidade, sedeOlimpiadas, camada])
 
   return <canvas ref={elemento} className="visao-geral" role="img"

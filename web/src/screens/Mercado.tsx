@@ -6,7 +6,7 @@ import { categoriasPassagem, configuracaoPadrao, contagemCasas, cotacaoPorRefere
   tarifaPadraoAeroporto, tarifaReferenciaConstrucao,
   periodosJuros, precosMercado, prioridadesMercado, regrasMercadoPadrao, valorLoteMercado,
   type AcaoPartida, type EstadoPartida, type ModalidadeSeguro, type NivelCasa, type Ordem, type Produto, type TituloBase } from '@core'
-import { centavos, centavosUnitarios, dinheiro, dinheiroUnitario, nomeCasa, numeroDePainel, precoParaCampo } from './formatos.ts'
+import { centavos, centavosUnitarios, nomeCasa, precoParaCampo, useFormatosNumericos } from './formatos.ts'
 import { BalcoesDisponiveis } from './BalcoesDisponiveis.tsx'
 import { SelecionarTitulo } from './SelecionarTitulo.tsx'
 import { EscolherModalidadeSeguro } from './ModalidadeSeguro.tsx'
@@ -18,7 +18,7 @@ const produtos: Record<Produto, string> = {
 const fornecedores = { MAIS_UM: 'COMBUSTIVEL', MENOS_UM: 'COMBUSTIVEL', DADO: 'COMBUSTIVEL', CASA: 'CONSTRUCAO', DEMOLICAO: 'CONSTRUCAO',
   DEFESA: 'DEFESA', ATAQUE: 'ATAQUE', VOO: 'AVIACAO', SEGURO: 'SEGURO' } as const
 
-function compararOrdem(ordem: Ordem, jogadorId: number, margem: number) {
+function compararOrdem(ordem: Ordem, jogadorId: number, margem: number, numeroDePainel: ReturnType<typeof useFormatosNumericos>['numeroDePainel']) {
   const referencia = ordem.precoReferenciaCentavos
   if (referencia === undefined) return { cor: 'neutra', texto: 'Sem preço de referência' }
   const preco = ordem.precoNoBalcaoCentavos ?? ordem.precoAtualCentavos ?? ordem.precoCentavos
@@ -42,6 +42,7 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
   margem?: number
   executar: (acao: AcaoPartida) => Promise<boolean>
 }) {
+  const { dinheiro, dinheiroUnitario, numeroDePainel } = useFormatosNumericos()
   const [balcoesAbertos, abrirBalcoes] = useState(false)
   const [produto, setProduto] = useState<Produto>('COTA')
   const [ladoCotas, setLadoCotas] = useState<'COMPRA' | 'VENDA'>('VENDA')
@@ -254,7 +255,7 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
       <p>Verde indica que o preço favorece seu lado da ordem e vermelho indica o contrário. Cinza indica a faixa de ±{numeroDePainel(margem)}% ou ausência de referência. O mercado compara os preços por unidade com suas casas decimais e arredonda o total do lote ao centavo. Um lote pago custa pelo menos R$ 0,01. Quando a passagem tem tarifa obrigatória, a comparação usa essa tarifa.</p>
     </details>}
     {ordens?.map((ordem) => {
-      const comparacao = compararOrdem(ordem, jogadorId, margem)
+      const comparacao = compararOrdem(ordem, jogadorId, margem, numeroDePainel)
       const anunciado = ordem.precoAtualCentavos ?? ordem.precoCentavos
       const negociado = ordem.precoNoBalcaoCentavos ?? anunciado
       const ordemEmprestimo = ordem.produto === 'EMPRESTIMO'
@@ -267,7 +268,7 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
         titulos.find(({ id }) => id === (ordem.tituloId ?? Number(alvo)))
       return <article className="registro ordem-mercado" data-comparacao={comparacao.cor} key={ordem.id}>
         <strong>{ordem.lado === 'COMPRA' ? 'Compra' : 'Venda'} · {produtos[ordem.produto]} · {nome(ordem.autorId)}</strong>
-        <p>{ordem.produto !== 'PROPRIEDADE' && `${ordem.quantidade} × `}{dinheiroUnitario(anunciado)}
+        <p>{ordem.produto !== 'PROPRIEDADE' && `${numeroDePainel(ordem.quantidade, 0)} × `}{dinheiroUnitario(anunciado)}
           {ordem.produto === 'CASA' && ' de tarifa por casa'}{ordemEmprestimo && ' de tarifa única'}</p>
         {ordem.produto === 'COTA' && <small>Total anunciado do lote · {dinheiro(valorLoteMercado(anunciado, ordem.quantidade))} antes do imposto</small>}
         {ordemEmprestimo && <p>Principal {dinheiro(ordem.adicional ?? 0)} por empréstimo · {ordem.jurosEmprestimoPercentual === undefined

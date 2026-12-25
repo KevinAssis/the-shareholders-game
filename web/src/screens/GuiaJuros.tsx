@@ -1,5 +1,5 @@
 import { periodosJuros, type PeriodicidadeJuros } from '@core'
-import { numeroDePainel } from './formatos.ts'
+import { useFormatosNumericos } from './formatos.ts'
 
 interface FaixaTestada {
   ajuste: number
@@ -24,6 +24,7 @@ const resultados: readonly FaixaTestada[] = [
 ]
 
 export function GuiaJuros({ periodicidade = 'RODADA' }: { periodicidade?: PeriodicidadeJuros }) {
+  const { numeroDePainel } = useFormatosNumericos()
   const formatar = (n: number, casas = 1) => numeroDePainel(n, casas)
   return <details className="previa-economia guia-juros">
     <summary>Como os juros afetaram os bots nas simulações</summary>

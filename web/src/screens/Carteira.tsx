@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { adicionalPorIdadeDaDivida, direitosMovimento, periodosJuros, type AcaoPartida, type EstadoPartida, type Titulo, type TituloBase } from '@core'
-import { centavos, dinheiro, dinheiroCompleto, nomeCasa, numeroDePainel } from './formatos.ts'
+import { centavos, dinheiroCompleto, nomeCasa, useFormatosNumericos } from './formatos.ts'
 import { Passagens } from './Passagens.tsx'
 
 function gruposConsecutivos<T>(itens: readonly T[], iguais: (a: T, b: T) => boolean) {
@@ -21,6 +21,7 @@ export function Carteira({ estado, titulos, bases, meuId, travado, executar }: {
   travado: boolean
   executar: (acao: AcaoPartida) => Promise<boolean>
 }) {
+  const { dinheiro, numeroDePainel } = useFormatosNumericos()
   const direitos = estado.carteira.direitosMovimento
   const [credor, setCredor] = useState('')
   const [valor, setValor] = useState('')

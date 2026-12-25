@@ -3,6 +3,8 @@ import { create } from 'zustand'
 import { animacoesPadrao, chaveAnimacoes, type Animacoes } from '../screens/animacoes.ts'
 import { camposTema, coresTemaPadrao, temas, titulosEspeciais, type Animar, type CoresEspeciais, type Paleta, type Papel, type Tema, type TemaSalvo } from './cores.ts'
 
+import { limitesAbreviacao, numerosPadrao, type PreferenciasNumeros } from './numeros.ts'
+
 const CHAVE = 'banco:preferencias'
 const LIMITE = 5000
 export const minCaracteresCidade = 4
@@ -52,6 +54,7 @@ interface Preferencias {
   encerrarTurnoAutomaticamente: boolean
   aparenciaTabuleiro: AparenciaTabuleiro
   layoutTabuleiro: LayoutTabuleiro
+  numeros: PreferenciasNumeros
   tema: Tema
   paleta: Paleta
   animar: Animar[]
@@ -70,6 +73,7 @@ const padrao: Preferencias = {
   aparenciaTabuleiro: { bandeiras: true, ruas: true, parques: true, ilustracoes: true, peaoGrande: false, limiteNomeCidade: 14, limiteAndares: 8 },
   layoutTabuleiro: { controlesPaisagem: 'direita', controlesEmpilhados: 'acima', larguraPaisagem: larguraPadraoTabuleiro,
     alturaPaisagem: 100, abrirMapaCompleto: false },
+  numeros: numerosPadrao,
   tema: 'festa', paleta: temas.festa.paleta, animar: [], coresTitulos: null, coresEspeciais: {}, periodo: 8, ciclo: null, temasSalvos: [],
 }
 
@@ -153,6 +157,12 @@ function carregar(): Preferencias {
         larguraMaximaTabuleiro, larguraPadraoTabuleiro)),
       alturaPaisagem: Math.round(numero(dados.layoutTabuleiro?.alturaPaisagem, 55, 100, padrao.layoutTabuleiro.alturaPaisagem)),
       abrirMapaCompleto: dados.layoutTabuleiro?.abrirMapaCompleto === true,
+    },
+    numeros: {
+      notacao: dados.numeros?.notacao === 'sufixos' ? 'sufixos' : numerosPadrao.notacao,
+      minimo: limitesAbreviacao.find(({ valor }) => valor === dados.numeros?.minimo)?.valor ?? numerosPadrao.minimo,
+      acimaDeYotta: dados.numeros?.acimaDeYotta === 'agregar' || dados.numeros?.acimaDeYotta === 'si'
+        ? dados.numeros.acimaDeYotta : numerosPadrao.acimaDeYotta,
     },
     tema, ...visual,
     temasSalvos: Array.isArray(dados.temasSalvos) ? dados.temasSalvos.flatMap((salvo) =>

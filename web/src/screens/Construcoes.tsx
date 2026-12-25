@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { contagemCasas, contagemDefesas, niveisCasas, valorLoteMercado, type CasaProposta, type NivelCasa, type QuantidadesPorNivel } from '@core'
-import { dinheiro, faixasIndicador, indicadorQuantidade, rotuloCasas, rotuloDefesas } from './formatos.ts'
+import { faixasIndicador, rotuloCasas, rotuloDefesas, useFormatosNumericos } from './formatos.ts'
 
 const inteiro = new Intl.NumberFormat('pt-BR')
 export type DadosConstrucao = Pick<CasaProposta, 'casas' | 'casasPorNivel'>
@@ -10,6 +10,7 @@ type Melhoria = 'casa' | 'defesa'
 function ResumoPorNivel({ quantidade, contagem, rotulo, tipo, compactoNoMapa }: {
   quantidade: number; contagem: QuantidadesPorNivel; rotulo: string; tipo: Melhoria; compactoNoMapa?: boolean
 }) {
+  const { indicadorQuantidade } = useFormatosNumericos()
   if (quantidade <= 0) return null
   const { texto, cor } = indicadorQuantidade(quantidade)
   return <span className={`resumo-casas resumo-${tipo}`} aria-label={rotulo} title={rotulo}>
@@ -32,13 +33,14 @@ export function ResumoDefesas({ titulo, compactoNoMapa }: { titulo: DadosDefesa;
 }
 
 function DetalhesPorNivel({ tipo, contagem, quantidade }: { tipo: Melhoria; contagem: QuantidadesPorNivel; quantidade: number }) {
+  const { numeroDePainel } = useFormatosNumericos()
   const casa = tipo === 'casa'
   const unidade = casa ? 'casa construída' : 'defesa instalada'
   return <div className="detalhes-casas">
-    <p>{inteiro.format(quantidade)} {quantidade === 1 ? unidade : casa ? 'casas construídas' : 'defesas instaladas'}</p>
+    <p title={inteiro.format(quantidade)}>{numeroDePainel(quantidade, 0)} {quantidade === 1 ? unidade : casa ? 'casas construídas' : 'defesas instaladas'}</p>
     <ol aria-label={casa ? 'Níveis de construção' : 'Níveis das defesas'}>
       {niveisCasas.map((nivel) => <li key={nivel} data-nivel={nivel} data-construida={contagem[nivel - 1] > 0}>
-        <span className={`icone-${tipo}`} aria-hidden="true" /> <span>N{nivel} · {inteiro.format(contagem[nivel - 1])}</span>
+        <span className={`icone-${tipo}`} aria-hidden="true" /> <span title={inteiro.format(contagem[nivel - 1])}>N{nivel} · {numeroDePainel(contagem[nivel - 1], 0)}</span>
       </li>)}
     </ol>
   </div>
@@ -54,7 +56,7 @@ export function LegendaIndicadores() {
       </li>)}
     </ul>
     <p>A cor da casa ou do escudo no tabuleiro indica a faixa da quantidade total. Nas quantidades por nível, as cores identificam N1 a N5.</p>
-    <p>A partir de 1.000, o total no tabuleiro é abreviado e arredondado. Por exemplo, 1.250 aparece como 1,3k.</p>
+    <p>O total segue o formato escolhido em Preferências › Jogabilidade › Números grandes. Selecione um título para ver as quantidades por nível.</p>
   </details>
 }
 
@@ -71,6 +73,7 @@ export function ConstruirCasas({ precos, ocupado, construir, previa }: {
   construir: (nivel: NivelCasa, quantidade: number) => Promise<boolean>;
   previa?: (nivel: NivelCasa, quantidade: number, custo: number) => ReactNode;
 }) {
+  const { dinheiro } = useFormatosNumericos()
   const [nivel, setNivel] = useState<NivelCasa>(1)
   const [quantidade, setQuantidade] = useState(1)
   const escolhido = precos[nivel] !== undefined ? nivel : niveisCasas.find((item) => precos[item] !== undefined)

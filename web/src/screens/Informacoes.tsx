@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { configuracaoPadrao, periodosJuros, type AcaoPartida, type Configuracao, type EstadoPartida, type TituloBase } from '@core'
 import { BotaoNotificacoes } from '../preferencias/BotaoNotificacoes.tsx'
-import { dinheiro, dinheiroCompleto, nomeCasa, numeroDePainel } from './formatos.ts'
+import { dinheiroCompleto, nomeCasa, useFormatosNumericos } from './formatos.ts'
 
 import { Desistencia } from './Desistencia.tsx'
 import { Admissoes } from './Admissoes.tsx'
@@ -22,6 +22,7 @@ export function Informacoes({ menu, estado, configuracao, bases, meuId, travado,
   executar: (acao: AcaoPartida) => Promise<boolean>
   desistir: () => Promise<void>
 }) {
+  const { dinheiro, numeroDePainel } = useFormatosNumericos()
   const [multiplicador, setMultiplicador] = useState('1')
   const [propondo, setPropondo] = useState(false)
   const config = { ...configuracaoPadrao, ...configuracao }

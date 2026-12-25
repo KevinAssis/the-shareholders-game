@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import type { JogadorEspectador } from '@core'
 import { corDoTexto } from '../preferencias/cores.ts'
-import { dinheiro } from './formatos.ts'
+import { useFormatosNumericos } from './formatos.ts'
 
 export const coresPeoes = ['#4c38b1', '#a63352', '#087282', '#8a4807', '#276046', '#732382', '#175493', '#87412d']
 export type EntradaPlacar = JogadorEspectador & { numero: number; cor: string; local: string }
@@ -10,6 +10,7 @@ export function Placar({ id, recolhido = false, entradas, jogadorDaVez, completo
   id?: string; recolhido?: boolean; entradas: EntradaPlacar[]; jogadorDaVez?: number
   completo?: boolean; alternar?: () => void; visitar?: (posicao: number) => void
 }) {
+  const { dinheiro, numeroDePainel } = useFormatosNumericos()
   const [altura, setAltura] = useState(window.innerHeight)
   const [pagina, setPagina] = useState(0)
   const quantidade = completo ? Math.max(1, entradas.length) : Math.max(3, Math.min(12, Math.floor((altura - 265) / 53)))
@@ -47,10 +48,10 @@ export function Placar({ id, recolhido = false, entradas, jogadorDaVez, completo
                 {visitar && item.local ? <button type="button" className="espectador-local" onClick={() => visitar(item.posicao)}>
                   {item.local}
                 </button> : <span className="espectador-local" title={item.local}>{item.local}</span>}
-                <small>{item.titulos} tít. · {item.defesas} def. {item.jogada?.resultado !== undefined && <> · Dado {item.jogada.resultado}</>}</small>
+                <small>{item.titulos} tít. · {numeroDePainel(item.defesas, 0)} def. {item.jogada?.resultado !== undefined && <> · Dado {item.jogada.resultado}</>}</small>
               </div>
             </div></th>
-            <td>{item.casas}</td>
+            <td>{numeroDePainel(item.casas, 0)}</td>
             <td className="valor-patrimonio">{dinheiro(item.patrimonioCentavos)}</td>
             <td>{dinheiro(item.saldoCentavos)}</td>
             <td>{dinheiro(item.dividasCentavos)}</td>

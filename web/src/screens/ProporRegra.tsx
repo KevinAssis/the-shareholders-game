@@ -8,7 +8,7 @@ import { bloqueiaCasasDoBancoPorCompanhia, camposDeTitulo, configuracaoPadrao, p
   type MudancaRegra, type PausaTurno, type PeriodicidadeJuros, type RegrasMercado, type Titulo, type TituloBase } from '@core'
 import { CamposRegrasMercado } from './CamposRegrasMercado.tsx'
 import { ConfigImpostos } from './ConfigImpostos.tsx'
-import { dinheiro, localCidade, nomeCasa, numeroDePainel } from './formatos.ts'
+import { localCidade, nomeCasa, useFormatosNumericos } from './formatos.ts'
 import { DiferencasImpostos } from './ResumoVotoRegra.tsx'
 import { diferencasImpostos } from './diferencasImpostos.ts'
 import { PreviaEconomia, regraTemPrevia } from './PreviaEconomia.tsx'
@@ -27,6 +27,7 @@ export function ProporRegra({ config, titulos, bases, indice, caixaSocial, trava
   travado: boolean
   executar: (acao: AcaoPartida) => Promise<boolean>
 }) {
+  const { dinheiro, numeroDePainel } = useFormatosNumericos()
   const [opcao, setOpcao] = useState<Opcao>('lucroJusto')
   const [valor, setValor] = useState('')
   const [impostos, setImpostos] = useState<ImpostosConfigurados>(config.impostos ?? {})

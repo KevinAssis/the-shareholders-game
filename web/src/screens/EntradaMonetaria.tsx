@@ -1,8 +1,9 @@
 import { useState, type ComponentProps } from 'react'
-import { dinheiro } from './formatos.ts'
+import { useFormatosNumericos } from './formatos.ts'
 
 /** O valor digitado é sempre inteiro em centavos. */
 export function EntradaMonetaria(props: ComponentProps<'input'>) {
+  const { dinheiro } = useFormatosNumericos()
   const [interno, setInterno] = useState(props.defaultValue ?? '')
   const atual = props.value ?? interno
   const valor = Number(atual)

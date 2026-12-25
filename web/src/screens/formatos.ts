@@ -1,5 +1,9 @@
 import { contagemCasas, contagemDefesas, niveisCasas, type CasaProposta, type QuantidadesPorNivel, type TituloBase } from '@core'
 
+import { useMemo } from 'react'
+import { usePreferencias } from '../preferencias/store.ts'
+import { abreviarNumero, type PreferenciasNumeros } from '../preferencias/numeros.ts'
+
 const nomesPaises = new Intl.DisplayNames('pt-BR', { type: 'region' })
 const caracteres = new Intl.Segmenter('pt-BR', { granularity: 'grapheme' })
 const inteiros = new Intl.NumberFormat('pt-BR')
@@ -9,12 +13,6 @@ const moedaUnitaria = new Intl.NumberFormat('pt-BR', {
   style: 'currency', currency: 'BRL', maximumFractionDigits: maxDecimaisPreco,
 })
 const decimalUnitario = new Intl.NumberFormat('pt-BR', { useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: maxDecimaisPreco })
-const mantissa = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 })
-const sobrescritos = '⁰¹²³⁴⁵⁶⁷⁸⁹'
-const limiteNotacaoDecimal = 100_000_000
-const numerosCurtos = new Intl.NumberFormat('pt-BR', { maximumSignificantDigits: 2, useGrouping: false })
-const sufixos = ['', 'k', 'M', 'B', 'T', 'Q']
-
 export const faixasIndicador = [
   { inicio: 1, fim: 9, cor: '#34624e', nome: 'Verde' },
   { inicio: 10, fim: 99, cor: '#245595', nome: 'Azul' },
@@ -22,36 +20,41 @@ export const faixasIndicador = [
   { inicio: 1_000, fim: Infinity, cor: '#9a461b', nome: 'Laranja' },
 ] as const
 
-export function indicadorQuantidade(quantidade: number): { texto: string; cor: string } {
-  const { cor } = faixasIndicador.find((faixa) => quantidade <= faixa.fim) ?? faixasIndicador[3]
-  if (quantidade < 1_000) return { texto: inteiros.format(quantidade), cor }
-  let escala = Math.min(sufixos.length - 1, Math.floor(Math.log10(quantidade) / 3))
-  let reduzido = Number((quantidade / 1_000 ** escala).toPrecision(2))
-  if (reduzido >= 1_000 && escala < sufixos.length - 1) {
-    escala++
-    reduzido = 1
-  }
-  return { texto: `${numerosCurtos.format(reduzido)}${sufixos[escala]}`, cor }
-}
-
-export function numeroDePainel(valor: number, casasDecimais = 3): string {
-  if (!Number.isFinite(valor) || Math.abs(valor) < limiteNotacaoDecimal) {
-    return valor.toLocaleString('pt-BR', { maximumFractionDigits: casasDecimais })
-  }
-  const [coeficiente, expoente] = valor.toExponential(3).split('e+')
-  return `${mantissa.format(Number(coeficiente))} × 10${Array.from(expoente, (digito) => sobrescritos[Number(digito)]).join('')}`
-}
-
 export const dinheiroCompleto = (centavos: number) => moeda.format(centavos / 100)
-export const dinheiro = (centavos: number) =>
-  Number.isFinite(centavos) && Math.abs(centavos) >= limiteNotacaoDecimal * 100
-    ? `R$ ${numeroDePainel(centavos / 100)}` : dinheiroCompleto(centavos)
 
-export function dinheiroUnitario(centavos: number): string {
-  const reais = centavos / 100
-  const minimo = 10 ** -maxDecimaisPreco
-  if (reais > 0 && reais < minimo) return `< ${moedaUnitaria.format(minimo)}`
-  return moedaUnitaria.format(reais)
+function formatosNumericos(preferencias: PreferenciasNumeros) {
+  const numeroDePainel = (valor: number, casasDecimais = 3) =>
+    abreviarNumero(valor, preferencias) ?? valor.toLocaleString('pt-BR', { maximumFractionDigits: casasDecimais })
+
+  const dinheiro = (centavos: number) => {
+    const abreviado = abreviarNumero(centavos / 100, preferencias)
+    return abreviado === undefined ? dinheiroCompleto(centavos) : `R$ ${abreviado}`
+  }
+
+  function dinheiroUnitario(centavos: number): string {
+    const reais = centavos / 100
+    const abreviado = abreviarNumero(reais, preferencias)
+    if (abreviado !== undefined) return `R$ ${abreviado}`
+    const minimo = 10 ** -maxDecimaisPreco
+    if (reais > 0 && reais < minimo) return `< ${moedaUnitaria.format(minimo)}`
+    return moedaUnitaria.format(reais)
+  }
+
+  function indicadorQuantidade(quantidade: number) {
+    const { cor } = faixasIndicador.find((faixa) => quantidade <= faixa.fim) ?? faixasIndicador[3]
+    return { texto: abreviarNumero(quantidade, preferencias, true) ?? inteiros.format(quantidade), cor }
+  }
+
+  return {
+    numeroDePainel, dinheiro, dinheiroUnitario, indicadorQuantidade,
+    rotuloCasas: (titulo: Pick<CasaProposta, 'casas' | 'casasPorNivel'>) => rotuloNiveis(contagemCasas(titulo), numeroDePainel),
+    rotuloDefesas: (titulo: Pick<CasaProposta, 'defesas' | 'defesasPorNivel'>) => rotuloNiveis(contagemDefesas(titulo), numeroDePainel),
+  }
+}
+
+export function useFormatosNumericos() {
+  const preferencias = usePreferencias((state) => state.dados.numeros)
+  return useMemo(() => formatosNumericos(preferencias), [preferencias])
 }
 
 export const precoParaCampo = (centavos: number) => decimalUnitario.format(centavos / 100)
@@ -97,6 +100,6 @@ export function rotuloDefesas(titulo: Pick<CasaProposta, 'defesas' | 'defesasPor
   return rotuloNiveis(contagemDefesas(titulo))
 }
 
-function rotuloNiveis(contagem: QuantidadesPorNivel): string {
-  return contagem.flatMap((quantidade, i) => quantidade ? [`N${niveisCasas[i]} · ${inteiros.format(quantidade)}`] : []).join(' / ')
+function rotuloNiveis(contagem: QuantidadesPorNivel, formatar = inteiros.format): string {
+  return contagem.flatMap((quantidade, i) => quantidade ? [`N${niveisCasas[i]} · ${formatar(quantidade)}`] : []).join(' / ')
 }

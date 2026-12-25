@@ -20,7 +20,7 @@ import { useTrilha } from './Movimentos.tsx'
 import { Tabuleiro } from './Tabuleiro.tsx'
 import { dadosDaCamada, LegendaCamada } from './CamadasTabuleiro.tsx'
 import { InspecaoTitulo } from './Construcoes.tsx'
-import { nomeCasa } from './formatos.ts'
+import { nomeCasa, useFormatosNumericos } from './formatos.ts'
 
 const esperar = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
@@ -31,6 +31,7 @@ export function Jogo({ jogo, jogador, sessaoExpirada, aoDesistir, menu }: {
   aoDesistir: () => void
   menu: ReactNode
 }) {
+  const { dinheiro } = useFormatosNumericos()
   const { animacoes, dadosAutomaticos, roletaAutomatica, encerrarTurnoAutomaticamente } = usePreferencias(({ dados }) => dados)
   const visaoTabuleiro = usePreferencias(({ dados }) => dados.visaoTabuleiro)
   const atualizarPreferencias = usePreferencias(({ atualizar }) => atualizar)
@@ -263,7 +264,7 @@ export function Jogo({ jogo, jogador, sessaoExpirada, aoDesistir, menu }: {
     return titulo.jogadorId !== null && (tipo === 'CIDADE' || tipo === 'PAIS') ?
       [[titulo.id, { aluguelCentavos: Math.min(limiteValorCentavos, Math.round(titulo.valorCentavos * .1 * (1 + pesoCasas(titulo)))) }] as const] : []
   }) : [])
-  const { camada, legenda } = dadosDaCamada(tridimensional ? visaoTabuleiro : 'normal', casas, modelos, alugueis, estado.jogadores)
+  const { camada, legenda } = dadosDaCamada(tridimensional ? visaoTabuleiro : 'normal', casas, modelos, alugueis, estado.jogadores, dinheiro)
 
   return <div className="partida">{avisosAtaque}
     <section className="painel arena">

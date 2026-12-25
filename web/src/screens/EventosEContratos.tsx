@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { companhiasComCompraDireta, type AcaoPartida, type EstadoPartida, type TituloBase } from '@core'
 import { SelecionarTitulo } from './SelecionarTitulo.tsx'
-import { centavos, dinheiro, nomeCasa, numeroDePainel } from './formatos.ts'
+import { centavos, nomeCasa, useFormatosNumericos } from './formatos.ts'
 
 export function EventosEContratos({ estado, bases, jogadorId, travado, executar }: {
   estado: EstadoPartida
@@ -10,6 +10,7 @@ export function EventosEContratos({ estado, bases, jogadorId, travado, executar 
   travado: boolean
   executar: (acao: AcaoPartida) => Promise<boolean>
 }) {
+  const { dinheiro, numeroDePainel } = useFormatosNumericos()
   const [lance, setLance] = useState('')
   const [sede, setSede] = useState('')
   const [patrocinio, setPatrocinio] = useState('0')

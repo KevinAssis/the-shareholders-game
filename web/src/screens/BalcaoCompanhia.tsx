@@ -3,7 +3,7 @@ import { categoriasPassagem, direitosMovimento, tarifaDireitoMovimento, contagem
   tarifaPadraoDados,
   valorLoteMercado, type AcaoPartida, type EstadoPartida, type Configuracao, type DireitoMovimento, type Bilhete, type CotacaoPassagem, type ModalidadeSeguro, type ServicoCompanhia, type SubtipoTitulo, type Titulo, type TituloBase } from '@core'
 import { PreviaConstrucao } from './PreviaConstrucao.tsx'
-import { dinheiro, nomeCasa } from './formatos.ts'
+import { nomeCasa, useFormatosNumericos } from './formatos.ts'
 import { SelecionarTitulo } from './SelecionarTitulo.tsx'
 import type { CatalogoSelecao } from './ListaTitulos.tsx'
 import { EscolherModalidadeSeguro } from './ModalidadeSeguro.tsx'
@@ -30,6 +30,7 @@ function Servicos({ companhia: companhiaInicial, indice, travado, executar, comp
   agencias?: Titulo[]
   resumo?: string
 }) {
+  const { dinheiro } = useFormatosNumericos()
   const [escolhido, setProduto] = useState(opcoes[0])
   const produto = opcoes.includes(escolhido) ? escolhido : opcoes[0]
   const [alvo, setAlvo] = useState('')
@@ -95,6 +96,7 @@ function Passagem({ companhia, travado, executar, compraDireta, temOutroAeroport
   temOutroAeroporto: boolean
   tarifas?: Record<Bilhete['categoria'], CotacaoPassagem>
 }) {
+  const { dinheiro } = useFormatosNumericos()
   const [escolhida, setCategoria] = useState<Bilhete['categoria']>(1)
   const categoria = escolhida === 1 && !temOutroAeroporto ? 2 : escolhida
   const tarifa = tarifas?.[categoria]
@@ -124,6 +126,7 @@ function Passagem({ companhia, travado, executar, compraDireta, temOutroAeroport
 }
 
 function SeguroBalcao({ companhia, indice, travado, executar, compraDireta, seguroAtivo }: DadosBalcao & { seguroAtivo?: boolean }) {
+  const { dinheiro } = useFormatosNumericos()
   const [modalidadeSeguro, setModalidadeSeguro] = useState<ModalidadeSeguro>('LIMITE')
   const seguro = seguroDoBanco(companhia.taxaCentavos, indice)
   const valor = dinheiro(seguro.coberturaCentavos)
@@ -149,6 +152,7 @@ export function BalcaoCompanhia(dados: DadosBalcao & {
   seguroAtivo?: boolean
   tarifas?: Record<Bilhete['categoria'], CotacaoPassagem>
 }) {
+  const { dinheiro } = useFormatosNumericos()
   const { tipo, companhia, indice, travado, executar, compraDireta } = dados
   if (tipo === 'AVIACAO') return <Passagem {...dados} />
   if (tipo === 'COMBUSTIVEL') {

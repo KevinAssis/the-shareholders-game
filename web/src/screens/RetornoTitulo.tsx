@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { calcularAluguel, bloqueiaCasasDoBancoPorCompanhia, contagemCasas, cotasDoTitulo, cotasPorTitulo,
   niveisCasas, pesoCasasAluguel, pesoNivelAluguel, precoServicoCompanhia, escolherBalcao, servicosDeCompanhia, valorLiquidacaoPeloCusto,
   type EstadoPartida, type NivelCasa, type Titulo, type TituloBase } from '@core'
-import { dinheiro, numeroDePainel } from './formatos.ts'
+import { useFormatosNumericos } from './formatos.ts'
 
 export function RetornoTitulo({ titulo, estado, titulos, bases, meuId, abertoInicial = false }: {
   titulo: Titulo
@@ -12,6 +12,7 @@ export function RetornoTitulo({ titulo, estado, titulos, bases, meuId, abertoIni
   meuId: number
   abertoInicial?: boolean
 }) {
+  const { dinheiro, numeroDePainel } = useFormatosNumericos()
   const [nivel, setNivel] = useState<NivelCasa>(1)
   const [quantidade, setQuantidade] = useState(1)
   const [aberto, setAberto] = useState(abertoInicial)
@@ -89,7 +90,7 @@ export function RetornoTitulo({ titulo, estado, titulos, bases, meuId, abertoIni
             <label>Casas<input type="number" min="1" max={Number.MAX_SAFE_INTEGER} step="1" value={quantidade}
               onChange={(e) => setQuantidade(Math.max(1, Math.trunc(e.target.valueAsNumber || 1)))} /></label>
           </div>
-          <p>{contagemCasas(titulo)[nivel - 1]} casas N{nivel} instaladas · Aluguel projetado {dinheiro(projecao.previsto)}
+          <p>{numeroDePainel(contagemCasas(titulo)[nivel - 1], 0)} casas N{nivel} instaladas · Aluguel projetado {dinheiro(projecao.previsto)}
             {' · '}Aumento {dinheiro(projecao.ganho)} por cobrança.</p>
           <p>{projecao.total === undefined ? 'Sem preço disponível para esse lote no banco ou nas ordens de venda visíveis.' :
             `Custo estimado ${dinheiro(projecao.total)} antes do imposto.`}

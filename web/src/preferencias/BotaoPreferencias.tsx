@@ -5,6 +5,8 @@ import { bancoAndroid } from '../android.ts'
 import { camposTema, coresDoCiclo, coresTemaPadrao, nomesGrupos, temas, titulosEspeciais, type Animar, type Papel, type Tema } from './cores.ts'
 import { larguraMaximaTabuleiro, larguraMinimaTabuleiro, maxCaracteresCidade, minCaracteresCidade, usePreferencias } from './store.ts'
 
+import { PreferenciasDeNumeros } from './PreferenciasDeNumeros.tsx'
+
 type Secao = 'jogabilidade' | 'temas' | 'tabuleiro'
 
 export function BotaoPreferencias({ secaoInicial = 'jogabilidade' }: { secaoInicial?: Secao }) {
@@ -114,6 +116,7 @@ export function BotaoPreferencias({ secaoInicial = 'jogabilidade' }: { secaoInic
           <legend>Armazenamento de peões no servidor</legend>
           <EspacoBibliotecaPeoes configuracao />
         </fieldset>}</> : aba === 'jogabilidade' ? <>
+          <PreferenciasDeNumeros />
           <div className="campos">
             {([['dado', 'Duração dos dados'], ['roleta', 'Duração da roleta'],
               ['passo', 'Duração por casa']] as const).map(([chave, rotulo]) =>

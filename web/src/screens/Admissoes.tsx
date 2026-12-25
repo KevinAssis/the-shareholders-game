@@ -1,5 +1,5 @@
 import type { AcaoPartida, Admissao, EstadoPartida } from '@core'
-import { dinheiro, numeroDePainel } from './formatos.ts'
+import { useFormatosNumericos } from './formatos.ts'
 
 interface Dados {
   jogadores: EstadoPartida['jogadores']
@@ -9,6 +9,7 @@ interface Dados {
 }
 
 function Entrada({ admissao, jogadores, meuId, travado, executar }: Dados & { admissao: Admissao }) {
+  const { dinheiro, numeroDePainel } = useFormatosNumericos()
   const voto = admissao.voto
   const jogador = jogadores.find(({ id }) => id === admissao.jogadorId)
   if (!jogador) return null

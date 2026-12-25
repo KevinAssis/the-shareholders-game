@@ -1,7 +1,8 @@
 import { compararAtaqueDefesaNivel3, type Configuracao } from '@core'
-import { dinheiroUnitario } from './formatos.ts'
+import { useFormatosNumericos } from './formatos.ts'
 
 export function IndicadorNivel3({ config }: { config: Configuracao }) {
+  const { dinheiroUnitario } = useFormatosNumericos()
   const { valorTituloCentavos, ataqueCentavos, defesaCentavos } = compararAtaqueDefesaNivel3(config)
   if (ataqueCentavos <= defesaCentavos) return null
 

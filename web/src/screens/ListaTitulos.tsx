@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from
 import { cotasDoTitulo, type Cotacao, type JogadorDTO, type Titulo, type TituloBase } from '@core'
 import { corDoTexto, corExibida } from '../preferencias/cores.ts'
 import { usePreferencias } from '../preferencias/store.ts'
-import { dinheiro, localCidade, nomeCasa } from './formatos.ts'
+import { localCidade, nomeCasa, useFormatosNumericos } from './formatos.ts'
 import { CotasTitulo } from './CotasTitulo.tsx'
 import { ResumoCasas, ResumoDefesas } from './Construcoes.tsx'
 import { bandeiraTitulo, ilustracaoTitulo } from './arteTabuleiro.ts'
@@ -54,6 +54,7 @@ function comparar(c: Titulo, d: Titulo, ordem: Ordem, cotacoes: Map<number, Cota
 
 export function ListaTitulos({ casas, bases, cotacoes, jogadores, jogadorId, renderizar, noTabuleiro, selecionar, selecionadoId,
   escopoInicial = 'todos', escopoFixo = false }: DadosLista & { escopoInicial?: Escopo; escopoFixo?: boolean }) {
+  const { dinheiro } = useFormatosNumericos()
   const cores = usePreferencias(({ dados }) => dados.coresTitulos)
   const especiais = usePreferencias(({ dados }) => dados.coresEspeciais)
   const aparencia = usePreferencias(({ dados }) => dados.aparenciaTabuleiro)

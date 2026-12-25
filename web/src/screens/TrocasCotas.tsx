@@ -3,7 +3,7 @@ import { cotasDoTitulo, cotasPorTitulo, cotasReservadasPelaOrdem, duracaoTroca, 
   type AcaoPartida, type EstadoPartida, type ProdutoTroca, type Titulo } from '@core'
 import type { CatalogoSelecao } from './ListaTitulos.tsx'
 import { SelecionarTitulo } from './SelecionarTitulo.tsx'
-import { dinheiro, nomeCasa } from './formatos.ts'
+import { nomeCasa, useFormatosNumericos } from './formatos.ts'
 
 type Contrapartida = ProdutoTroca | 'MANTER_COTAS'
 
@@ -13,6 +13,7 @@ export function TrocasCotas({ estado, catalogo, travado, executar }: {
   travado: boolean
   executar: (acao: AcaoPartida) => Promise<boolean>
 }) {
+  const { dinheiro } = useFormatosNumericos()
   const { jogadores, jogadorId, cotacoes, bases } = catalogo
   const [destino, escolher] = useState<number>()
   const [oferta, oferecer] = useState<number>()

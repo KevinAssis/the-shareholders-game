@@ -7,7 +7,7 @@ import { mensagemErro } from '../repositories/http.ts'
 import { Placar, coresPeoes, type EntradaPlacar } from './Placar.tsx'
 import { usePreferencias } from '../preferencias/store.ts'
 import { BotaoPreferencias } from '../preferencias/BotaoPreferencias.tsx'
-import { dinheiro, dinheiroCompleto, numeroDePainel, nomeCasa, rotuloCasas, rotuloDefesas } from './formatos.ts'
+import { dinheiroCompleto, nomeCasa, useFormatosNumericos } from './formatos.ts'
 import { numerarPassos, Relogio, useTrilha } from './Movimentos.tsx'
 import { Tabuleiro } from './Tabuleiro.tsx'
 import { LegendaIndicadores, ResumoCasas, ResumoDefesas } from './Construcoes.tsx'
@@ -61,6 +61,7 @@ function PaineisEspectador({ children, placarId, placarRecolhido, entradas, joga
 }
 
 export function Espectador({ id }: { id: number }) {
+  const { dinheiro, numeroDePainel, rotuloCasas, rotuloDefesas } = useFormatosNumericos()
   const [estado, setEstado] = useState<EstadoEspectador>()
   const [erro, setErro] = useState('')
   const [selecionada, setSelecionada] = useState<{ mapaId?: number; posicao: number }>()
@@ -177,7 +178,7 @@ export function Espectador({ id }: { id: number }) {
         <div><small>Saldo médio</small><strong title={dinheiroCompleto(estado.economia.mediaCentavos)}>{dinheiro(estado.economia.mediaCentavos)}</strong></div>
         <div><small>Inflação</small><strong>{numeroDePainel(estado.economia.inflacao, 2)}%</strong></div>
         <div><small>Juros por {periodosJuros[estado.economia.periodicidadeJuros].toLowerCase()}</small>
-          <strong>{(estado.economia.juros * 100).toLocaleString('pt-BR', { maximumFractionDigits: 3 })}%</strong></div>
+          <strong>{numeroDePainel(estado.economia.juros * 100)}%</strong></div>
       </div>
       <div className="botoes espectador-acoes">
         <BotaoPreferencias secaoInicial="tabuleiro" />
