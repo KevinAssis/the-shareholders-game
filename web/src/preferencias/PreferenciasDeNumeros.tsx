@@ -1,4 +1,4 @@
-import { abreviarNumero, limitesAbreviacao, prefixos } from './numeros.ts'
+import { abreviarNumero, limitesAbreviacao, opcoesAcimaDeYotta, prefixos } from './numeros.ts'
 import { usePreferencias } from './store.ts'
 
 export function PreferenciasDeNumeros() {
@@ -24,12 +24,10 @@ export function PreferenciasDeNumeros() {
     </label>
     {numeros.notacao === 'sufixos' && <label>A partir de mil yotta
       <select value={numeros.acimaDeYotta} onChange={(event) => {
-        const valor = event.target.value
-        atualizar({ numeros: { ...numeros, acimaDeYotta: valor === 'agregar' || valor === 'si' ? valor : 'cientifica' } })
+        const escolhido = opcoesAcimaDeYotta.find(({ valor }) => valor === event.target.value)
+        if (escolhido) atualizar({ numeros: { ...numeros, acimaDeYotta: escolhido.valor } })
       }}>
-        <option value="cientifica">Passar para notação científica</option>
-        <option value="agregar">Combinar sufixos (1MY = um milhão de yotta)</option>
-        <option value="si">Usar ronna (R) e quetta (Q), depois notação científica</option>
+        {opcoesAcimaDeYotta.map(({ valor, rotulo }) => <option key={valor} value={valor}>{rotulo}</option>)}
       </select>
     </label>}
     <details>
@@ -39,6 +37,7 @@ export function PreferenciasDeNumeros() {
         <p>k vale mil, M vale um milhão e G vale um bilhão. Cada passo da lista vale mil vezes o anterior.</p>
         <p>{prefixos.map(([simbolo, nome]) => `${simbolo} (${nome})`).join(' · ')}</p>
         {numeros.acimaDeYotta === 'agregar' && <p>Os sufixos combinados multiplicam seus valores. MY vale um milhão de yotta e YY vale yotta vezes yotta.</p>}
+        {numeros.acimaDeYotta === 'si-agregar' && <p>R (ronna) vale mil yotta e Q (quetta) vale mil ronna. A partir de mil quetta, kQ vale mil quetta e QQ vale quetta vezes quetta.</p>}
       </>}
     </details>
   </fieldset>

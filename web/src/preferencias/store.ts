@@ -3,7 +3,7 @@ import { create } from 'zustand'
 import { animacoesPadrao, chaveAnimacoes, type Animacoes } from '../screens/animacoes.ts'
 import { camposTema, coresTemaPadrao, temas, titulosEspeciais, type Animar, type CoresEspeciais, type Paleta, type Papel, type Tema, type TemaSalvo } from './cores.ts'
 
-import { limitesAbreviacao, numerosPadrao, type PreferenciasNumeros } from './numeros.ts'
+import { limitesAbreviacao, numerosPadrao, opcoesAcimaDeYotta, type PreferenciasNumeros } from './numeros.ts'
 
 const CHAVE = 'banco:preferencias'
 const LIMITE = 5000
@@ -161,8 +161,8 @@ function carregar(): Preferencias {
     numeros: {
       notacao: dados.numeros?.notacao === 'sufixos' ? 'sufixos' : numerosPadrao.notacao,
       minimo: limitesAbreviacao.find(({ valor }) => valor === dados.numeros?.minimo)?.valor ?? numerosPadrao.minimo,
-      acimaDeYotta: dados.numeros?.acimaDeYotta === 'agregar' || dados.numeros?.acimaDeYotta === 'si'
-        ? dados.numeros.acimaDeYotta : numerosPadrao.acimaDeYotta,
+      acimaDeYotta: opcoesAcimaDeYotta.find(({ valor }) => valor === dados.numeros?.acimaDeYotta)?.valor
+        ?? numerosPadrao.acimaDeYotta,
     },
     tema, ...visual,
     temasSalvos: Array.isArray(dados.temasSalvos) ? dados.temasSalvos.flatMap((salvo) =>

@@ -5,10 +5,17 @@ export const limitesAbreviacao = [
   { valor: 1_000_000_000, rotulo: 'Um bilhão' },
 ] as const
 
+export const opcoesAcimaDeYotta = [
+  { valor: 'cientifica', rotulo: 'Passar para notação científica' },
+  { valor: 'agregar', rotulo: 'Combinar sufixos com yotta (MY)' },
+  { valor: 'si', rotulo: 'Usar R e Q, depois notação científica' },
+  { valor: 'si-agregar', rotulo: 'Usar R e Q, depois combinar sufixos (kQ)' },
+] as const
+
 export interface PreferenciasNumeros {
   notacao: 'cientifica' | 'sufixos'
   minimo: typeof limitesAbreviacao[number]['valor']
-  acimaDeYotta: 'cientifica' | 'agregar' | 'si'
+  acimaDeYotta: typeof opcoesAcimaDeYotta[number]['valor']
 }
 
 export const numerosPadrao: PreferenciasNumeros = {
@@ -33,11 +40,14 @@ export function abreviarNumero(valor: number, preferencias: PreferenciasNumeros,
   const escala = Math.floor(potencia / 3)
   let sufixo: string | undefined
   if (preferencias.notacao === 'sufixos') {
-    if (escala <= escalaYotta || preferencias.acimaDeYotta === 'si') {
-      sufixo = prefixos[escala - 1]?.[0]
-    } else if (preferencias.acimaDeYotta === 'agregar') {
-      const restante = escala % escalaYotta
-      sufixo = (prefixos[restante - 1]?.[0] ?? '') + 'Y'.repeat(Math.floor(escala / escalaYotta))
+    const modo = preferencias.acimaDeYotta
+    const limite = modo === 'si' || modo === 'si-agregar' ? prefixos.length : escalaYotta
+    if (escala <= limite) {
+      sufixo = prefixos[escala - 1][0]
+    } else if (modo === 'agregar' || modo === 'si-agregar') {
+      const restante = escala % limite
+      const base = prefixos[limite - 1][0]
+      sufixo = (prefixos[restante - 1]?.[0] ?? '') + base.repeat(Math.floor(escala / limite))
     }
   }
   if (sufixo) return mantissa.format(Number(`${coeficiente}e${potencia % 3}`)) + sufixo
