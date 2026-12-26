@@ -116,6 +116,38 @@ function aumentaMulta(ctx: ContextoPartida, mercado: Economia, outro: number, en
     preverMulta(jogo, jogador.id, mercado.indice).valorCentavos;
 }
 
+function contraproporCotas(ctx: ContextoPartida, mercado: Economia, ordem: Ordem, titulos: ReadonlyMap<number, Titulo>,
+  disponivel: number, lider?: number): AcaoPartida | undefined {
+  const { jogo, jogador } = ctx;
+  const id = jogador.id;
+  const outro = ordem.autorId;
+  const troca = ordem.troca!;
+  if (ordem.produto !== "COTA" || (troca.produto ?? "COTA") !== "COTA" || troca.manterCotas) return;
+  const entrega = titulos.get(troca.tituloId);
+  const recebe = titulos.get(ordem.tituloId!);
+  if (!entrega || !recebe || entrega === recebe || jogo.ordens?.some(o => o.autorId === id && o.troca &&
+    o.destinatarios?.includes(outro))) return;
+  const disponiveis = (cotas(entrega)[id] ?? 0) - cotasAnunciadas(jogo, entrega.id, id);
+  const limite = Math.min(disponiveis, troca.quantidade - 1);
+  if (limite < Math.max(1, Math.ceil(troca.quantidade * .75)) ||
+    custoTroca(jogo, recebe, ordem.quantidade, mercado).imposto > disponivel) return;
+  const loteRecebido = { titulo: recebe, quantidade: ordem.quantidade };
+  const parceiro = contextoPara(ctx, outro, true);
+  for (let quantidade = limite; quantidade >= Math.max(1, Math.ceil(troca.quantidade * .75)); quantidade--) {
+    const loteEntregue = { titulo: entrega, quantidade };
+    const ganhoParceiro = ganho(ctx, mercado, outro, loteRecebido, loteEntregue);
+    if (ganhoParceiro <= 0 || custoTroca(jogo, entrega, quantidade, mercado).imposto > saldoDisponivel(parceiro)) break;
+    const ganhoBot = ganho(ctx, mercado, id, loteEntregue, loteRecebido);
+    const abreBalcao = companhiasComCompraDireta.has(subtipo(entrega)!) &&
+      (cotas(entrega)[outro] ?? 0) < (jogo.configuracao?.cotasParaBalcao ?? 100) &&
+      quantidade + (cotas(entrega)[outro] ?? 0) >= (jogo.configuracao?.cotasParaBalcao ?? 100);
+    if (ganhoBot <= 0 || (outro === lider && (abreBalcao || ganhoBot < 1.5 * ganhoParceiro)) ||
+      aumentaMulta(ctx, mercado, outro, loteEntregue, loteRecebido)) continue;
+    return { tipo: "ORDEM", oferta: { produto: "COTA", lado: "VENDA", precoCentavos: 0, destinatarios: [outro],
+      tituloId: entrega.id, quantidade, troca: { tituloId: recebe.id, quantidade: ordem.quantidade } } };
+  }
+}
+
 export function trocaDoBot(ctx: ContextoPartida, mercado: Economia, disponivel: number, lider?: number): AcaoPartida | undefined {
   const { jogo, jogador } = ctx;
   const id = jogador.id;
@@ -126,24 +158,43 @@ export function trocaDoBot(ctx: ContextoPartida, mercado: Economia, disponivel: 
   if (recebida?.troca) {
     const titulos = new Map(jogo.titulos.map(t => [t.id, t]));
     let melhor: { ordemId: number; ganho: number } | undefined;
+    const motivos = new Map<number, string>();
     for (const ordem of recebidas) {
-      if (ordem.autorId === lider || !podeNegociar(ctx, ordem, [], mercado, titulos)) continue;
+      if (ordem.autorId === lider) {
+        motivos.set(ordem.id, "troca direta com o líder");
+        continue;
+      }
+      if (!podeNegociar(ctx, ordem, [], mercado, titulos)) {
+        motivos.set(ordem.id, "lote, controle ou saldo indisponível");
+        continue;
+      }
       if (ordem.produto === "PROPRIEDADE" || ordem.troca!.produto === "PROPRIEDADE") {
         const { beneficio, imposto, multa } = avaliarAdministracao(ctx, mercado, ordem, titulos, id);
-        if (beneficio > (melhor?.ganho ?? 0) && imposto <= disponivel && !multa) {
-          melhor = { ordemId: ordem.id, ganho: beneficio };
-        }
+        if (imposto > disponivel) motivos.set(ordem.id, "imposto acima do orçamento");
+        else if (multa) motivos.set(ordem.id, "risco adicional de multa");
+        else if (beneficio <= 0) motivos.set(ordem.id, "administração sem retorno estimado");
+        else if (beneficio > (melhor?.ganho ?? 0)) melhor = { ordemId: ordem.id, ganho: beneficio };
         continue;
       }
       const entrega = { titulo: titulos.get(ordem.troca!.tituloId)!, quantidade: ordem.troca!.quantidade };
       const recebe = { titulo: titulos.get(ordem.tituloId!)!, quantidade: ordem.quantidade };
-      if (custoTroca(jogo, recebe.titulo, recebe.quantidade, mercado).imposto > disponivel) continue;
+      if (custoTroca(jogo, recebe.titulo, recebe.quantidade, mercado).imposto > disponivel) {
+        motivos.set(ordem.id, "imposto acima do orçamento");
+        continue;
+      }
       const beneficio = ganho(ctx, mercado, id, entrega, recebe);
-      if (beneficio <= (melhor?.ganho ?? 0) || aumentaMulta(ctx, mercado, ordem.autorId, entrega, recebe)) continue;
-      melhor = { ordemId: ordem.id, ganho: beneficio };
+      if (beneficio <= 0) motivos.set(ordem.id, "lote recebido vale menos após imposto e rendimentos");
+      else if (aumentaMulta(ctx, mercado, ordem.autorId, entrega, recebe)) motivos.set(ordem.id, "risco adicional de multa");
+      else if (beneficio > (melhor?.ganho ?? 0)) melhor = { ordemId: ordem.id, ganho: beneficio };
     }
     if (melhor) return { tipo: "ACEITAR_TROCA", ordemId: melhor.ordemId };
-    return { tipo: "CANCELAR_ORDEM", ordemId: recebida.id };
+    if (!liquidando(ctx) &&
+      !(jogador.ultimaTrocaBot?.parceiro === recebida.autorId && rodada - jogador.ultimaTrocaBot.rodada < duracaoTroca) &&
+      podeNegociar(ctx, recebida, [], mercado, titulos)) {
+      const contraproposta = contraproporCotas(ctx, mercado, recebida, titulos, disponivel, lider);
+      if (contraproposta) return contraproposta;
+    }
+    return { tipo: "CANCELAR_ORDEM", ordemId: recebida.id, motivoBot: motivos.get(recebida.id) };
   }
   if (liquidando(ctx)) return;
   const ultima = jogador.ultimaTrocaBot;

@@ -1,10 +1,10 @@
 import { avaliarObras } from "./retornoBot.ts";
 import { seguroParaProximaJogada } from "./seguroBot.ts";
 import { ajustarPerfil, liquidando, orcamentoDeInvestimento, quitacoesDoBot, revisarOrdem } from "./adaptacaoBot.ts";
-import { rolagemComDireitoBot, selecionarDadosBot, usarAjusteBot, viagemPorValorEsperado } from "./rotaBot.ts";
+import { valorDoAcessoADados, rolagemComDireitoBot, selecionarDadosBot, decisaoDeAjusteBot, viagemPorValorEsperado } from "./rotaBot.ts";
 import { trocaDoBot } from "./trocasBot.ts";
 import { readFileSync } from "node:fs";
-import { saldoInicialDaPartida, carregarHibrido, ordenarHibrido, type Titulo } from "@core";
+import { cotasDoTitulo, saldoInicialDaPartida, carregarHibrido, ordenarHibrido, type Titulo } from "@core";
 import { geografico, type ContextoPartida } from "../partida/estado.ts";
 import { saldoDisponivel } from "../partida/carteira.ts";
 import { aluguel, corrigir, economia, FRACOES, taxaImposto } from "./economia.ts";
@@ -32,7 +32,7 @@ export function prepararHibrido(ctx: ContextoPartida, economicas: number, foraDo
   const reservado = custoLance(ctx);
   const disponivel = Math.max(0, orcamentoDeInvestimento(ctx, mercado, saldoInicialDaPartida(jogo.configuracao) * perfil.reserva) - reservado);
   if (!foraDoTurno && jogo.turno?.fase === "AJUSTE")
-    return { acoes: [{ tipo: "DECIDIR_AJUSTE" as const, usar: usarAjusteBot(ctx, disponivel) }] };
+    return { acoes: [decisaoDeAjusteBot(ctx, disponivel)] };
   if (!foraDoTurno && jogo.turno?.fase === "DADO" && ctx.carteira.dadosAlugados?.length) {
     for (const { acao } of lista) {
       if (acao.tipo === "DADO" || acao.tipo === "DADO_AJUSTADO")
@@ -122,7 +122,10 @@ export function prepararHibrido(ctx: ContextoPartida, economicas: number, foraDo
       // Só oferece prêmio quando há renda observada para compensar o custo.
       const visitas = (alvo.historico?.chegadas ?? 0) / (jogo.turno!.rodada + 8);
       const renda = aluguel(jogo, alvo, mercado) * visitas / FRACOES;
-      const premio = Math.min(acao.oferta.precoCentavos * .05, renda);
+      const faltam = (jogo.configuracao?.cotasParaBalcao ?? 100) - (cotasDoTitulo(alvo)[jogador.id] ?? 0);
+      const acesso = faltam > 0 && acao.oferta.quantidade >= faltam
+        ? valorDoAcessoADados(ctx, alvo, disponivel) / acao.oferta.quantidade : 0;
+      const premio = Math.min(acao.oferta.precoCentavos * .25, Math.min(acao.oferta.precoCentavos * .05, renda) + acesso);
       acao.oferta.precoCentavos += premio;
       const custo = acao.oferta.precoCentavos * acao.oferta.quantidade;
       opcao.preco = custo;
@@ -132,7 +135,7 @@ export function prepararHibrido(ctx: ContextoPartida, economicas: number, foraDo
     return true;
   });
   const escolhas = foraDoTurno ? candidatas : opcoesHibridas(ctx, candidatas,
-    { rotaEconomica: true, opcoesEmLote: true, variasOpcoes: true, reservado, reserva: perfil.reserva + .05, horizonte: perfil.retorno?.horizonte });
+    { rotaEconomica: true, opcoesEmLote: true, variasOpcoes: true, reservado, reserva: perfil.reserva + .05, horizonte: perfil.retorno?.horizonte, lotes: perfil.retorno?.lotes });
   const acoes = escolhas.map(({ acao }) => acao);
   if (escolhas.length <= 1) return { acoes };
 

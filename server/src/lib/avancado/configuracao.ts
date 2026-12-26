@@ -11,9 +11,12 @@ export const MAXIMO_TITULOS = cidades.length + especiais.length;
 
 export function validarRegrasMercado(entrada: unknown): RegrasMercado {
   const regra = entrada as RegrasMercado;
-  exigir(regra && typeof regra === "object" && typeof regra.prioridade === "string" && typeof regra.preco === "string" &&
-    Object.hasOwn(prioridadesMercado, regra.prioridade) && Object.hasOwn(precosMercado, regra.preco), "regras de cruzamento de ordens inválidas");
-  return { prioridade: regra.prioridade, preco: regra.preco };
+  exigir(regra && typeof regra === "object" && typeof regra.prioridade === "string" &&
+    Object.hasOwn(prioridadesMercado, regra.prioridade) && (regra.preco === undefined ||
+      (typeof regra.preco === "string" && Object.hasOwn(precosMercado, regra.preco))), "regras de cruzamento de ordens inválidas");
+  exigir(regra.cruzamento === undefined || regra.cruzamento === "MESMO_PRECO" || regra.cruzamento === "DESATIVADO",
+    "modo de cruzamento inválido");
+  return { prioridade: regra.prioridade, ...(regra.cruzamento !== undefined && { cruzamento: regra.cruzamento }) };
 }
 
 function numero(valor: unknown, minimo: number, maximo: number, campo: string, inteiro = false): number {

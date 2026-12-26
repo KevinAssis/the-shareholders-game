@@ -523,7 +523,9 @@ it("aprova grades antes do início, mantém o cadastro aberto e permite recupera
   expect(publicada.status).toBe(200);
   const estadoComOrdem = await publicada.json() as EstadoPartida;
   const ordemId = estadoComOrdem.ordens![0].id;
-  const negociada = await jsonPost(acaoUrl, { tipo: "NEGOCIAR", ordemId, versao: 1 }, ana.token);
+  expect((await jsonPost(acaoUrl, { tipo: "NEGOCIAR", ordemId, versao: 1 }, ana.token)).status).toBe(400);
+  expect((await jsonPost(acaoUrl, { tipo: "NEGOCIAR", ordemId, versao: 1, precoUnitarioConfirmado: 90 }, ana.token)).status).toBe(400);
+  const negociada = await jsonPost(acaoUrl, { tipo: "NEGOCIAR", ordemId, versao: 1, precoUnitarioConfirmado: 100 }, ana.token);
   expect(negociada.status).toBe(200);
   expect((await negociada.json() as EstadoPartida).ordens).toHaveLength(0);
 });

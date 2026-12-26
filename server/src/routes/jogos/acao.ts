@@ -38,6 +38,9 @@ export function acaoRouter(ctx: RouteContext): Router {
     if (req.body?.versao !== undefined && req.body.versao !== jogo.versao && !independenteDoTurno) {
       return void res.status(409).json({ erro: "a partida mudou. Confira o estado atualizado e tente novamente" });
     }
+    if (tipoAcao === "NEGOCIAR" && (!Number.isFinite(req.body.precoUnitarioConfirmado) || req.body.precoUnitarioConfirmado < 0)) {
+      return void res.status(400).json({ erro: "atualize o jogo e confira a cotação antes de negociar" });
+    }
     try {
       executarAcao(jogo, jogador, req.body);
     } catch (error) {

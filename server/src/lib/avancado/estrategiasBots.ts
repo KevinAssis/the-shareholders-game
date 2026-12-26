@@ -6,6 +6,7 @@ import { preverMulta } from "./antimonopolio.ts";
 import { aluguel, cotas, FRACOES, taxaImposto } from "./economia.ts";
 import { cotasAnunciadas, ordemVisivel, podeNegociar, precoOrdem, referenciaOrdem } from "./mercado.ts";
 import { orcamentoDeInvestimento, liquidando } from "./adaptacaoBot.ts";
+import { valorDoAcessoADados } from "./rotaBot.ts";
 import { custoObraBot, orcamentosConstrucao, type ParametrosRetorno } from "./retornoBot.ts";
 
 export type PerfilBot = {
@@ -139,8 +140,8 @@ export function comercioDoBot(ctx: ContextoPartida, mercado: Economia, perfil: P
   const ordens = jogo.ordens ?? [];
   const negociador = jogador.bot === "NEGOCIADOR";
   if (negociador) {
-    const antiga = ordens.find(o => o.autorId === jogador.id && o.produto === "COTA" && o.lado === "COMPRA" &&
-      jogo.turno!.rodada - (o.rodadaPublicacao ?? 0) >= 3);
+    const antiga = ordens.find(o => o.autorId === jogador.id && o.produto === "COTA" && !o.troca &&
+      (o.lado === "COMPRA" || o.destinatarios?.length) && jogo.turno!.rodada - (o.rodadaPublicacao ?? 0) >= 3);
     if (antiga) return { tipo: "CANCELAR_ORDEM", ordemId: antiga.id };
   }
   if (!perfil.reterCotas) {
@@ -158,36 +159,49 @@ export function comercioDoBot(ctx: ContextoPartida, mercado: Economia, perfil: P
       const preco = precoOrdem(jogo, ordem, mercado, titulos);
       const ref = referenciaOrdem(jogo, ordem, mercado, titulos);
       const piso = caixaBaixo && !titulo.casas ? .94 : .99;
-      if (!ref || !preco || preco < ref * piso) return [];
+      if (!ref || !preco || preco < ref * .85) return [];
+      const pedido = Math.max(preco, ref * piso);
       const comprador = jogo.jogadores.find(p => p.id === ordem.autorId);
       if (!comprador?.partida) return [];
       // Evita consumir a reserva de outro bot para atender a uma ordem antiga.
       const reserva = comprador.bot ? Math.max(.25, perfisBots[comprador.bot]?.reserva ?? 0) : 0;
       const saldo = orcamentoDeInvestimento({ ...ctx, jogador: comprador, carteira: comprador.partida }, mercado, Math.ceil(inicial * reserva), 4, false);
       const taxa = taxaImposto(jogo, "COTAS", titulo);
-      let quantidade = Math.min(200, ordem.quantidade, livres - manter, Math.floor(saldo / (preco * (1 + taxa))));
+      let quantidade = Math.min(200, ordem.quantidade, livres - manter, Math.floor(saldo / (pedido * (1 + taxa))));
       while (quantidade > 0) {
-        const lote = valorLoteMercado(preco, quantidade);
+        const lote = valorLoteMercado(pedido, quantidade);
         if (lote + Math.round(lote * taxa) <= saldo) break;
         quantidade--;
       }
       if (quantidade <= 0) return [];
-      return [{ ordem, quantidade, premio: preco / ref }];
+      return [{ ordem, quantidade, preco, pedido, premio: preco / ref }];
     }).sort((a, b) => b.premio - a.premio || a.ordem.id - b.ordem.id);
-    for (const { ordem, quantidade } of compras)
-      if (podeNegociar(ctx, ordem, [], mercado, titulos)) return { tipo: "NEGOCIAR", ordemId: ordem.id, quantidade };
+    for (const { ordem, quantidade, preco, pedido } of compras) {
+      if (!podeNegociar(ctx, ordem, [], mercado, titulos)) continue;
+      if (preco >= pedido) return { tipo: "NEGOCIAR", ordemId: ordem.id, quantidade };
+      if (negociador && !ordens.some(o => o.autorId === jogador.id && o.produto === "COTA" && o.lado === "VENDA" &&
+        o.tituloId === ordem.tituloId)) {
+        // Uma contraproposta acima do lance atual, com piso fixo e visível só ao comprador.
+        return { tipo: "ORDEM", oferta: { produto: "COTA", lado: "VENDA", tituloId: ordem.tituloId,
+          precoCentavos: pedido, quantidade, destinatarios: [ordem.autorId], contrapropostaDeId: ordem.id } };
+      }
+    }
   }
   const ofertas = (perfil.priorizarTitulos ? [] : ordens).flatMap((ordem) => {
     if (ordem.troca || ordem.produto !== "COTA" || ordem.lado !== "VENDA" || ordem.autorId === jogador.id || !ordemVisivel(ordem, jogador.id)) return [];
-    const preco = precoOrdem(jogo, ordem, mercado, titulos);
-    const ref = referenciaOrdem(jogo, ordem, mercado, titulos);
-    if (!ref || !preco || preco * (1 + taxaImposto(jogo, "COTAS", titulos.get(ordem.tituloId!))) > ref * perfil.limiteCompra) return [];
     const titulo = titulos.get(ordem.tituloId!);
     if (!titulo) return [];
+    const preco = precoOrdem(jogo, ordem, mercado, titulos);
+    const ref = referenciaOrdem(jogo, ordem, mercado, titulos);
+    if (!ref || preco <= 0) return [];
+    const custo = preco * (1 + taxaImposto(jogo, "COTAS", titulo));
     const suficientes = cotasQueFaltamParaBalcao(ctx, titulo);
-    const maximo = Math.min(ordem.quantidade, Math.floor(disponivel / (preco * (1 + taxaImposto(jogo, "COTAS", titulo)))));
+    const maximo = Math.min(ordem.quantidade, Math.floor(disponivel / custo));
     const quantidade = Math.min(suficientes <= maximo ? Math.max(perfil.lote, suficientes) : perfil.lote, maximo);
-    return quantidade >= 1 ? [{ ordem, titulo, quantidade, preco, valor: preco / ref }] : [];
+    if (quantidade < 1) return [];
+    const bonus = suficientes > 0 && quantidade >= suficientes ? valorDoAcessoADados(ctx, titulo, disponivel) : 0;
+    if (custo * quantidade > ref * quantidade * perfil.limiteCompra + bonus) return [];
+    return [{ ordem, titulo, quantidade, preco, valor: (custo - bonus / quantidade) / ref }];
   }).sort((a, b) => a.valor - b.valor);
   for (const { ordem, titulo, quantidade, preco } of ofertas.slice(0, 5)) {
     if (controlarMulta && multaComCompra(ctx, titulo, quantidade, mercado) > preco * quantidade * perfil.toleranciaMulta) continue;

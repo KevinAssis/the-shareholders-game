@@ -1,7 +1,7 @@
 import { ordemVisivel, podeNegociar, precoOrdem } from "./mercado.ts";
 import { compraPropriaVaiAoBanco, orcarFornecedor } from "./transacoes.ts";
 import { calcularPedagio, tarifaPadraoDados, valorLoteMercado, podeAcessarBalcao, beneficioSocialDoTitulo, cotasDoTitulo, cotasPorTitulo, saldoInicialDaPartida, ordenarRotas, valorDoTrajeto,
-  direitosMovimento, ehDireitoMovimento, tarifaDireitoMovimento, quemOpera, valorCobertoPeloSeguro, type DireitoMovimento, type RotaBot, type AcaoPartida } from "@core";
+  direitosMovimento, ehDireitoMovimento, tarifaDireitoMovimento, quemOpera, valorCobertoPeloSeguro, type DireitoMovimento, type Titulo, type RotaBot, type AcaoPartida } from "@core";
 import { aluguel, corrigir, economia, saldoDoTesouroSocial, taxaImposto } from "./economia.ts";
 import { direcoes, grafo } from "./movimento.ts";
 import { geografico, subtipo, type ContextoPartida } from "../partida/estado.ts";
@@ -12,6 +12,8 @@ function modeloTrajeto(ctx: ContextoPartida, disponivel: number) {
   const { jogo, jogador } = ctx;
   const mercado = economia(jogo);
   const base = saldoInicialDaPartida(jogo.configuracao);
+  const caixa = Math.max(0, ctx.carteira.saldoCentavos -
+    ctx.carteira.dividas.reduce((total, d) => total + (d.naoReservadoCentavos ?? 0), 0));
   const seguro = jogo.seguros?.find(({ seguradoId, aceita }) => aceita && seguradoId === jogador.id);
   const tesouro = saldoDoTesouroSocial(jogo);
   const passagem: number[] = [];
@@ -35,7 +37,8 @@ function modeloTrajeto(ctx: ContextoPartida, disponivel: number) {
     else if (geografico(titulo) && titulo.jogadorId !== null) {
       const renda = aluguel(jogo, titulo, mercado);
       const cobertura = titulo.jogadorId === jogador.id ? 0 : valorCobertoPeloSeguro(renda, seguro);
-      chegada[posicao] = -Math.max(0, renda - cobertura) * (1 - partes);
+      const cobranca = Math.max(0, renda - cobertura) * (1 - partes) * (1 + taxaImposto(jogo, "ALUGUEL", titulo));
+      chegada[posicao] = -cobranca - Math.max(0, cobranca - Math.max(caixa, base * .2)) * .75;
     } else if (titulo.jogadorId === null && tipo !== "INICIO" && titulo.id !== jogo.leilao?.tituloId &&
       valor * (1 + taxaImposto(jogo, "COMPRA_TITULO", titulo)) <= disponivel) {
       chegada[posicao] = geografico(titulo) ? valor * .30 : valor * .07;
@@ -70,18 +73,44 @@ function avaliarLancamento(ctx: ContextoPartida, disponivel: number, avaliarRisc
   // Confira também se o par se sustenta sem contar com bônus e novas aquisições.
   const perdas = avaliarRisco ? valorDoTrajeto(passagem.map(v => Math.min(0, v)),
     chegada.map(v => Math.min(0, v)), (posicao, anterior) => direcoes(ctx, posicao, anterior)) : undefined;
-  function rolar(posicao: number, anterior: number | undefined, faces: number, ajuste = 0, percurso = continuar) {
+  function rolar(posicao: number, anterior: number | undefined, faces: number, ajustes: number | number[] = 0, percurso = continuar) {
     let esperado = 0;
     for (let distancia = 2; distancia <= faces * 2; distancia++) {
       const peso = faces - Math.abs(faces + 1 - distancia);
       const preso = ctx.jogo.turno!.duplas === 2 && distancia % 2 === 0 ? 1 : 0;
       const normal = percurso(posicao, anterior, distancia);
-      const melhor = ajuste ? Math.max(normal, percurso(posicao, anterior, distancia + ajuste)) : normal;
+      const alternativas = Array.isArray(ajustes) ? ajustes : ajustes ? [ajustes] : [];
+      const melhor = Math.max(normal, ...alternativas.map(ajuste => percurso(posicao, anterior, distancia + ajuste)));
       esperado += (peso - preso) * melhor + preso * detencao;
     }
     return esperado / (faces * faces);
   }
   return { mercado, rolar, continuar, perdas };
+}
+
+export function valorDoAcessoADados(ctx: ContextoPartida, titulo: Titulo, disponivel: number) {
+  const { jogo, jogador, carteira } = ctx;
+  const faces = titulo.faces ?? 8;
+  if (subtipo(titulo) !== "COMBUSTIVEL" || faces <= carteira.dado ||
+    podeAcessarBalcao(titulo, jogador.id, jogo.configuracao) || jogo.titulos.some(t =>
+      subtipo(t) === "COMBUSTIVEL" && (t.faces ?? 8) >= faces && podeAcessarBalcao(t, jogador.id, jogo.configuracao))) return 0;
+  const { mercado, rolar } = avaliarLancamento(ctx, disponivel);
+  const origem = jogador.partida!.posicao;
+  const anterior = jogador.partida!.posicaoAnterior;
+  const tarifa = corrigir(titulo.taxaCentavos ?? tarifaPadraoDados, mercado);
+  const custo = orcarFornecedor(ctx, titulo, tarifa, "", "DADOS_BALCAO").custo;
+  const dadoNormal = carteira.dado || 6;
+  const normal = Math.max(rolar(origem, anterior, dadoNormal),
+    ...(carteira.dadosAlugados ?? []).map(n => rolar(origem, anterior, n)));
+  const agora = Math.max(0, rolar(origem, anterior, faces) - normal - custo);
+  // Amostra posições espaçadas e conta a opção de alugar somente quando há vantagem.
+  const amostra = Math.min(8, jogo.titulos.length);
+  let oportunidade = 0;
+  for (let i = 0; i < amostra; i++) {
+    const posicao = (origem + Math.floor(i * jogo.titulos.length / amostra)) % jogo.titulos.length;
+    oportunidade += Math.max(0, rolar(posicao, undefined, faces) - rolar(posicao, undefined, dadoNormal) - custo);
+  }
+  return Math.min(saldoInicialDaPartida(jogo.configuracao) * .10, agora + oportunidade / Math.max(1, amostra));
 }
 
 export function selecionarDadosBot(ctx: ContextoPartida, disponivel: number, ajuste = 0) {
@@ -113,8 +142,9 @@ export function rolagemComDireitoBot(ctx: ContextoPartida, disponivel: number, c
   const produtos = Object.keys(direitosMovimento) as DireitoMovimento[];
   const ofertas = comprar ? (jogo.ordens ?? []).filter(o => ehDireitoMovimento(o.produto) && o.lado === "VENDA" &&
     o.autorId !== jogador.id && ordemVisivel(o, jogador.id)) : [];
-  const balcao = comprar && subtipo(local) === "COMBUSTIVEL";
-  if (!balcao && !ofertas.length && !produtos.some(produto => carteira.direitosMovimento?.[produto])) return;
+  const balcoes = comprar ? jogo.titulos.filter(t => subtipo(t) === "COMBUSTIVEL" &&
+    (t === local || podeAcessarBalcao(t, jogador.id, jogo.configuracao))) : [];
+  if (!balcoes.length && !ofertas.length && !produtos.some(produto => carteira.direitosMovimento?.[produto])) return;
 
   const { rolar, mercado } = avaliarLancamento(ctx, disponivel);
   const base = saldoInicialDaPartida(jogo.configuracao);
@@ -126,22 +156,33 @@ export function rolagemComDireitoBot(ctx: ContextoPartida, disponivel: number, c
     vistos.add(faces);
     modos.push({ faces, indice, custo: custoAlugado });
   }
-  const valor = (faces: number, ajuste: number) => rolar(jogador.partida!.posicao, jogador.partida!.posicaoAnterior, faces, ajuste);
+  const valor = (faces: number, ajuste: number | number[]) => rolar(jogador.partida!.posicao, jogador.partida!.posicaoAnterior, faces, ajuste);
   let melhor = Math.max(...modos.map(m => valor(m.faces, 0) - m.custo));
   let escolha: AcaoPartida | undefined;
   const titulos = new Map(jogo.titulos.map(t => [t.id, t]));
+  const disponiveis = produtos.filter(produto => (carteira.direitosMovimento?.[produto] ?? 0) > 0);
+  const sinais = (itens: DireitoMovimento[]) => itens.map(produto => produto === "MAIS_UM" ? 1 : -1);
+  const custoDeGuardar = (produto: DireitoMovimento) => Math.max(base * .001, corrigir(tarifaDireitoMovimento(produto, jogo.configuracao), mercado) * .4);
+  if (disponiveis.length === 2) for (const modo of modos) {
+    const resultado = valor(modo.faces, sinais(disponiveis)) - modo.custo - disponiveis.reduce((soma, p) => soma + custoDeGuardar(p), 0);
+    if (resultado <= melhor) continue;
+    melhor = resultado;
+    escolha = { tipo: "DADO_AJUSTADO", produto: disponiveis[0], produtos: disponiveis, dadoAlugado: modo.indice };
+  }
   for (const produto of produtos) {
     const referencia = corrigir(tarifaDireitoMovimento(produto, jogo.configuracao), mercado);
     const ajuste = produto === "MAIS_UM" ? 1 : -1;
     const temEstoque = (carteira.direitosMovimento?.[produto] ?? 0) > 0;
-    const guardar = Math.max(base * .0025, referencia * .4);
+    const guardar = custoDeGuardar(produto);
     let compra: { custo: number; acao: AcaoPartida } | undefined;
     if (!temEstoque) {
-      if (balcao) {
-        const custo = compraPropriaVaiAoBanco(local, jogador.id)
-          ? referencia + Math.round(referencia * taxaImposto(jogo, "DIREITO_MOVIMENTO", local))
-          : orcarFornecedor(ctx, local, referencia, "", "DIREITO_MOVIMENTO").custo;
-        compra = { custo, acao: { tipo: "COMPRAR_DIREITO_BALCAO", companhiaId: local.id, produto } };
+      for (const empresa of balcoes) {
+        const custo = compraPropriaVaiAoBanco(empresa, jogador.id)
+          ? referencia + Math.round(referencia * taxaImposto(jogo, "DIREITO_MOVIMENTO", empresa))
+          : orcarFornecedor(ctx, empresa, referencia, "", "DIREITO_MOVIMENTO").custo;
+        const acao = empresa === local ? { tipo: "COMPRAR_DIREITO_BALCAO", companhiaId: empresa.id, produto } as const
+          : { tipo: "COMPRAR_DO_BANCO", companhiaId: empresa.id, produto } as const;
+        if (!compra || custo < compra.custo) compra = { custo, acao };
       }
       for (const ordem of ofertas) {
         if (ordem.produto !== produto) continue;
@@ -154,7 +195,10 @@ export function rolagemComDireitoBot(ctx: ContextoPartida, disponivel: number, c
       if (!compra || compra.custo > disponivel) continue;
     }
     for (const modo of modos) {
-      const resultado = valor(modo.faces, ajuste) - modo.custo - (compra ? compra.custo + guardar : guardar);
+      const estimativa = valor(modo.faces, ajuste) - modo.custo - guardar - (compra?.custo ?? 0);
+      const resultado = compra && disponiveis.length ? Math.max(estimativa,
+        valor(modo.faces, sinais([...disponiveis, produto])) - modo.custo - guardar - compra.custo - custoDeGuardar(disponiveis[0]))
+        : estimativa;
       if (resultado <= melhor) continue;
       melhor = resultado;
       escolha = compra?.acao ?? { tipo: "DADO_AJUSTADO", produto, dadoAlugado: modo.indice };
@@ -163,14 +207,23 @@ export function rolagemComDireitoBot(ctx: ContextoPartida, disponivel: number, c
   return escolha;
 }
 
-export function usarAjusteBot(ctx: ContextoPartida, disponivel: number) {
+export function decisaoDeAjusteBot(ctx: ContextoPartida, disponivel: number) {
   const { jogo } = ctx;
   const carteira = ctx.jogador.partida!;
-  const { dados, ajusteMovimento } = jogo.turno!;
+  const { dados, ajusteMovimento, ajustesDeclarados } = jogo.turno!;
   const { continuar } = avaliarLancamento(ctx, disponivel);
   const soma = dados![0] + dados![1];
   const valor = (n: number) => continuar(carteira.posicao, carteira.posicaoAnterior, n);
-  return valor(soma + (ajusteMovimento === "MAIS_UM" ? 1 : -1)) > valor(soma);
+  let melhor = valor(soma);
+  let ajuste: DireitoMovimento | undefined;
+  for (const candidato of ajustesDeclarados ?? (ajusteMovimento ? [ajusteMovimento] : [])) {
+    const ganho = valor(soma + (candidato === "MAIS_UM" ? 1 : -1));
+    if (ganho > melhor) {
+      melhor = ganho;
+      ajuste = candidato;
+    }
+  }
+  return { tipo: "DECIDIR_AJUSTE", usar: ajuste !== undefined, ajuste } as const;
 }
 
 export function viagemPorValorEsperado(ctx: ContextoPartida, disponivel: number, apenasDados = false): AcaoPartida | undefined {
@@ -191,8 +244,18 @@ export function viagemPorValorEsperado(ctx: ContextoPartida, disponivel: number,
   const { mercado, rolar, perdas } = avaliarLancamento(ctx, disponivel, apenasDados);
   const indiceAlugado = carteira.dadosAlugados?.length ? selecionarDadosBot(ctx, disponivel) : undefined;
   const faces = indiceAlugado !== undefined && indiceAlugado >= 0 ? carteira.dadosAlugados![indiceAlugado] : carteira.dado;
-  const atual = rolar(origem, partida.posicaoAnterior, faces);
-  const margem = saldoInicialDaPartida(jogo.configuracao) * (apenasDados ? .06 : .015);
+  const inicial = saldoInicialDaPartida(jogo.configuracao);
+  const direitos = jogo.configuracao?.direitosMovimento && !turno.ajusteMovimento
+    ? (Object.keys(direitosMovimento) as DireitoMovimento[]).filter(p => (carteira.direitosMovimento?.[p] ?? 0) > 0) : [];
+  const sinal = (produto: DireitoMovimento) => produto === "MAIS_UM" ? 1 : -1;
+  const consumo = (produto: DireitoMovimento) => Math.max(inicial * .001,
+    corrigir(tarifaDireitoMovimento(produto, jogo.configuracao), mercado) * .4);
+  const valorDoPar = (n: number) => Math.max(rolar(origem, partida.posicaoAnterior, n),
+    ...direitos.map(p => rolar(origem, partida.posicaoAnterior, n, sinal(p)) - consumo(p)),
+    ...(direitos.length === 2 ? [rolar(origem, partida.posicaoAnterior, n, direitos.map(sinal)) -
+      direitos.reduce((s, p) => s + consumo(p), 0)] : []));
+  const atual = valorDoPar(faces);
+  const margem = inicial * (apenasDados ? .005 : .015);
   const expectativas = new Map([[faces, atual]]);
   const semBonus = new Map<number, number>();
   function pessimista(n: number) {
@@ -202,10 +265,11 @@ export function viagemPorValorEsperado(ctx: ContextoPartida, disponivel: number,
   let escolha: AcaoPartida | undefined;
   let melhorSaldo = atual + margem;
   function comparar(n: number, custo: number, acao: AcaoPartida) {
-    if (custo > disponivel || n === faces || custo > saldoInicialDaPartida(jogo.configuracao) * .04) return;
-    if (!expectativas.has(n)) expectativas.set(n, rolar(origem, partida.posicaoAnterior, n));
+    if (custo > disponivel || n === faces) return;
+    if (!expectativas.has(n)) expectativas.set(n, valorDoPar(n));
     const saldo = expectativas.get(n)! - custo;
-    if (saldo > melhorSaldo && (!apenasDados || pessimista(n) - custo > pessimista(faces))) {
+    // O bônus pode pagar o aluguel. O cenário sem bônus limita apenas a piora das perdas.
+    if (saldo > melhorSaldo && (!apenasDados || pessimista(n) >= pessimista(faces) - inicial * .02)) {
       escolha = acao;
       melhorSaldo = saldo;
     }
@@ -235,7 +299,7 @@ export function viagemPorValorEsperado(ctx: ContextoPartida, disponivel: number,
   if (passageiros) {
     const custo = cotacaoPassagemNoBalcao(ctx, local, 1, mercado).totalCentavos;
     if (custo > disponivel) return;
-    let melhor = atual + margem;
+    let melhor = rolar(origem, partida.posicaoAnterior, faces) + margem;
     let destino: number | undefined;
     for (const [posicao, titulo] of jogo.titulos.entries()) {
       if (posicao === origem || subtipo(titulo) !== "AVIACAO") continue;

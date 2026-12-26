@@ -26,7 +26,9 @@ export const precosMercado = {
 
 export interface RegrasMercado {
   prioridade: keyof typeof prioridadesMercado;
-  preco: keyof typeof precosMercado;
+  /** Campo legado de configurações e votações salvas. */
+  preco?: keyof typeof precosMercado;
+  cruzamento?: "MESMO_PRECO" | "DESATIVADO";
 }
 
 export const regrasMercadoPadrao: RegrasMercado = { prioridade: "PRECO", preco: "ANTIGA" };
@@ -306,6 +308,7 @@ export interface OfertaMercado {
   /** Preço por unidade em centavos, com frações de centavo. */
   precoCentavos: number;
   quantidade: number;
+  contrapropostaDeId?: number;
   tituloId?: number;
   companhiaId?: number;
   nivelCasa?: NivelCasa;
@@ -426,9 +429,9 @@ export type NovaAcao =
   | { tipo: "DIRECAO"; caminho: number[] }
   | { tipo: "ORDEM"; oferta: OfertaMercado }
   | { tipo: "ACOMPANHAR_REFERENCIA"; ordemId: number; acompanhar: boolean }
-  | { tipo: "CANCELAR_ORDEM"; ordemId: number }
+  | { tipo: "CANCELAR_ORDEM"; ordemId: number; motivoBot?: string }
   | { tipo: "ACEITAR_TROCA"; ordemId: number }
-  | { tipo: "NEGOCIAR"; ordemId: number; quantidade?: number; tituloId?: number; jurosEmprestimoPercentual?: number }
+  | { tipo: "NEGOCIAR"; ordemId: number; quantidade?: number; tituloId?: number; jurosEmprestimoPercentual?: number; precoUnitarioConfirmado?: number }
   | { tipo: "VOTO"; assunto: "LIQUIDAR" | "MULTA"; multiplicador?: number }
   | { tipo: "VOTO"; assunto: "REGRA"; regra: MudancaRegra }
   | { tipo: "VOTAR"; votoId: number; aFavor: boolean }

@@ -64,7 +64,7 @@ export function ProporRegra({ config, titulos, bases, indice, caixaSocial, trava
   const formulaLegada = ['percentualCasa', 'percentualDefesa', 'precoAtaquePorNivelCentavos'].includes(opcao) && atualNumero === undefined
   const impostosMudaram = opcao === 'IMPOSTOS' && diferencasImpostos(config.impostos, impostos).length > 0
   const mercadoAtual = config.mercado ?? regrasMercadoPadrao
-  const mercadoMudou = mercado && (mercado.prioridade !== mercadoAtual.prioridade || mercado.preco !== mercadoAtual.preco)
+  const mercadoMudou = mercado && (mercado.cruzamento ?? 'MESMO_PRECO') !== (mercadoAtual.cruzamento ?? 'MESMO_PRECO')
   const pausaMudou = (!pausa || pausa.inicio !== pausa.fim) &&
     (pausa?.inicio !== config.pausaTurno?.inicio || pausa?.fim !== config.pausaTurno?.fim)
   const podeEnviar = opcao === 'PAUSA_TURNO' ? pausaMudou : opcao === 'IMPOSTOS' ? impostosMudaram : opcao === 'MERCADO' ? mercadoMudou : !!valor

@@ -246,13 +246,13 @@ export function descrever(ctx: ContextoPartida, lista: readonly Opcao[], vizinho
 }
 
 export function opcoesHibridas(ctx: ContextoPartida, lista: Opcao[],
-  { rotaEconomica, opcoesEmLote, variasOpcoes, reservado = 0, reserva = .15, horizonte }: { rotaEconomica: boolean; opcoesEmLote: boolean; variasOpcoes: boolean; reservado?: number; reserva?: number; horizonte?: number }): Opcao[] {
+  { rotaEconomica, opcoesEmLote, variasOpcoes, reservado = 0, reserva = .15, horizonte, lotes = [1, 2, 3, 5] }: { rotaEconomica: boolean; opcoesEmLote: boolean; variasOpcoes: boolean; reservado?: number; reserva?: number; horizonte?: number; lotes?: readonly number[] }): Opcao[] {
   const { jogo } = ctx;
   const caixa = Math.max(0, orcamentoDeInvestimento(ctx, economia(jogo), reserva * saldoInicialDaPartida(jogo.configuracao)) - reservado);
   if (rotaEconomica && jogo.turno?.fase === "CAMINHO") return [{ acao: rotaPorValorEsperado(ctx, caixa) }];
   if (!lista.some(({ acao }) => acao.tipo === "CONSTRUIR")) return lista;
 
-  const escolhas = avaliarObras(ctx, economia(jogo), caixa, opcoesEmLote ? { lotes: [1, 2, 3, 5], horizonte } : undefined)
+  const escolhas = avaliarObras(ctx, economia(jogo), caixa, opcoesEmLote ? { lotes, horizonte } : undefined)
     .slice(0, variasOpcoes ? 3 : 1);
   if (!opcoesEmLote && !variasOpcoes) {
     const obra = escolhas[0]?.acao;

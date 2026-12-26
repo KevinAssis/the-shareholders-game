@@ -52,7 +52,7 @@ export function executarAvancado(ctx: ContextoPartida, acao: AcaoPartida): void 
     case "ACOMPANHAR_REFERENCIA": return acompanharReferenciaDaOrdem(ctx, acao.ordemId, acao.acompanhar);
     case "CANCELAR_ORDEM": return cancelarOrdem(ctx, acao.ordemId);
     case "ACEITAR_TROCA": return aceitarTroca(ctx, acao.ordemId);
-    case "NEGOCIAR": return negociar(ctx, acao.ordemId, acao.quantidade, acao.tituloId, acao.jurosEmprestimoPercentual);
+    case "NEGOCIAR": return negociar(ctx, acao.ordemId, acao.quantidade, acao.tituloId, acao.jurosEmprestimoPercentual, acao.precoUnitarioConfirmado);
     case "VOTO": return acao.assunto === "REGRA" ? proporVoto(ctx, "REGRA", undefined, acao.regra)
       : proporVoto(ctx, acao.assunto, acao.multiplicador);
     case "VOTAR": return votar(ctx, acao.votoId, acao.aFavor);

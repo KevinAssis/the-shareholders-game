@@ -520,15 +520,6 @@ function executar(ctx: ContextoPartida, compra: Ordem, venda: Ordem, quantidade:
 
 type OrdemCotada = { ordem: Ordem; preco: number };
 
-function precoDoCruzamento(compra: OrdemCotada, venda: OrdemCotada, regra: RegrasMercado["preco"]): number {
-  switch (regra) {
-    case "MENOR": return venda.preco;
-    case "MAIOR": return compra.preco;
-    case "MEDIA": return (compra.preco + venda.preco) / 2;
-    case "ANTIGA": return compra.ordem.id < venda.ordem.id ? compra.preco : venda.preco;
-  }
-}
-
 function quantidadeNegociavel(ctx: ContextoPartida, compra: Ordem, venda: Ordem, preco: number,
   opcoes: OpcoesExecucao): number {
   const testar = (quantidade: number) => {
@@ -570,13 +561,11 @@ function cruzarMercado(ctx: ContextoPartida, grupo: Record<Ordem["lado"], Ordem[
   const vendas = cotar("VENDA");
   for (const compra of compras) {
     for (const venda of vendas) {
-      if (desvioPrecoMercado(compra.preco, venda.preco) < 0) {
-        if (regras.prioridade === "PRECO") break;
-        continue;
-      }
-      if (!combina(ctx.jogo, compra.ordem, venda.ordem)) continue;
-      const preco = precoDoCruzamento(compra, venda, regras.preco);
-      const opcoes = { mercado, titulos, limites: { minimo: venda.preco, maximo: compra.preco } };
+      if (compra.preco < venda.preco && regras.prioridade === "PRECO") break;
+      if (compra.preco !== venda.preco || !combina(ctx.jogo, compra.ordem, venda.ordem) ||
+        (compra.ordem.produto === "EMPRESTIMO" && compra.ordem.jurosEmprestimoPercentual !== venda.ordem.jurosEmprestimoPercentual)) continue;
+      const preco = compra.preco;
+      const opcoes = { mercado, titulos, limites: { minimo: preco, maximo: preco } };
       const quantidade = quantidadeNegociavel(ctx, compra.ordem, venda.ordem, preco, opcoes);
       if (!quantidade) continue;
       executar(ctx, compra.ordem, venda.ordem, quantidade, preco, opcoes);
@@ -591,9 +580,10 @@ function cruzarMercado(ctx: ContextoPartida, grupo: Record<Ordem["lado"], Ordem[
 
 export function cruzarOrdensPendentes(ctx: ContextoPartida): void {
   const regras = ctx.jogo.configuracao?.mercado ?? regrasMercadoPadrao;
+  if (regras.cruzamento === "DESATIVADO") return;
   const grupos = new Map<string, Record<Ordem["lado"], Ordem[]>>();
   for (const ordem of ctx.jogo.ordens ?? []) {
-    if (ordem.troca || ordem.quantidade <= 0) continue;
+    if (ordem.troca || ordem.contrapropostaDeId !== undefined || ordem.quantidade <= 0) continue;
     const chave = ordem.produto === "COTA" || ordem.produto === "PROPRIEDADE" ? `${ordem.produto}:${ordem.tituloId}` : ordem.produto;
     const grupo = grupos.get(chave) ?? { COMPRA: [], VENDA: [] };
     grupo[ordem.lado].push(ordem);
@@ -614,12 +604,20 @@ export function cruzarOrdensPendentes(ctx: ContextoPartida): void {
 
 export function publicarOrdem(ctx: ContextoPartida, oferta: OfertaMercado): void {
   const nivelCasa = validarOferta(ctx, oferta);
+  if (oferta.contrapropostaDeId !== undefined) {
+    const original = ctx.jogo.ordens?.find(o => o.id === oferta.contrapropostaDeId);
+    exigir(original && !original.troca && !oferta.troca && original.autorId !== ctx.jogador.id &&
+      ordemVisivel(original, ctx.jogador.id) && oferta.destinatarios?.length === 1 && oferta.destinatarios[0] === original.autorId &&
+      oferta.produto === original.produto && oferta.lado !== original.lado &&
+      (original.tituloId === undefined || oferta.tituloId === original.tituloId), "a ordem original mudou ou a contraproposta é incompatível");
+  }
   const mercado = economia(comJurosPendentes(ctx.jogo, ctx.agora));
   const referencia = referenciaOrdem(ctx.jogo, oferta, mercado);
   const proporcaoReferencia = referencia && referencia > 0 ? precoFixo(ctx.jogo, oferta, mercado) / referencia : undefined;
   exigir(!oferta.acompanharReferencia || proporcaoReferencia !== undefined, "esta ordem precisa de um preço de referência positivo");
   const ordem: Ordem = {
     id: proximoRegistro(ctx.jogo), autorId: ctx.jogador.id, produto: oferta.produto, lado: oferta.lado,
+    contrapropostaDeId: oferta.contrapropostaDeId,
     troca: oferta.troca && { tituloId: oferta.troca.tituloId, quantidade: oferta.troca.quantidade,
       produto: oferta.troca.produto, manterCotas: oferta.troca.manterCotas },
     cotasTransferidas: oferta.troca?.manterCotas
@@ -724,7 +722,7 @@ export function podeNegociar(ctx: ContextoPartida, ordem: Ordem, propriedades: T
   return precisaAlvo ? propriedades.some(testar) : testar();
 }
 
-export function negociar(ctx: ContextoPartida, ordemId: number, quantidade = 1, tituloId?: number, jurosEmprestimoPercentual?: number): void {
+export function negociar(ctx: ContextoPartida, ordemId: number, quantidade = 1, tituloId?: number, jurosEmprestimoPercentual?: number, precoUnitarioConfirmado?: number): void {
   const ordem = ctx.jogo.ordens?.find((item) => item.id === ordemId);
   exigir(ordem && ordem.autorId !== ctx.jogador.id && destinatario(ordem, ctx.jogador.id), "ordem indisponível");
   exigir(!ordem.troca, "aceite a proposta de troca integralmente");
@@ -737,7 +735,13 @@ export function negociar(ctx: ContextoPartida, ordemId: number, quantidade = 1, 
   }
   const alvo = ordem.tituloId === undefined && tituloId !== undefined ? tituloPorId(ctx.jogo, tituloId) : undefined;
   const mercado = economia(comJurosPendentes(ctx.jogo, ctx.agora));
-  executar(ctx, compra, venda, quantidade, precoOrdem(ctx.jogo, ordem, mercado), { alvo, mercado, ordemPublicada: ordem });
+  const preco = precoOrdem(ctx.jogo, ordem, mercado);
+  if (precoUnitarioConfirmado !== undefined) {
+    const companhia = ordem.produto === "VOO" ? ctx.jogo.titulos.find(t => t.id === venda.companhiaId) : undefined;
+    const efetivo = tarifaObrigatoriaDoVoo(ctx.jogo, compra, companhia, mercado) ?? preco;
+    exigir(efetivo === precoUnitarioConfirmado, "a cotação mudou; confira o novo preço antes de negociar");
+  }
+  executar(ctx, compra, venda, quantidade, preco, { alvo, mercado, ordemPublicada: ordem });
   execucoesMercado.publish(ordem.produto);
   ordem.quantidade -= quantidade;
   removerPreenchidas(ctx.jogo);

@@ -1,4 +1,4 @@
-import { cenariosDeCaixa, custoDoFinanciamento, orcamentoDeInvestimento, quitacoesDoBot, liquidando as emLiquidacao } from "./adaptacaoBot.ts";
+import { disputaComLiderAlavancado, cenariosDeCaixa, custoDoFinanciamento, orcamentoDeInvestimento, quitacoesDoBot, liquidando as emLiquidacao } from "./adaptacaoBot.ts";
 import { limiteValorCentavos, saldoInicialDaPartida, type AcaoPartida, type Economia } from "@core";
 import { saldoDisponivel } from "../partida/carteira.ts";
 import { geografico, type ContextoPartida } from "../partida/estado.ts";
@@ -40,7 +40,9 @@ export function perfilAtual(ctx: ContextoPartida, base: PerfilBot, mercado: Econ
   const peso = anteriores.reduce((s, _, i) => s + i + 1, 0);
   const esperado = anteriores.reduce((s, l, i) => s + Math.min(2, l.proporcao) * (i + 1), 0);
   const lance = Math.min(p.tetoLance, (base.lance * 2 + esperado) / (2 + peso) + .015);
-  return { ...base, pesos: p, reserva, lance, retorno: { ...base.retorno, horizonte, multiplicadorCusto: p.custoObra } };
+  const disputar = disputaComLiderAlavancado(ctx, mercado);
+  return { ...base, pesos: p, reserva, lance, retorno: { ...base.retorno, horizonte: disputar ? horizonte + 3 : horizonte,
+    multiplicadorCusto: p.custoObra, ...(disputar && { lotes: [...new Set([...(base.retorno?.lotes ?? [1]), 8, 12, 20])] }) } };
 }
 
 export function liderRival(ctx: ContextoPartida) {

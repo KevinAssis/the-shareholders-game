@@ -1,10 +1,10 @@
 import { PreviaConstrucao } from "./PreviaConstrucao.tsx"
 import { TrocasCotas } from "./TrocasCotas.tsx"
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { categoriasPassagem, configuracaoPadrao, contagemCasas, cotacaoPorReferencia, desvioPrecoMercado, ehDireitoMovimento, quemOpera, tarifaDireitoMovimento,
   limiteValorCentavos, niveisCasas, precoPassagem, precoPassagemMercado, precoReferenciaMercado, precoServicoCompanhia,
   tarifaPadraoAeroporto, tarifaReferenciaConstrucao,
-  periodosJuros, precosMercado, prioridadesMercado, regrasMercadoPadrao, valorLoteMercado,
+  periodosJuros, valorLoteMercado,
   type AcaoPartida, type EstadoPartida, type ModalidadeSeguro, type NivelCasa, type Ordem, type Produto, type TituloBase } from '@core'
 import { centavos, centavosUnitarios, nomeCasa, precoParaCampo, useFormatosNumericos } from './formatos.ts'
 import { BalcoesDisponiveis } from './BalcoesDisponiveis.tsx'
@@ -62,10 +62,12 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
   const [categoriaEscolhida, setCategoria] = useState<1 | 2 | 3>(1)
   const [nivelCasa, setNivelCasa] = useState<NivelCasa>(1)
   const [escolhida, setEscolhida] = useState<number | null>(null)
+  const [cotacaoVista, setCotacaoVista] = useState<number>()
+  const [contra, setContra] = useState<Ordem>()
+  const formulario = useRef<HTMLFormElement>(null)
   const [lote, setLote] = useState(1)
   const [alvo, setAlvo] = useState('')
   const ordens = estado.ordens?.filter(o => !o.troca)
-  const regras = estado.configuracao?.mercado ?? regrasMercadoPadrao
   const periodoJuros = periodosJuros[estado.economia?.periodicidadeJuros ?? estado.configuracao?.periodicidadeJuros ?? 'RODADA'].toLowerCase()
   const titulos = estado.titulos ?? []
   const aeroportos = titulos.filter((titulo) => {
@@ -140,42 +142,76 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
   const escolhaValida = (!precisaImovel || tituloOpcoes.some(({ id }) => id === Number(titulo))) &&
     (!fornecedor || (empresa ? !!selecionada : lado === 'COMPRA'))
 
-  function enviar(event: FormEvent) {
+  function abrirContraproposta(ordem: Ordem) {
+    const ladoOposto = ordem.lado === 'COMPRA' ? 'VENDA' : 'COMPRA'
+    setContra(ordem)
+    setProduto(ordem.produto)
+    setLadoCotas(ladoOposto)
+    setLadoOutros(ladoOposto)
+    setTitulo(ordem.tituloId === undefined ? '' : String(ordem.tituloId))
+    setEmpresa(ordem.companhiaId === undefined ? '' : String(ordem.companhiaId))
+    setQuantidade(ordem.quantidade)
+    setPrecoManual(precoParaCampo(ordem.precoCentavos))
+    setAcompanharReferencia(false)
+    setAdicional(ordem.adicional === undefined ? '' : precoParaCampo(ordem.adicional))
+    setJurosEmprestimo(ordem.jurosEmprestimoPercentual === undefined ? '' : String(ordem.jurosEmprestimoPercentual))
+    setModalidadeSeguro(ordem.modalidadeSeguro ?? 'LIMITE')
+    setCategoria(ordem.categoriaVoo ?? 1)
+    setNivelCasa(ordem.nivelCasa ?? 1)
+    setDestinatarios([ordem.autorId])
+    setEscolhida(null)
+    formulario.current?.scrollIntoView({ block: 'start' })
+    formulario.current?.querySelector<HTMLInputElement>('input[name="preco-ordem"]')?.focus()
+  }
+
+  function sairDaContraproposta() {
+    setContra(undefined)
+    setDestinatarios([])
+  }
+
+  async function enviar(event: FormEvent) {
     event.preventDefault()
     if (!precoValido || !escolhaValida) return
-    void executar({ tipo: 'ORDEM', oferta: {
+    const publicada = await executar({ tipo: 'ORDEM', oferta: {
       produto, lado, quantidade: loteUnitario ? 1 : quantidade, precoCentavos: precoUnitario,
-      tituloId: precisaImovel ? Number(titulo) : undefined, companhiaId: fornecedor && empresa ? Number(empresa) : undefined,
+      tituloId: contra?.tituloId ?? (precisaImovel ? Number(titulo) : undefined), companhiaId: fornecedor && empresa ? Number(empresa) : undefined,
       adicional: produto === 'SEGURO' || emprestimo ? centavos(adicional) : undefined,
       modalidadeSeguro: produto === 'SEGURO' ? modalidadeSeguro : undefined,
       jurosEmprestimoPercentual: emprestimo ? Number(jurosEmprestimo) : undefined,
       categoriaVoo: produto === 'VOO' ? categoria : undefined, destinatarios,
       nivelCasa: comNivel && lado === 'COMPRA' ? nivelCasa : undefined,
-      acompanharReferencia: podeAcompanhar && acompanharReferencia,
+      acompanharReferencia: !contra && podeAcompanhar && acompanharReferencia, contrapropostaDeId: contra?.id,
     } })
+    if (publicada && contra) sairDaContraproposta()
   }
 
   return <section className="painel mercado">
     <h2>Mercado</h2>
     <TrocasCotas estado={estado} catalogo={catalogo} travado={travado} executar={executar} />
     <details><summary>Negociação automática</summary>
-      <p>Ordens compatíveis são negociadas automaticamente quando os bens ou serviços estão disponíveis. Compras e impostos entram como dívidas, e o credor de um empréstimo precisa ter caixa para liberar o principal. O restante fica em aberto.</p>
-      <p>Prioridade · {prioridadesMercado[regras.prioridade]}<br />Preço-base · {precosMercado[regras.preco]}</p>
+      <p>{estado.configuracao?.mercado?.cruzamento === 'DESATIVADO'
+        ? 'O cruzamento automático está desativado nesta partida.'
+        : 'Ordens compatíveis só cruzam automaticamente quando têm o mesmo preço vigente.'} Para propor outro preço, envie uma contraproposta privada.</p>
     </details>
     <details onToggle={(e) => { if (e.currentTarget.open) abrirBalcoes(true) }}><summary>Comprar no balcão</summary>
       {balcoesAbertos && <BalcoesDisponiveis estado={estado} catalogo={catalogo} travado={travado} executar={executar} />}
     </details>
-    <form onSubmit={enviar}>
+    <form ref={formulario} onSubmit={e => void enviar(e)}>
+      {contra && <div className="registro">
+        <strong>Contraproposta para {nome(contra.autorId)}</strong>
+        <p>A outra pessoa precisa aceitar. A ordem original continua em aberto.</p>
+        <button type="button" onClick={sairDaContraproposta}>Voltar à ordem comum</button>
+      </div>}
       <div className="campos">
-        <label>Produto<select value={produto} onChange={(e) => {
+        <label>Produto<select disabled={!!contra} value={produto} onChange={(e) => {
           setProduto(e.target.value as Produto); setTitulo(''); setEmpresa(''); setPrecoManual(undefined); setAcompanharReferencia(false); setJurosEmprestimo('')
         }}>{Object.entries(produtos).filter(([chave]) => estado.configuracao?.direitosMovimento || !ehDireitoMovimento(chave)).map(([chave, rotulo]) => <option key={chave} value={chave}>{rotulo}</option>)}</select></label>
-        <label>Ordem<select value={lado} onChange={(e) => {
+        <label>Ordem<select disabled={!!contra} value={lado} onChange={(e) => {
           const setLado = negocioDoTitulo ? setLadoCotas : setLadoOutros
           setLado(e.target.value as typeof lado); setTitulo(''); setEmpresa(''); setAcompanharReferencia(false)
         }}><option value="COMPRA">Compra</option><option value="VENDA">Venda</option></select></label>
         <label>{emprestimo ? 'Tarifa única por empréstimo em R$' :
-          produto === 'SEGURO' ? 'Prêmio por apólice em R$' : 'Preço-base unitário em R$'}<input required inputMode="decimal"
+          produto === 'SEGURO' ? 'Prêmio por apólice em R$' : 'Preço-base unitário em R$'}<input name="preco-ordem" required inputMode="decimal"
           value={preco} onChange={(e) => setPrecoManual(e.target.value)} />
           {sugestaoPreco && precoManual === undefined && <small>Sugestão de preço</small>}
           {!!preco.trim() && !precoValido && <small>Informe um preço válido com até 10 casas decimais.</small>}
@@ -189,7 +225,7 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
         setNivelCasa(Number(event.target.value) as NivelCasa); setEmpresa(''); if (produto === 'DEMOLICAO') setTitulo('')
       }}>{niveisCasas.map((nivel) => <option key={nivel} value={nivel}>N{nivel}</option>)}</select></label>}
       {precisaImovel && <SelecionarTitulo rotulo="Título da ordem" catalogo={catalogo} opcoes={tituloOpcoes}
-        selecionado={Number(titulo)} escolher={(item) => setTitulo(String(item.id))} travado={travado} />}
+        selecionado={Number(titulo)} escolher={(item) => setTitulo(String(item.id))} travado={travado || contra?.tituloId !== undefined} />}
       {fornecedor && <SelecionarTitulo rotulo="Companhia fornecedora" catalogo={catalogo} opcoes={empresas}
         selecionado={Number(empresa)} escolher={(item) => setEmpresa(String(item.id))} travado={travado}
         vazio={lado === 'VENDA' ? 'Selecione sua companhia' : 'Qualquer fornecedor'}
@@ -235,19 +271,19 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
         {tarifaBase !== undefined && <small>Referência da categoria · {dinheiro(precoPassagem(
           Math.round(tarifaBase * indice), categoria, estado.configuracao?.taxaVoo))} por passagem, antes do imposto.</small>}
       </>}
-      {podeAcompanhar && <label className="check"><input type="checkbox" checked={acompanharReferencia}
+      {!contra && podeAcompanhar && <label className="check"><input type="checkbox" checked={acompanharReferencia}
         onChange={(e) => setAcompanharReferencia(e.target.checked)} />
         Reajustar preço automaticamente na proporção da referência
       </label>}
-      <fieldset><legend>Destinatários da ordem</legend>
+      {!contra && <fieldset><legend>Destinatários da ordem</legend>
         <p>Sem seleção, a ordem é pública.</p>
         {estado.jogadores.filter((p) => p.id !== jogadorId).map((p) => <label className="check" key={p.id}>
           <input type="checkbox" checked={destinatarios.includes(p.id)} onChange={(e) => setDestinatarios(e.target.checked
             ? [...destinatarios, p.id] : destinatarios.filter((id) => id !== p.id))} />{p.nome}
         </label>)}
-      </fieldset>
+      </fieldset>}
       <button className="primario" disabled={travado || !escolhaValida || !precoValido || (emprestimo && (!jurosEmprestimo || !centavos(adicional))) ||
-        (produto === 'VOO' && !aeroportos.length)}>Publicar ordem</button>
+        (produto === 'VOO' && !aeroportos.length)}>{contra ? 'Enviar contraproposta' : 'Publicar ordem'}</button>
     </form>
     <h3>Ordens disponíveis</h3>
     {!ordens?.length && <p>Nenhuma ordem disponível.</p>}
@@ -258,6 +294,7 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
       const comparacao = compararOrdem(ordem, jogadorId, margem, numeroDePainel)
       const anunciado = ordem.precoAtualCentavos ?? ordem.precoCentavos
       const negociado = ordem.precoNoBalcaoCentavos ?? anunciado
+      const cotacaoMudou = cotacaoVista !== negociado
       const ordemEmprestimo = ordem.produto === 'EMPRESTIMO'
       const jurosMaximos = ordemEmprestimo && ordem.lado === 'COMPRA' ? ordem.jurosEmprestimoPercentual : undefined
       const exigeAlvo = ordem.lado === 'VENDA' && ['CASA', 'DEMOLICAO', 'DEFESA'].includes(ordem.produto) && !ordem.tituloId
@@ -267,7 +304,7 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
       const imovelDaOrdem = escolhida === ordem.id && ordem.produto === 'CASA' && ordem.lado === 'VENDA' &&
         titulos.find(({ id }) => id === (ordem.tituloId ?? Number(alvo)))
       return <article className="registro ordem-mercado" data-comparacao={comparacao.cor} key={ordem.id}>
-        <strong>{ordem.lado === 'COMPRA' ? 'Compra' : 'Venda'} · {produtos[ordem.produto]} · {nome(ordem.autorId)}</strong>
+        <strong>{ordem.contrapropostaDeId !== undefined && 'Contraproposta · '}{ordem.lado === 'COMPRA' ? 'Compra' : 'Venda'} · {produtos[ordem.produto]} · {nome(ordem.autorId)}</strong>
         <p>{ordem.produto !== 'PROPRIEDADE' && `${numeroDePainel(ordem.quantidade, 0)} × `}{dinheiroUnitario(anunciado)}
           {ordem.produto === 'CASA' && ' de tarifa por casa'}{ordemEmprestimo && ' de tarifa única'}</p>
         {ordem.produto === 'COTA' && <small>Total anunciado do lote · {dinheiro(valorLoteMercado(anunciado, ordem.quantidade))} antes do imposto</small>}
@@ -306,14 +343,17 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
         {ordem.autorId === jogadorId ? <button disabled={travado} onClick={() => void executar({ tipo: 'CANCELAR_ORDEM', ordemId: ordem.id })}>Cancelar</button>
           : ordem.podeNegociar && <button disabled={travado} onClick={() => {
             setEscolhida(ordem.id)
+            setCotacaoVista(negociado)
             setLote(ordem.produto === 'COTA' ? ordem.quantidade : 1)
             setAlvo('')
             setJurosNaNegociacao(jurosMaximos === undefined ? '' : String(jurosMaximos))
           }}>Negociar</button>}
+        {ordem.autorId !== jogadorId && <button type="button" disabled={travado}
+          onClick={() => abrirContraproposta(ordem)}>Contrapropor</button>}
         {escolhida === ordem.id && <form onSubmit={async (e) => {
           e.preventDefault()
-          if (!alvoValido) return
-          if (await executar({ tipo: 'NEGOCIAR', ordemId: ordem.id, quantidade: lote, tituloId: alvo ? Number(alvo) : undefined,
+          if (!alvoValido || cotacaoMudou) return
+          if (await executar({ tipo: 'NEGOCIAR', ordemId: ordem.id, precoUnitarioConfirmado: cotacaoVista, quantidade: lote, tituloId: alvo ? Number(alvo) : undefined,
             jurosEmprestimoPercentual: jurosMaximos === undefined ? undefined : Number(jurosNaNegociacao) })) setEscolhida(null)
         }}>
           {ordem.produto === 'PROPRIEDADE' ? <p>Transferência de controle · {dinheiro(valorLoteMercado(negociado, 1))} antes do imposto</p> :
@@ -332,7 +372,12 @@ export function Mercado({ estado, bases, jogadorId, travado, executar, margem = 
           {imovelDaOrdem && ordem.nivelCasa && <PreviaConstrucao {...{ estado, jogadorId }} titulo={imovelDaOrdem}
             quantidade={lote} nivel={ordem.nivelCasa} custo={valorLoteMercado(precoServicoCompanhia(
               'CASA', negociado, indice, ordem.nivelCasa, imovelDaOrdem.valorCentavos, false, estado.configuracao).precoUnitario, lote)} />}
-          <button disabled={travado || !alvoValido}>Confirmar negociação</button>
+          {cotacaoMudou ? <button key="rever" type="button" disabled={travado} onClick={e => {
+            e.preventDefault()
+            setCotacaoVista(negociado)
+          }}>
+            Rever cotação atualizada
+          </button> : <button key="confirmar" type="submit" disabled={travado || !alvoValido}>Confirmar negociação</button>}
         </form>}
       </article>
     })}

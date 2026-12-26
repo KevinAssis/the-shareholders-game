@@ -1,5 +1,5 @@
 import { horarioDaPausa } from './CamposPausaTurno.tsx'
-import { periodosJuros, precosMercado, prioridadesMercado, regrasDeTitulo, regrasMercadoPadrao, regrasNumericas, regrasBooleanas, modosNiveisAtaque,
+import { periodosJuros, regrasDeTitulo, regrasMercadoPadrao, regrasNumericas, regrasBooleanas, modosNiveisAtaque,
   type ImpostosConfigurados, type MudancaRegra } from '@core'
 import { useFormatosNumericos } from './formatos.ts'
 import { diferencasImpostos } from './diferencasImpostos.ts'
@@ -29,10 +29,10 @@ export function ResumoVotoRegra({ regra, antes, nomeTitulo }: {
   }
   if (regra.tipo === 'MERCADO') {
     const anterior = antes?.tipo === 'MERCADO' ? antes.valor : regrasMercadoPadrao
+    const rotulo = (valor: typeof anterior) => valor.cruzamento === 'DESATIVADO' ? 'Desativado' : 'Só a preço igual'
     return <>
-      <strong>Negociação automática no mercado</strong>
-      <p>Prioridade · {prioridadesMercado[anterior.prioridade]} → {prioridadesMercado[regra.valor.prioridade]}</p>
-      <p>Preço-base · {precosMercado[anterior.preco]} → {precosMercado[regra.valor.preco]}</p>
+      <strong>Cruzamento automático no mercado</strong>
+      <p>{rotulo(anterior)} → {rotulo(regra.valor)}</p>
     </>
   }
   let nome: string

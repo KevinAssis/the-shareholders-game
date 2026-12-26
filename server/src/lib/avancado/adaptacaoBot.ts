@@ -4,6 +4,7 @@ import { geografico, subtipo, type ContextoPartida } from "../partida/estado.ts"
 import { saldoDisponivel } from "../partida/carteira.ts";
 import { aluguel, cotas, FRACOES, patrimonioTitulo, taxaImposto } from "./economia.ts";
 import type { PerfilBot } from "./estrategiasBots.ts";
+import { patrimonios } from "./governo.ts";
 import { direcoes } from "./movimento.ts";
 import { ordemVisivel } from "./mercado.ts";
 
@@ -159,6 +160,23 @@ export function cenariosDeCaixa(ctx: ContextoPartida, mercado: Economia, rodadas
   return { perdas, risco: (saldo: number) => perdas.filter(p => p > saldo).length / perdas.length };
 }
 
+export function disputaComLiderAlavancado(ctx: ContextoPartida, mercado: Economia) {
+  const { jogo, jogador, carteira } = ctx;
+  if (!jogo.configuracao?.financiarAcimaDoCaixa || (jogo.turno?.rodada ?? 0) < 4 || liquidando(ctx) ||
+    fatorDeJuros(ctx, mercado, 4) > 1.08) return false;
+  const inicial = saldoInicialDaPartida(jogo.configuracao);
+  const saldoLiquido = carteira.saldoCentavos - carteira.dividas.reduce((s, d) => s + (d.naoReservadoCentavos ?? 0), 0);
+  if (saldoLiquido < inicial * .25) return false;
+  const placar = patrimonios(jogo);
+  const proprio = placar.find(p => p.jogadorId === jogador.id);
+  const lider = placar.reduce((a, b) => a.patrimonioCentavos > b.patrimonioCentavos ? a : b);
+  const rival = jogo.jogadores.find(p => p.id === lider.jogadorId)?.partida;
+  return !!proprio && !!rival && lider.jogadorId !== jogador.id &&
+    lider.patrimonioCentavos - proprio.patrimonioCentavos >= inicial * .5 &&
+    rival.dividas.reduce((s, d) => s + (d.naoReservadoCentavos ?? 0), 0) - rival.saldoCentavos >= inicial * .5 &&
+    jogo.titulos.some(t => t.jogadorId === lider.jogadorId && t.casas > 0 && aluguel(jogo, t, mercado) > carteira.saldoCentavos);
+}
+
 export function ajustarPerfil(ctx: ContextoPartida, base: PerfilBot, mercado: Economia): PerfilBot {
   const { jogo } = ctx;
   const fim = liquidando(ctx);
@@ -171,8 +189,10 @@ export function ajustarPerfil(ctx: ContextoPartida, base: PerfilBot, mercado: Ec
   const disputar = ctx.jogador.bot === "HIBRIDO" && !jogo.titulos.some(t => t.jogadorId === ctx.jogador.id);
   const lance = anteriores.length ? Math.max(1, Math.min(base.lance + (disputar ? .12 : .05),
     media + (disputar ? .025 : .005))) : base.lance;
+  const disputarInvestimento = !!base.retorno && disputaComLiderAlavancado(ctx, mercado);
   return { ...base, reserva, lance, limiteCompra: fim ? Math.min(.98, base.limiteCompra) : base.limiteCompra,
-    retorno: base.retorno || fim ? { ...base.retorno, horizonte } : undefined };
+    retorno: base.retorno || fim ? { ...base.retorno, horizonte: disputarInvestimento ? horizonte + 3 : horizonte,
+      ...(disputarInvestimento && { lotes: [...new Set([...(base.retorno?.lotes ?? [1]), 8, 12, 20])] }) } : undefined };
 }
 
 // Usa só o tabuleiro, ofertas visíveis e negócios do próprio observador.

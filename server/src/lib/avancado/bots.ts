@@ -19,7 +19,7 @@ import { saldoDisponivel } from "../partida/carteira.ts";
 import { acoesDaVisita } from "./visita.ts";
 import { anunciarServico, comprarObra } from "./precosBot.ts";
 import { avaliarObras, obraPorRetorno } from "./retornoBot.ts";
-import { prepararRotaEconomica, rolagemComDireitoBot, rotaPorValorEsperado, selecionarDadosBot, usarAjusteBot, viagemPorValorEsperado } from "./rotaBot.ts";
+import { prepararRotaEconomica, rolagemComDireitoBot, rotaPorValorEsperado, selecionarDadosBot, decisaoDeAjusteBot, viagemPorValorEsperado } from "./rotaBot.ts";
 import { taticasDoBot } from "./taticaBot.ts";
 import { candidatosHibrido, prepararHibrido } from "./hibridoBot.ts";
 import { acaoEconomica } from "./opcoesBot.ts";
@@ -105,7 +105,7 @@ function* acoesDoBot(ctx: ContextoPartida, controlarMulta: boolean, perfilExperi
     return;
   }
   if (turno.fase === "AJUSTE") {
-    yield { acao: { tipo: "DECIDIR_AJUSTE", usar: usarAjusteBot(ctx, disponivel) } };
+    yield { acao: decisaoDeAjusteBot(ctx, disponivel) };
     return;
   }
   if (turno.fase === "CAMINHO") {
@@ -324,7 +324,8 @@ function aplicarCandidatos(atual: JogoRecord, botId: number, acoes: Iterable<Aca
       }
     } else {
       registrar(jogo, acao.tipo, agora);
-      if (observar && (recusadas.length || !["DADO", "DADO_AJUSTADO", "ENCERRAR_TURNO", "DIRECAO", "ROLETA", "DECIDIR_AJUSTE"].includes(acao.tipo)))
+      if (observar && (recusadas.length || (acao.tipo === "DADO"
+        ? (acao.dadoAlugado ?? -1) >= 0 : !["ENCERRAR_TURNO", "DIRECAO", "ROLETA"].includes(acao.tipo))))
         observar({ tipo: "DECISAO_BOT", acao, foraDoTurno: janela !== undefined, etapa, recusadas: recusadas.length ? recusadas : undefined }, jogo);
     }
     return { jogo, acao };
