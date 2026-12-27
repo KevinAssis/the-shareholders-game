@@ -1,6 +1,9 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { Router, type Request } from "express";
 import { autenticarConta, digestSessaoConta } from "../../lib/conta.ts";
+import { basesUsadas } from "../../lib/catalogo.ts";
+import { consultarPartida } from "../../lib/partida/estado.ts";
+import { toPublicJogo } from "../../lib/public.ts";
 import { hashPassword, verifyPassword } from "../../passwords.ts";
 import { salvarConta, saveJogo } from "../../storage.ts";
 import type { ContaRecord, JogadorRecord, JogoRecord } from "../../types.ts";
@@ -59,7 +62,21 @@ export function contaRouter(ctx: RouteContext): Router {
     const sessao = autenticar(req);
     if (!sessao) return void res.sendStatus(401);
     const { id, nome } = sessao.conta;
-    res.json({ id, nome });
+    if (req.query.jogo === undefined) return void res.json({ id, nome });
+    const jogo = ctx.state.jogos.get(Number(req.query.jogo));
+    if (!jogo) return void res.json({ id, nome, abertura: null });
+
+    const jogador = jogo.jogadores.find(item => item.contaId === id);
+    const estado = jogo.ativo && jogador ? consultarPartida(jogo, jogador) : undefined;
+    res.json({ id, nome, abertura: {
+      jogo: toPublicJogo(jogo, !estado?.titulos),
+      participacao: jogador ? sessaoDaPartida(jogador, req.query.avisos === "true") : null,
+      partida: estado && {
+        estado,
+        bases: basesUsadas(jogo.titulos.map(titulo => titulo.tituloBaseId)),
+        titulos: estado.titulos ? undefined : jogo.titulos,
+      },
+    } });
   });
 
   router.delete("/sessao", (req, res) => {

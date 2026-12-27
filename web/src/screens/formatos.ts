@@ -22,9 +22,19 @@ export const faixasIndicador = [
 
 export const dinheiroCompleto = (centavos: number) => moeda.format(centavos / 100)
 
+const decimaisDePainel = new Map<number, Intl.NumberFormat>()
+
 function formatosNumericos(preferencias: PreferenciasNumeros) {
-  const numeroDePainel = (valor: number, casasDecimais = 3) =>
-    abreviarNumero(valor, preferencias) ?? valor.toLocaleString('pt-BR', { maximumFractionDigits: casasDecimais })
+  function numeroDePainel(valor: number, casasDecimais = 3) {
+    const abreviado = abreviarNumero(valor, preferencias)
+    if (abreviado !== undefined) return abreviado
+    let formato = decimaisDePainel.get(casasDecimais)
+    if (!formato) {
+      formato = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: casasDecimais })
+      decimaisDePainel.set(casasDecimais, formato)
+    }
+    return formato.format(valor)
+  }
 
   const dinheiro = (centavos: number) => {
     const abreviado = abreviarNumero(centavos / 100, preferencias)

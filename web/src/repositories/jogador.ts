@@ -1,4 +1,4 @@
-import type { ContaJogador, EspacoPeoesSalvos, PreferenciaPeao, SessaoConta, SessaoJogador } from '@core'
+import type { ContaJogador, EspacoPeoesSalvos, EstadoPartida, Jogo, PreferenciaPeao, SessaoConta, SessaoJogador, Titulo, TituloBase } from '@core'
 import { bancoAndroid } from '../android.ts'
 import { post, request } from './http.ts'
 
@@ -10,8 +10,21 @@ export function autenticar(dados: Credenciais, acao: 'login' | 'cadastro' | 'mig
   return post(path, dados)
 }
 
-export function consultarConta(token: string): Promise<ContaJogador> {
-  return request({ method: 'GET', path: '/conta/sessao', token })
+export interface PartidaInicial {
+  estado: EstadoPartida
+  bases: TituloBase[]
+  titulos?: Titulo[]
+}
+
+export interface AberturaJogo {
+  jogo: Jogo
+  participacao: SessaoPartida | null
+  partida?: PartidaInicial
+}
+
+export function consultarConta(token: string, jogo?: number): Promise<ContaJogador & { abertura?: AberturaJogo | null }> {
+  return request({ method: 'GET', path: '/conta/sessao', token,
+    query: { jogo, avisos: jogo && bancoAndroid?.savePlayer ? true : undefined } })
 }
 
 export function encerrarConta(token: string): Promise<void> {

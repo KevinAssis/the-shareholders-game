@@ -80,6 +80,38 @@ async function criarJogo(nome = "jogo-test"): Promise<number> {
   return Number(await res.json());
 }
 
+it("reabre a partida ativa com o estado privado apenas do jogador vinculado à conta", async () => {
+  const novoJogo = await jsonPost("/jogos?nome=Reabertura", { configuracao: { quantidade: 60 } });
+  expect(novoJogo.status).toBe(200);
+  const id = await novoJogo.json() as number;
+  const ana = await (await jsonPost("/conta", { nome: "Ana da reabertura", senha: "teste123" })).json() as SessaoConta;
+  const bea = await (await jsonPost("/conta", { nome: "Bea da reabertura", senha: "teste123" })).json() as SessaoConta;
+  const jogador = await (await jsonPost(`/conta/partidas/${id}`, {}, ana.token)).json() as SessaoJogador;
+  await cadastrar(id, "Jogador sem conta");
+  const propostas = await (await fetch(`${base}/api/jogos/${id}/propostas`)).json() as OpcoesTabuleiro;
+  expect((await jsonPost(`/jogos/${id}/aprovar-proposta`, { propostaId: propostas.grades![0].id })).ok).toBe(true);
+  expect((await jsonPost(`/jogos/${id}/iniciar`, {})).ok).toBe(true);
+
+  const url = `${base}/api/conta/sessao?jogo=${id}`;
+  const sessao = (token: string) => fetch(url, { headers: { authorization: `Bearer ${token}` } });
+  expect((await fetch(url)).status).toBe(401);
+  const resposta = await sessao(ana.token);
+  expect(resposta.headers.get("cache-control")).toBe("no-store");
+  const dados = await resposta.json();
+  expect(dados).toMatchObject({
+    id: ana.id,
+    abertura: {
+      jogo: { id, ativo: true },
+      participacao: { id: jogador.id, token: expect.any(String) },
+      partida: { estado: { carteira: expect.any(Object), titulos: expect.any(Array) }, bases: expect.any(Array) },
+    },
+  });
+  expect(dados).not.toHaveProperty("abertura.jogo.mapa");
+  const outraConta = await (await sessao(bea.token)).json();
+  expect(outraConta).toHaveProperty("abertura.participacao", null);
+  expect(outraConta).not.toHaveProperty("abertura.partida");
+});
+
 describe("GET /api/hello", () => {
   it("responde 200 em texto/plain", async () => {
     const res = await fetch(`${base}/api/hello`);

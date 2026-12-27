@@ -73,15 +73,31 @@ el("saveAlerts").onclick = () => {
     low: valueIn(input("low"), 0), daily: input("daily").checked, dailyTime: input("dailyTime").value || "19:00" };
   save();
 };
+input("night").checked = Android.nightEnabled();
+input("nightStart").value = Android.nightStart();
+input("nightEnd").value = Android.nightEnd();
+function renderNight() {
+  el("nightHours").hidden = !input("night").checked;
+  el("nightPermission").hidden = !Android.nightEnabled() || Android.canScheduleNight();
+}
+input("night").onchange = renderNight;
+el("saveNight").onclick = () => {
+  if (!Android.saveNight(input("night").checked, input("nightStart").value, input("nightEnd").value)) {
+    return feedback("Informe dois horários válidos e diferentes.");
+  }
+  renderNight();
+  feedback("Configuração salva.");
+};
+el("allowNight").onclick = () => Android.allowNightSchedule();
+
 function renderStatus() {
   el("status").textContent = Android.state();
-  el("start").hidden = Android.running();
-  el("stop").hidden = !Android.running();
+  const enabled = Android.monitorEnabled();
+  el("start").hidden = enabled;
+  el("stop").hidden = !enabled;
+  renderNight();
 }
-el("start").onclick = () => {
-  if (!Android.accountId()) return feedback("Abra o jogo e entre na sua conta primeiro.");
-  if (save()) Android.start();
-};
+el("start").onclick = () => Android.start();
 el("stop").onclick = () => Android.stop();
 el("notifications").onclick = () => Android.notifications();
 el("battery").onclick = () => Android.battery();

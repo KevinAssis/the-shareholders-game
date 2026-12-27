@@ -7,7 +7,6 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -24,23 +23,6 @@ public final class MonitorService extends Service {
     private LocalPage page;
     private PowerManager.WakeLock wake;
     private NotificationManager notifications;
-
-    private static SharedPreferences preferences(Context context) {
-        return context.getSharedPreferences("monitor", MODE_PRIVATE);
-    }
-
-    static boolean enabled(Context context) {
-        return preferences(context).getBoolean("enabled", false);
-    }
-
-    static void start(Context context) {
-        context.startForegroundService(new Intent(context, MonitorService.class).setAction("start"));
-    }
-
-    static void stop(Context context) {
-        preferences(context).edit().putBoolean("enabled", false).apply();
-        context.stopService(new Intent(context, MonitorService.class));
-    }
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -76,18 +58,19 @@ public final class MonitorService extends Service {
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && "stop".equals(intent.getAction())) {
-            preferences(this).edit().putBoolean("enabled", false).apply();
-            stopSelf();
+            MonitorSchedule.setEnabled(this, false);
             return START_NOT_STICKY;
-        }
-        if (intent != null && "start".equals(intent.getAction())) {
-            preferences(this).edit().putBoolean("enabled", true).apply();
         }
         if (page != null) return START_STICKY;
 
         // O Android pode recriar o serviço com um Intent nulo.
         status = "Conectando ao servidor…";
         startForeground(SERVICE_ID, serviceNotification(status));
+        if (!MonitorSchedule.enabled(this) || !MonitorSchedule.hasAccount(this)
+            || MonitorSchedule.pauseEndsAt(this, java.time.ZonedDateTime.now()) != null) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         wake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "The Shareholder’s Game:monitor");
         wake.acquire(); // Liberado em onDestroy quando o monitoramento é encerrado.
         page = new LocalPage(this, new Monitor(), true);

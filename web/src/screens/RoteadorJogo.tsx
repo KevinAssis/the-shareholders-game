@@ -24,7 +24,8 @@ export function RoteadorJogo({ jogo }: { jogo: DadosJogo }) {
   const mao = usePreferencias(({ dados }) => dados.maoDominante)
   const jogador = useJogador((state) => state.idJogo === jogo.id ? state.jogador : null)
   const conta = useConta(state => state.conta)
-  const [consulta, setConsulta] = useState<{ token: string; erro?: string }>()
+  const [inicial] = useState(() => useJogo.getState().inicial)
+  const [consulta, setConsulta] = useState<{ token: string; erro?: string } | undefined>(inicial)
   const [revisao, setRevisao] = useState(0)
   const [erro, setErro] = useState('')
   const [peao, setPeao] = useState<{ token: string; dados: Awaited<ReturnType<typeof consultarPeao>> }>()
@@ -33,7 +34,7 @@ export function RoteadorJogo({ jogo }: { jogo: DadosJogo }) {
   const [copiando, setCopiando] = useState(false)
 
   useEffect(() => {
-    if (!conta) return
+    if (!conta || (revisao === 0 && inicial?.token === conta.token)) return
     let ativo = true
     setConsulta(undefined)
     consultarParticipacao(jogo.id, conta.token).then(sessao => {
@@ -46,7 +47,7 @@ export function RoteadorJogo({ jogo }: { jogo: DadosJogo }) {
       setConsulta({ token: conta.token, erro: mensagemErro(error) })
     })
     return () => { ativo = false }
-  }, [conta?.token, jogo.id, revisao])
+  }, [conta?.token, inicial, jogo.id, revisao])
 
   function confirmarParticipacao(sessao: SessaoPartida) {
     if (useJogo.getState().jogo?.id === jogo.id && useConta.getState().conta?.token === conta?.token) {
@@ -139,7 +140,8 @@ export function RoteadorJogo({ jogo }: { jogo: DadosJogo }) {
         : <p>Nenhum jogador conectado.</p>}
     </section>}
     {!jogo.ativo && <Configuracao key={jogo.id} jogo={jogo} />}
-    {jogo.ativo && jogador && <Jogo key={jogador.id} jogo={jogo} jogador={jogador} sessaoExpirada={renovarParticipacao} aoDesistir={sair}
+    {jogo.ativo && jogador && <Jogo key={jogador.token} jogo={jogo} jogador={jogador}
+      inicial={revisao === 0 && inicial?.token === conta?.token ? inicial?.partida : undefined} sessaoExpirada={renovarParticipacao} aoDesistir={sair}
       menu={<><h2>{titulo}</h2><div className="botoes">{comandos}</div></>} />}
     {copiando && <CopiarPartida jogo={jogo} fechar={() => setCopiando(false)} />}
   </main>

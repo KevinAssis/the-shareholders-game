@@ -13,8 +13,26 @@
 <header>
 <h1>The Shareholder’s Game — Notificações</h1>
 <p id="status" role="status">Monitoramento parado</p>
+<div class="buttons">
 <button id="openGame">Abrir jogo</button>
+<button id="start" hidden>Ativar monitoramento</button>
+<button id="stop" class="stop" hidden>Desativar monitoramento</button>
+</div>
 </header>
+<section>
+<h2>Pausa noturna</h2>
+<label class="check"><input id="night" type="checkbox"> Pausar o monitoramento por horário</label>
+<div id="nightHours" hidden>
+<label>Pausar às <input id="nightStart" type="time" value="00:00"></label>
+<label>Retomar às <input id="nightEnd" type="time" value="06:00"></label>
+<p>Os horários seguem o relógio do celular. Durante a pausa, o app deixa de verificar partidas.</p>
+</div>
+<div class="buttons"><button id="saveNight">Salvar pausa noturna</button></div>
+<div id="nightPermission" hidden>
+<p>Permita alarmes e lembretes para pausar e retomar com a tela apagada. O monitoramento segue sem pausa até você liberar a permissão.</p>
+<button id="allowNight">Permitir alarmes e lembretes</button>
+</div>
+</section>
 <section>
 <h2>Servidor</h2>
 <label>URL <input id="server" type="url" placeholder="http://node.waifly.com:27230/the-shareholders-game" autocapitalize="none"></label>
@@ -28,7 +46,6 @@
 </section>
 <section>
 <h2>Notificações</h2>
-<p>Ative o monitoramento em segundo plano para receber avisos de turno em tempo real.</p>
 <label class="check"><input id="newTurn" type="checkbox"> Avisar quando chegar a minha vez</label>
 <label>Intervalo entre lembretes durante minha vez (minutos, 0 desativa) <input id="remind" type="number" min="0" max="10080"></label>
 <label>Avisar quando restarem (minutos, 0 desativa) <input id="low" type="number" min="0" max="1440"></label>
@@ -38,13 +55,11 @@
 </section>
 <section>
 <h2>Segundo plano</h2>
-<p>O monitoramento tem duração ilimitada e volta após reiniciar o aparelho. Você pode pará-lo aqui ou pela notificação.</p>
+<p>O monitoramento começa após o login e volta após reiniciar o aparelho. Você pode desativá-lo aqui ou pela notificação.</p>
 <p>O monitoramento contínuo usa mais bateria. Se os avisos atrasarem com a tela apagada, verifique as restrições de bateria do app.</p>
 <div class="buttons">
 <button id="notifications" class="secondary">Permissão de notificações</button>
 <button id="battery" class="secondary">Configurações de bateria</button>
-<button id="start">Ativar monitoramento</button>
-<button id="stop" class="stop" hidden>Parar monitoramento</button>
 </div>
 </section>
 </main>

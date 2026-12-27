@@ -4,7 +4,7 @@ import { niveisBot, type Jogo } from '@core'
 import { indicacoesBots } from '../forcaBots.ts'
 import { configuracaoPadraoServidor, criar, enderecoEspectador, excluir, getById, listarTodos } from '../repositories/jogo.ts'
 import { HttpError, mensagemErro } from '../repositories/http.ts'
-import { CHAVE_JOGO, useJogo } from '../stores/jogo.ts'
+import { useJogo } from '../stores/jogo.ts'
 import { CopiarPartida } from '../screens/CopiarPartida.tsx'
 import { Login } from '../screens/Login.tsx'
 import { SairDaConta } from '../screens/SairDaConta.tsx'
@@ -25,24 +25,6 @@ export default function ListaJogos() {
   useEffect(() => {
     let ativo = true
     async function abrir() {
-      const url = new URL(window.location.href)
-      const destino = url.searchParams.get('jogo')
-      const id = Number(destino ?? localStorage.getItem(CHAVE_JOGO))
-      if (id > 0) {
-        try {
-          const jogo = await getById(id)
-          if (ativo) {
-            if (destino !== null) {
-              url.searchParams.delete('jogo')
-              window.history.replaceState(null, '', url)
-            }
-            selecionar(jogo)
-          }
-          return
-        } catch (error) {
-          if (ativo && destino === null && error instanceof HttpError && error.status === 404) localStorage.removeItem(CHAVE_JOGO)
-        }
-      }
       const [lista, preferencias] = await Promise.all([listarTodos(), configuracaoPadraoServidor().catch(() => undefined)])
       if (ativo) setQuantidade((atual) => atual ?? preferencias?.quantidade ?? 60)
       if (ativo) setJogos(lista)

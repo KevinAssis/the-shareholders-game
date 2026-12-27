@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { pausaAtual, tempoAtivoRestante, type Movimento, type PausaTurno } from '@core'
 
 export function Relogio({ fim, agora, pausa }: { fim?: number; agora?: number; pausa?: PausaTurno }) {
@@ -35,19 +35,25 @@ export function numerarPassos(percurso: number[], inicio = 0) {
   return passos
 }
 
-export function useTrilha(movimentos: Movimento[] = []) {
+const semMovimentos: Movimento[] = []
+
+export function useTrilha(movimentos: Movimento[] = semMovimentos, exibirControle = true) {
   const [id, selecionar] = useState(0)
-  const movimento = movimentos.find((m) => m.id === id) ?? movimentos.at(-1)
-  if (!movimento) return {}
-  const percurso = [movimento.origem, ...movimento.percurso]
-  const controle = <div className="trilha">
-    <label>Últimos movimentos
-      <select value={id === movimento.id ? id : 0} onChange={(e) => selecionar(Number(e.target.value))}>
-        <option value="0">Ao vivo · {descricao(movimentos.at(-1)!)}</option>
-        {[...movimentos].reverse().map((m) => <option key={m.id} value={m.id}>#{m.id} · {descricao(m)}</option>)}
-      </select>
-    </label>
-    <span title="Casas na ordem percorrida">Casa {percurso.map((p) => p + 1).join(' → ')}</span>
-  </div>
-  return { controle, caminho: numerarPassos(percurso) }
+  const opcoes = useMemo(() => exibirControle ? movimentos.slice().reverse().map(
+    (m) => <option key={m.id} value={m.id}>#{m.id} · {descricao(m)}</option>) : [], [exibirControle, movimentos])
+  const movimento = exibirControle ? movimentos.find((m) => m.id === id) ?? movimentos.at(-1) : undefined
+  return useMemo(() => {
+    if (!movimento) return {}
+    const percurso = [movimento.origem, ...movimento.percurso]
+    const controle = <div className="trilha">
+      <label>Últimos movimentos
+        <select value={id === movimento.id ? id : 0} onChange={(e) => selecionar(Number(e.target.value))}>
+          <option value="0">Ao vivo · {descricao(movimentos.at(-1)!)}</option>
+          {opcoes}
+        </select>
+      </label>
+      <span title="Casas na ordem percorrida">Casa {percurso.map((p) => p + 1).join(' → ')}</span>
+    </div>
+    return { controle, caminho: numerarPassos(percurso) }
+  }, [id, movimento, movimentos, opcoes])
 }

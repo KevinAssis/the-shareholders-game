@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { SessaoConta } from '@core'
 import { bancoAndroid } from '../android.ts'
 import { HttpError } from '../repositories/http.ts'
-import { consultarConta, encerrarConta } from '../repositories/jogador.ts'
+import { consultarConta, encerrarConta, type AberturaJogo } from '../repositories/jogador.ts'
 import { useJogador } from './jogador.ts'
 
 const chave = 'banco:conta'
@@ -24,7 +24,7 @@ function salvarToken(token: string) {
 export const useConta = create<{
   conta: SessaoConta | null
   estado: 'carregando' | 'pronta' | 'indisponivel'
-  restaurar: () => Promise<void>
+  restaurar: (jogo?: number) => Promise<{ token: string; abertura: AberturaJogo | null } | undefined>
   login: (conta: SessaoConta) => void
   sair: () => void
 }>((set, get) => {
@@ -32,15 +32,16 @@ export const useConta = create<{
   return {
     conta: null,
     estado: 'carregando',
-    restaurar: async () => {
+    restaurar: async (jogo) => {
       const leitura = ++geracao
       set({ estado: 'carregando' })
       try {
         const token = lerToken()
-        const conta = token ? await consultarConta(token) : null
+        const sessao = token ? await consultarConta(token, jogo) : null
         if (leitura !== geracao) return
-        if (conta && bancoAndroid?.saveAccountToken && localStorage.getItem(chave)) salvarToken(token)
-        set({ conta: conta ? { ...conta, token } : null, estado: 'pronta' })
+        if (sessao && bancoAndroid?.saveAccountToken && localStorage.getItem(chave)) salvarToken(token)
+        set({ conta: sessao ? { id: sessao.id, nome: sessao.nome, token } : null, estado: 'pronta' })
+        if (sessao?.abertura !== undefined) return { token, abertura: sessao.abertura }
       } catch (erro) {
         if (leitura !== geracao) return
         if (erro instanceof HttpError && erro.status === 401) {

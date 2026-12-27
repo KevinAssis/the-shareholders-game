@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { BotaoNotificacoes } from '../preferencias/BotaoNotificacoes.tsx'
 import { indiceCasa, limiteValorCentavos, pesoCasas, origemAceitaPeloBilhete, valorFianca, type AcaoPartida, type EstadoPartida, type Jogo as DadosJogo,
   type SessaoJogador, type Titulo, type TituloBase } from '@core'
+import type { PartidaInicial } from '../repositories/jogador.ts'
 import { acao, bases, partida, titulos } from '../repositories/jogo.ts'
 import { HttpError, mensagemErro } from '../repositories/http.ts'
 import { escutarJogo, executarBotsNoNavegador } from '../repositories/websocket.ts'
@@ -24,21 +25,22 @@ import { nomeCasa, useFormatosNumericos } from './formatos.ts'
 
 const esperar = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
-export function Jogo({ jogo, jogador, sessaoExpirada, aoDesistir, menu }: {
+export function Jogo({ jogo, jogador, sessaoExpirada, aoDesistir, menu, inicial }: {
   jogo: DadosJogo
   jogador: SessaoJogador
   sessaoExpirada: () => void
   aoDesistir: () => void
   menu: ReactNode
+  inicial?: PartidaInicial
 }) {
   const { dinheiro } = useFormatosNumericos()
   const { animacoes, dadosAutomaticos, roletaAutomatica, encerrarTurnoAutomaticamente } = usePreferencias(({ dados }) => dados)
   const visaoTabuleiro = usePreferencias(({ dados }) => dados.visaoTabuleiro)
   const atualizarPreferencias = usePreferencias(({ atualizar }) => atualizar)
   const preferenciasAbertas = usePreferencias(({ painelAberto }) => painelAberto)
-  const [estado, setEstado] = useState<EstadoPartida>()
-  const [casas, setCasas] = useState<Titulo[]>(jogo.tabuleiro?.flat() ?? [])
-  const [modelos, setModelos] = useState(new Map<number, TituloBase>())
+  const [estado, setEstado] = useState<EstadoPartida | undefined>(inicial?.estado)
+  const [casas, setCasas] = useState<Titulo[]>(() => inicial?.estado.titulos ?? inicial?.titulos ?? jogo.tabuleiro?.flat() ?? [])
+  const [modelos, setModelos] = useState(() => new Map(inicial?.bases.map((base) => [base.id, base])))
   const [selecionado, setSelecionado] = useState<number | null>(null)
   const [inspecao, setInspecao] = useState(false)
   const [travado, setTravado] = useState(false)
@@ -50,8 +52,8 @@ export function Jogo({ jogo, jogador, sessaoExpirada, aoDesistir, menu }: {
   const ocupado = useRef(false)
   const geracao = useRef(0)
   const versao = useRef(0)
-  const sincronizada = useRef<number | undefined>(undefined)
-  const modelosCarregados = useRef<Map<number, TituloBase> | null>(null)
+  const sincronizada = useRef(inicial?.estado.versao)
+  const modelosCarregados = useRef<Map<number, TituloBase> | null>(inicial ? modelos : null)
   const atualizarRef = useRef<() => Promise<void>>(async () => {})
   const expirarRef = useRef(sessaoExpirada)
   const temBots = !estado?.placar && estado?.jogadores.some((item) => item.responsavelBotId === jogador.id)
@@ -63,9 +65,15 @@ export function Jogo({ jogo, jogador, sessaoExpirada, aoDesistir, menu }: {
   useEffect(() => { expirarRef.current = sessaoExpirada }, [sessaoExpirada])
   useEffect(() => {
     let ativo = true
+    let consultando = false
+    let pendente = false
     async function atualizar() {
-      if (!ativo) return
-      if (ocupado.current) return
+      if (!ativo || ocupado.current) return
+      if (consultando) {
+        pendente = true
+        return
+      }
+      consultando = true
       const pedido = ++versao.current
       try {
         const [novoEstado, novasCasas, novasBases] = await Promise.all([
@@ -86,11 +94,17 @@ export function Jogo({ jogo, jogador, sessaoExpirada, aoDesistir, menu }: {
         if (!ativo || pedido !== versao.current) return
         if (error instanceof HttpError && error.status === 401) expirarRef.current()
         else setErro(mensagemErro(error))
+      } finally {
+        consultando = false
+        if (pendente) {
+          pendente = false
+          void atualizar()
+        }
       }
     }
 
     atualizarRef.current = atualizar
-    void atualizar()
+    if (!inicial) void atualizar()
     const parar = escutarJogo(jogo.id, (evento) => {
       for (const ataque of evento?.ataquesRecebidos ?? []) {
         if (ataque.jogadorId !== jogador.id) continue
@@ -108,7 +122,7 @@ export function Jogo({ jogo, jogador, sessaoExpirada, aoDesistir, menu }: {
       clearInterval(intervalo)
       parar()
     }
-  }, [jogo.id, jogo.configuracao, jogador.token])
+  }, [inicial, jogo.id, jogo.configuracao, jogador.token])
 
   async function executar(dados: AcaoPartida): Promise<boolean> {
     if (ocupado.current) return false
@@ -205,7 +219,7 @@ export function Jogo({ jogo, jogador, sessaoExpirada, aoDesistir, menu }: {
   const executarRef = useRef(executar)
   useEffect(() => { executarRef.current = executar })
   const tentativa = useRef<string | null>(null)
-  const trilha = useTrilha(estado?.movimentos)
+  const trilha = useTrilha(estado?.movimentos, !estado?.dimensoes)
   const turno = estado?.turno
   const opcoesNaCompanhia = !!estado?.acoesDaVisita?.balcao
   const podePagarFianca = estado?.carteira.detido && valorFianca(estado.carteira.detencao) !== undefined

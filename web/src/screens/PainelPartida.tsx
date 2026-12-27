@@ -120,7 +120,13 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
     total + (divida.jurosEmprestimoPercentual === undefined ? divida.valorCentavos : 0), 0) : 0
   const periodoJuros = economia && periodosJuros[economia.periodicidadeJuros].toLowerCase()
   const taxaJuros = economia && `${numeroDePainel(economia.juros * 100, 4)}%`
-  const temOutroAeroporto = casas.filter((item) => subtipo(item) === 'AVIACAO').length > 1
+  const temOutroAeroporto = useMemo(() => {
+    let aeroportos = 0
+    return casas.some((item) => {
+      const base = bases.get(item.tituloBaseId)
+      return !!base && 'subtipo' in base && base.subtipo === 'AVIACAO' && ++aeroportos > 1
+    })
+  }, [bases, casas])
   const passagens = <Passagens estado={estado} titulos={casas} bases={bases} jogadorId={jogadorId} travado={bloqueado} executar={executar} />
   const escolhaRota = rota?.versao === estado.versao ? rota : undefined
   const visualizacao = escolhaRota?.caminho
@@ -132,7 +138,7 @@ export function PainelPartida({ menu, chat, estado, configuracao, casas, bases, 
   const camera = cameraJogada && passoAnimado && passoAnimado.duracao > 0 && peao && casas[passoAnimado.posicao]
     ? <CameraJogada passo={passoAnimado} casas={casas} bases={bases} peao={peao} /> : undefined
   const cotacoes = useMemo(() => new Map(estado.cotacoes?.map((item) => [item.tituloId, item])), [estado.cotacoes])
-  const posicoes = new Map(casas.map((item, i) => [item.id, i]))
+  const posicoes = useMemo(() => new Map(casas.map((item, i) => [item.id, i])), [casas])
   const evento = estado.olimpiadas
   const posicaoOlimpiadas = evento && posicoes.get(evento.tituloId)
   const idsAviso = avisoAberto && estado.avisosPropriedades?.[avisoAberto]
