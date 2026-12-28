@@ -66,7 +66,7 @@ export function avaliarTatica(ctx: ContextoPartida, mercado: Economia, disponive
 
 type ProdutoTatico = "ATAQUE" | "DEFESA";
 
-function* oportunidades(ctx: ContextoPartida, mercado: Economia, produto: ProdutoTatico, nivel: NivelCasa,
+export function* oportunidades(ctx: ContextoPartida, mercado: Economia, produto: ProdutoTatico, nivel: NivelCasa,
   vendedor: number | null, limite: number, estoque: boolean) {
   const { jogo, jogador } = ctx;
   for (const alvo of jogo.titulos) {

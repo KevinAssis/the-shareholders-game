@@ -121,7 +121,7 @@ export function TrocasCotas({ estado, catalogo, travado, executar }: {
       const dado = descrever(o.produto === 'PROPRIEDADE' ? 'PROPRIEDADE' : 'COTA', tituloId, o.quantidade)
       const recebido = descrever(troca.produto ?? 'COTA', troca.tituloId, troca.quantidade)
       return <article className="registro" key={o.id}>
-        <strong>Troca {minha ? 'enviada a' : 'proposta por'} {parceiro?.nome}</strong>
+        <strong>{o.contrapropostaDeId === undefined ? 'Troca' : 'Contraproposta'} {minha ? 'enviada a' : 'proposta por'} {parceiro?.nome}</strong>
         {troca.manterCotas ? <>
           <p>Você {minha ? 'cede' : 'recebe'} {dado}{o.cotasTransferidas ? ` e ${o.cotasTransferidas} cotas` : ''}.</p>
           <p>{minha ? 'Você mantém' : `${parceiro?.nome} mantém`} {troca.quantidade} cotas desse título.</p>

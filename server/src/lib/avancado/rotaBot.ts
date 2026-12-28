@@ -113,6 +113,23 @@ export function valorDoAcessoADados(ctx: ContextoPartida, titulo: Titulo, dispon
   return Math.min(saldoInicialDaPartida(jogo.configuracao) * .10, agora + oportunidade / Math.max(1, amostra));
 }
 
+export function valorDoAcessoAVoo(ctx: ContextoPartida, titulo: Titulo, disponivel: number, horizonte: number) {
+  const { jogo, jogador, carteira } = ctx;
+  const { mercado, rolar } = avaliarLancamento(ctx, disponivel);
+  const custo = cotacaoPassagemNoBalcao(ctx, titulo, 2, mercado).totalCentavos;
+  if (custo > disponivel) return 0;
+  const aeroportos = jogo.titulos.flatMap((t, i) => subtipo(t) === "AVIACAO" ? [i] : []);
+  if (!aeroportos.length) return 0;
+  const destino = Math.max(...aeroportos.map(i => rolar(i, undefined, carteira.dado)));
+  const amostra = Math.min(8, jogo.titulos.length);
+  let oportunidade = 0;
+  for (let i = 0; i < amostra; i++) {
+    const posicao = (jogador.partida!.posicao + Math.floor(i * jogo.titulos.length / amostra)) % jogo.titulos.length;
+    if (!aeroportos.includes(posicao)) oportunidade += Math.max(0, destino - rolar(posicao, undefined, carteira.dado) - custo);
+  }
+  return Math.min(saldoInicialDaPartida(jogo.configuracao) * .10, oportunidade / amostra * Math.min(3, horizonte / 2));
+}
+
 export function selecionarDadosBot(ctx: ContextoPartida, disponivel: number, ajuste = 0) {
   const carteira = ctx.jogador.partida!;
   if (carteira.detido || !carteira.dadosAlugados?.length) return undefined;
@@ -235,12 +252,15 @@ export function viagemPorValorEsperado(ctx: ContextoPartida, disponivel: number,
   const visita = acoesDaVisita(ctx);
   const local = jogo.titulos[origem];
   const passageiros = !apenasDados && visita?.balcao === "AVIACAO" && !turno.vooUsado;
+  const bilhete = !turno.vooUsado ? carteira.bilhetes?.findIndex(b => b.categoria === 2) ?? -1 : -1;
+  const emissoras = !turno.vooUsado && bilhete < 0 ? jogo.titulos.filter(t =>
+    subtipo(t) === "AVIACAO" && podeAcessarBalcao(t, jogador.id, jogo.configuracao)) : [];
   const aluguelDado = visita?.balcao === "COMBUSTIVEL" && !carteira.ofertasUsadas && !carteira.dadosAlugados?.length;
   const ofertas = !carteira.dadosAlugados?.length ? (jogo.ordens ?? []).filter(o => o.produto === "DADO" &&
     o.lado === "VENDA" && o.autorId !== jogador.id && ordemVisivel(o, jogador.id)) : [];
   const acesso = !carteira.dadosAlugados?.length && jogo.titulos.some(t =>
     subtipo(t) === "COMBUSTIVEL" && podeAcessarBalcao(t, jogador.id, jogo.configuracao));
-  if (!passageiros && !aluguelDado && !ofertas.length && !acesso) return;
+  if (!passageiros && !aluguelDado && !ofertas.length && !acesso && bilhete < 0 && !emissoras.length) return;
   const { mercado, rolar, perdas } = avaliarLancamento(ctx, disponivel, apenasDados);
   const indiceAlugado = carteira.dadosAlugados?.length ? selecionarDadosBot(ctx, disponivel) : undefined;
   const faces = indiceAlugado !== undefined && indiceAlugado >= 0 ? carteira.dadosAlugados![indiceAlugado] : carteira.dado;
@@ -293,6 +313,22 @@ export function viagemPorValorEsperado(ctx: ContextoPartida, disponivel: number,
       const valor = valorLoteMercado(precoOrdem(jogo, ordem, mercado, titulos), 1);
       comparar(empresa.faces ?? 8, orcarFornecedor(ctx, empresa, valor, "", "DADOS_MERCADO").custo,
         { tipo: "NEGOCIAR", ordemId: ordem.id, quantidade: 1 });
+    }
+  }
+  if (bilhete >= 0 || emissoras.length) {
+    let destino: Titulo | undefined;
+    let ganho = melhorSaldo;
+    const maisBarata = emissoras.map(empresa => ({ empresa, custo: cotacaoPassagemNoBalcao(ctx, empresa, 2, mercado).totalCentavos }))
+      .sort((a, b) => a.custo - b.custo)[0];
+    const custo = bilhete >= 0 ? 0 : maisBarata!.custo;
+    if (custo <= disponivel) {
+      for (const [posicao, titulo] of jogo.titulos.entries()) {
+        if (posicao === origem || subtipo(titulo) !== "AVIACAO") continue;
+        const valor = rolar(posicao, undefined, faces) - custo;
+        if (valor > ganho) { ganho = valor; destino = titulo; }
+      }
+      if (destino) return bilhete >= 0 ? { tipo: "USAR_PASSAGEM", tituloId: destino.id, passagem: bilhete } :
+        { tipo: "COMPRAR_DO_BANCO", companhiaId: maisBarata!.empresa.id, produto: "VOO", categoria: 2 };
     }
   }
   if (escolha) return escolha;

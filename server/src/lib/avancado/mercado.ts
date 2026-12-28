@@ -604,12 +604,22 @@ export function cruzarOrdensPendentes(ctx: ContextoPartida): void {
 
 export function publicarOrdem(ctx: ContextoPartida, oferta: OfertaMercado): void {
   const nivelCasa = validarOferta(ctx, oferta);
+  let substituida: Ordem | undefined;
   if (oferta.contrapropostaDeId !== undefined) {
     const original = ctx.jogo.ordens?.find(o => o.id === oferta.contrapropostaDeId);
-    exigir(original && !original.troca && !oferta.troca && original.autorId !== ctx.jogador.id &&
-      ordemVisivel(original, ctx.jogador.id) && oferta.destinatarios?.length === 1 && oferta.destinatarios[0] === original.autorId &&
-      oferta.produto === original.produto && oferta.lado !== original.lado &&
-      (original.tituloId === undefined || oferta.tituloId === original.tituloId), "a ordem original mudou ou a contraproposta é incompatível");
+    exigir(original && original.autorId !== ctx.jogador.id && ordemVisivel(original, ctx.jogador.id) &&
+      oferta.destinatarios?.length === 1 && oferta.destinatarios[0] === original.autorId,
+      "a ordem original mudou ou a contraproposta é incompatível");
+    if (original.troca && oferta.troca) {
+      exigir(!original.troca.manterCotas && !oferta.troca.manterCotas &&
+        oferta.produto === (original.troca.produto ?? "COTA") && oferta.tituloId === original.troca.tituloId &&
+        (oferta.troca.produto ?? "COTA") === original.produto && oferta.troca.tituloId === original.tituloId,
+        "a contraproposta precisa inverter os títulos e produtos da troca");
+      substituida = original;
+    } else {
+      exigir(!original.troca && !oferta.troca && oferta.produto === original.produto && oferta.lado !== original.lado &&
+        (original.tituloId === undefined || oferta.tituloId === original.tituloId), "a ordem original mudou ou a contraproposta é incompatível");
+    }
   }
   const mercado = economia(comJurosPendentes(ctx.jogo, ctx.agora));
   const referencia = referenciaOrdem(ctx.jogo, oferta, mercado);
@@ -632,6 +642,10 @@ export function publicarOrdem(ctx: ContextoPartida, oferta: OfertaMercado): void
     acompanharReferencia: oferta.acompanharReferencia, proporcaoReferencia,
   };
   if (ordem.troca && ctx.jogador.bot) ctx.jogador.ultimaTrocaBot = { rodada: ctx.jogo.turno!.rodada, parceiro: ordem.destinatarios![0] };
+  if (substituida) {
+    ctx.jogo.ordens = ctx.jogo.ordens!.filter(o => o.id !== substituida.id);
+    auditar(ctx, { tipo: "CANCELAMENTO", ordem: substituida, outraOrdemId: ordem.id });
+  }
   (ctx.jogo.ordens ??= []).push(ordem);
   if (ctx.auditarPartida) auditar(ctx, { tipo: "PUBLICACAO", ordem, jurosBanco: mercado.juros,
     periodicidadeJuros: mercado.periodicidadeJuros, indicePrecos: mercado.indice, precoReferenciaCentavos: referencia,
@@ -662,6 +676,10 @@ export function cancelarOrdem(ctx: ContextoPartida, ordemId: number): void {
     const pedido = custoTroca(ctx.jogo, tituloPorId(ctx.jogo, ordem.troca.tituloId), ordem.troca.quantidade, mercado).valor;
     lembrar(contextoPara(ctx, ordem.autorId), ctx.jogador.id, ordem.tituloId!, "RECUSA",
       oferecido / Math.max(1, pedido), ordem.troca.tituloId);
+  }
+  if (ordem.produto === "COTA" && ordem.lado === "COMPRA" && ordem.proporcaoReferencia !== undefined &&
+    ctx.jogo.turno!.rodada - (ordem.rodadaPublicacao ?? ctx.jogo.turno!.rodada) >= 3) {
+    lembrar(ctx, ctx.jogador.id, ordem.tituloId!, "EXPIRADA", ordem.proporcaoReferencia);
   }
   if (ctx.jogador.bot && ["CASA", "ATAQUE", "DEFESA", "DADO"].includes(ordem.produto) && ordem.lado === "VENDA" && ordem.companhiaId !== undefined &&
     ctx.jogo.precosBots?.[ordem.companhiaId]?.ordemId !== ordem.id) {

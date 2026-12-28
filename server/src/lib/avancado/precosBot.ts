@@ -3,7 +3,7 @@ import { ehDireitoMovimento, tarifaDireitoMovimento, tarifaPadraoDados, adiciona
   valorLoteMercado, type AcaoPartida, type Economia, type NivelCasa, type Titulo } from "@core";
 import { subtipo, type ContextoPartida } from "../partida/estado.ts";
 import { corrigir, taxaImposto } from "./economia.ts";
-import { ordemVisivel, precoOrdem } from "./mercado.ts";
+import { ordemVisivel, podeNegociar, precoOrdem } from "./mercado.ts";
 import { orcamentosConstrucao, valoresBrutos } from "./retornoBot.ts";
 import { compraPropriaVaiAoBanco, contextoPara, orcarFornecedor } from "./transacoes.ts";
 import { demandaTatica } from "./taticaBot.ts";
@@ -76,12 +76,8 @@ export function melhorObraMercado(ctx: ContextoPartida, mercado: Economia, caixa
   if (caixa <= 0 || !ctx.jogo.ordens?.some(o => o.produto === "CASA" && o.lado === "VENDA" &&
     o.autorId !== ctx.jogador.id && ordemVisivel(o, ctx.jogador.id))) return;
   let melhorCompra: { lucro: number; acao?: AcaoPartida } | undefined;
-  const aceitaLote = (titulo: Titulo, nivel: NivelCasa, quantidade: number) =>
-    quantidade === 1 || quantidade <= Math.ceil(titulo.casas / 10) || (ctx.jogo.ordens ?? []).some(o =>
-      o.produto === "CASA" && o.lado === "VENDA" && o.tituloId === titulo.id && o.nivelCasa === nivel &&
-      o.quantidade >= quantidade && o.autorId !== ctx.jogador.id && ordemVisivel(o, ctx.jogador.id));
-  for (const { melhor } of alternativas(ctx, mercado, ctx.jogador.id, caixa, lotesDeObra, aceitaLote))
-    if (melhor && melhor.lucro > (melhorCompra?.lucro ?? 0)) melhorCompra = melhor;
+  for (const { melhor } of alternativas(ctx, mercado, ctx.jogador.id, caixa, lotesDeObra, () => true))
+    if (melhor?.acao && melhor.lucro > (melhorCompra?.lucro ?? 0)) melhorCompra = melhor;
   return melhorCompra;
 }
 
@@ -89,14 +85,77 @@ export function comprarObra(ctx: ContextoPartida, mercado: Economia, caixa: numb
   return melhorObraMercado(ctx, mercado, caixa)?.acao;
 }
 
+export function pedirObra(ctx: ContextoPartida, mercado: Economia, disponivel: number): AcaoPartida | undefined {
+  const { jogo, jogador } = ctx;
+  const ordem = jogo.ordens?.find(o => o.autorId === jogador.id && o.produto === "CASA" && o.lado === "COMPRA");
+  if (ordem) {
+    if (jogo.turno!.rodada - (ordem.rodadaPublicacao ?? 0) >= 4 || disponivel <= 0 ||
+      !jogo.titulos.some(t => t.id === ordem.tituloId && t.jogadorId === jogador.id))
+      return { tipo: "CANCELAR_ORDEM", ordemId: ordem.id };
+    return;
+  }
+  const caixa = disponivel * .2;
+  if (caixa <= 0) return;
+  const banco = new Set(orcamentosConstrucao(ctx).map(o => o.nivel));
+  const fornecedoras = jogo.titulos.filter(t => subtipo(t) === "CONSTRUCAO" && ehNivelCasa(t.nivel) &&
+    quemOpera(t) !== null && quemOpera(t) !== jogador.id && !banco.has(t.nivel));
+  if (!fornecedoras.length) return;
+  let melhor: { ganho: number; acao: AcaoPartida } | undefined;
+  for (const { alvo, nivel, quantidade, beneficio, melhor: alternativa } of
+    alternativas(ctx, mercado, jogador.id, caixa, [1, 2, 5], () => true)) {
+    for (const empresa of fornecedoras) {
+      if (empresa.nivel !== nivel) continue;
+      const adicional = precoServicoCompanhia("CASA", 0, mercado.indice, nivel, alvo.valorCentavos, false, jogo.configuracao).precoUnitario;
+      const teto = Math.min(caixa, (beneficio - (alternativa?.lucro ?? 0)) / 1.1);
+      if (teto <= adicional * quantidade) continue;
+      const tarifa = Math.floor((teto / quantidade - adicional) * .78);
+      if (tarifa < 1) continue;
+      const gasto = custo(ctx, empresa, (tarifa + adicional) * quantidade, "MERCADO");
+      const ganho = beneficio - gasto * 1.1 - (alternativa?.lucro ?? 0);
+      if (gasto > caixa || ganho <= (melhor?.ganho ?? 0)) continue;
+      melhor = { ganho, acao: { tipo: "ORDEM", oferta: { produto: "CASA", lado: "COMPRA", tituloId: alvo.id,
+        companhiaId: empresa.id, nivelCasa: nivel, quantidade, precoCentavos: tarifa / mercado.indice } } };
+    }
+  }
+  return melhor?.acao;
+}
+
 export function anunciarServico(ctx: ContextoPartida, mercado: Economia): AcaoPartida | undefined {
   const { jogo, jogador } = ctx;
   const rodada = jogo.turno!.rodada;
+  const titulos = new Map(jogo.titulos.map(t => [t.id, t]));
+  const operadas = jogo.titulos.filter(t => quemOpera(t) === jogador.id);
+  const pedidos = (jogo.ordens ?? []).flatMap(o => {
+    if (o.lado !== "COMPRA" || o.autorId === jogador.id || !ordemVisivel(o, jogador.id) ||
+      (o.produto !== "CASA" && o.produto !== "ATAQUE" && o.produto !== "DEFESA" && o.produto !== "DADO")) return [];
+    const produto = o.produto;
+    const tipo = produto === "CASA" ? "CONSTRUCAO" : produto === "DADO" ? "COMBUSTIVEL" : produto;
+    const empresa = operadas.find(t => subtipo(t) === tipo && (o.companhiaId === undefined || t.id === o.companhiaId) &&
+      (o.nivelCasa === undefined || t.nivel === o.nivelCasa));
+    const comprador = jogo.jogadores.find(p => p.id === o.autorId);
+    if (!empresa || !comprador?.partida) return [];
+    const tarifa = precoOrdem(jogo, o, mercado, titulos);
+    const alvo = titulos.get(o.tituloId!);
+    const bruto = produto === "DADO" ? tarifa : precoServicoCompanhia(produto, tarifa, mercado.indice,
+      ehNivelCasa(empresa.nivel) ? empresa.nivel : 1, alvo?.valorCentavos ?? 0, false, jogo.configuracao).precoUnitario;
+    const transacao = produto === "CASA" ? "CONSTRUCAO_MERCADO" : produto === "DADO" ? "DADOS_MERCADO" : produto;
+    const contexto = contextoPara(ctx, comprador.id, true);
+    const caixa = orcamentoDeInvestimento(contexto, mercado, 0);
+    const unitario = orcarFornecedor(contexto, empresa, valorLoteMercado(bruto, 1), "", transacao);
+    const quantidade = Math.min(o.quantidade, 10, Math.floor(caixa / Math.max(1, unitario.custo)));
+    if (quantidade < 1) return [];
+    const brutoLote = valorLoteMercado(bruto, quantidade);
+    const orcamento = orcarFornecedor(contexto, empresa, brutoLote, "", transacao);
+    const receita = orcamento.receitas.reduce((s, r) => s + (r.parcelas.find(([id]) => id === jogador.id)?.[1] ?? 0), 0);
+    return quantidade > 0 && tarifa > 0 && receita > 0 && orcamento.custo <= caixa ? [{ o, quantidade, receita }] : [];
+  }).sort((a, b) => b.receita - a.receita);
+  for (const { o, quantidade } of pedidos)
+    if (podeNegociar(ctx, o, [], mercado, titulos)) return { tipo: "NEGOCIAR", ordemId: o.id, quantidade };
   const abertas = (jogo.ordens ?? []).filter(o => o.autorId === jogador.id && o.lado === "VENDA" &&
     (o.produto === "CASA" || o.produto === "ATAQUE" || o.produto === "DEFESA" || o.produto === "DADO" || ehDireitoMovimento(o.produto)));
   const antiga = abertas.find(o => (!ehDireitoMovimento(o.produto) || jogo.configuracao?.direitosMovimento) && rodada - (o.rodadaPublicacao ?? rodada) >= 3);
   if (antiga) return { tipo: "CANCELAR_ORDEM", ordemId: antiga.id };
-  const minhas = jogo.titulos.filter(t => quemOpera(t) === jogador.id && !abertas.some(o => o.companhiaId === t.id && !ehDireitoMovimento(o.produto))
+  const minhas = operadas.filter(t => !abertas.some(o => o.companhiaId === t.id && !ehDireitoMovimento(o.produto))
     && jogo.precosBots?.[t.id]?.rodada !== rodada);
   const obras = minhas.filter(t => subtipo(t) === "CONSTRUCAO" && t.nivel);
   const agencias = minhas.filter(t => subtipo(t) === "ATAQUE" || subtipo(t) === "DEFESA");
@@ -161,7 +220,7 @@ export function anunciarServico(ctx: ContextoPartida, mercado: Economia): AcaoPa
       const operadores = new Set(jogo.titulos.filter(t => subtipo(t) === subtipo(empresa) &&
         t.nivel === empresa.nivel && quemOpera(t) !== null).map(quemOpera));
       const anterior = jogo.precosBots?.[empresa.id];
-      const inicio = min * (.65 + .25 / operadores.size);
+      const inicio = min * (.58 + .20 / operadores.size);
       const tentativa = anterior?.operadorId === jogador.id && rodada - anterior.rodada <= 8
         ? anterior.tarifaBase * mercado.indice * (anterior.vendeu ? 1.1 : .85) : inicio;
       const alvo = parceiro ? precoAceitavel(ctx, parceiro, empresa, tentativa, mercado.indice) : tentativa;

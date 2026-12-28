@@ -31,7 +31,7 @@ import { avaliarObras, custoObraBot, orcamentosConstrucao } from "./retornoBot.t
 import { decisaoDeAjusteBot, rolagemComDireitoBot, rotaPorValorEsperado, selecionarDadosBot, viagemPorValorEsperado } from "./rotaBot.ts";
 import { trocaDoBot } from "./trocasBot.ts";
 import { taticasDoBot } from "./taticaBot.ts";
-import { anunciarServico, comprarObra } from "./precosBot.ts";
+import { anunciarServico, comprarObra, pedirObra } from "./precosBot.ts";
 import { necessidadeDeEmprestimo, opcoes } from "./opcoesBot.ts";
 import { prepararHibrido, pontuarAcoesHibrido } from "./hibridoBot.ts";
 
@@ -293,8 +293,90 @@ it("propõe reduzir o lote pedido quando a troca passa a favorecer os dois", () 
     troca: { tituloId: 12, quantidade: 100 } } });
   if (contra?.tipo !== "ORDEM") throw Error("contraoferta indisponível");
   expect(contra.oferta.quantidade).toBeLessThan(115);
+  const original = jogo.ordens![0].id;
   executarAvancado(bot, contra);
-  expect(trocaDoBot(bot, economia(jogo), 100000)).toMatchObject({ tipo: "CANCELAR_ORDEM" });
+  expect(jogo.ordens).toMatchObject([{ autorId: bot.jogador.id, contrapropostaDeId: original }]);
+  executarAvancado(outro, { tipo: "ACEITAR_TROCA", ordemId: jogo.ordens![0].id });
+  expect(jogo.ordens).toHaveLength(0);
+});
+
+it("contrapropõe um lote viável quando a administração foi oferecida em troca de cotas", () => {
+  const { jogo, contexto } = cenario();
+  const [autor, bot] = jogo.jogadores.map((_, i) => contexto(i));
+  bot.jogador.bot = "NEGOCIADOR";
+  jogo.configuracao!.impostos = { padrao: 0 };
+  jogo.configuracao!.percentualAluguel = 20;
+  jogo.configuracao!.monopolio = 100;
+  jogo.titulos[2].jogadorId = bot.jogador.id;
+  jogo.titulos[3].cor = null;
+  publicarOrdem(autor, { produto: "PROPRIEDADE", lado: "VENDA", tituloId: 11, quantidade: 1, precoCentavos: 0,
+    destinatarios: [bot.jogador.id], troca: { tituloId: 12, quantidade: 150 } });
+  const contra = trocaDoBot(bot, economia(jogo), 100000);
+  expect(contra).toMatchObject({ tipo: "ORDEM", oferta: { produto: "COTA", tituloId: 12,
+    troca: { produto: "PROPRIEDADE", tituloId: 11, quantidade: 1 } } });
+  if (contra?.tipo !== "ORDEM") throw Error("contraoferta indisponível");
+  expect(contra.oferta.quantidade).toBeLessThan(150);
+  executarAvancado(bot, contra);
+  executarAvancado(autor, { tipo: "ACEITAR_TROCA", ordemId: jogo.ordens![0].id });
+  expect(jogo.titulos[1].jogadorId).toBe(bot.jogador.id);
+});
+
+it("o Híbrido publica um lote maior para renda observada com verba e rejeita um imóvel acima do valor realizável", () => {
+  const { jogo, contexto } = cenario();
+  contexto(0);
+  const bot = contexto(1);
+  contexto(2);
+  bot.jogador.bot = "HIBRIDO";
+  jogo.configuracao!.impostos = { padrao: 0 };
+  jogo.configuracao!.liquidarObrasPorCusto = true;
+  jogo.configuracao!.percentualCasa = 10;
+  jogo.configuracao!.baseAluguelExponencial = 1.01;
+  jogo.configuracao!.aluguel = "EXPONENCIAL";
+  jogo.configuracao!.monopolio = 100;
+  jogo.turno!.rodada = 20;
+  const [, cidade, cara] = jogo.titulos;
+  cidade.historico = { chegadas: 20, visitantes: { 2: 10, 4: 10 }, alugueisCentavos: 0, receitasCentavos: 0, obrasCentavos: 0, porJogador: {} };
+  cara.casas = 20;
+  cara.custoObrasPorNivel = [40_000, 0, 0, 0, 0];
+  const acao = comercioDoBot(bot, economia(jogo), perfisBots.PLANEJADOR!, 100000, true);
+  expect(acao).toMatchObject({ tipo: "ORDEM", oferta: { produto: "COTA", lado: "COMPRA", tituloId: cidade.id, quantidade: 400 } });
+});
+
+it("completa de 99 a 100 as cotas de uma construtora bloqueada e preserva o balcão numa venda", () => {
+  const { jogo, contexto } = cenario();
+  const [bot, operador, rival] = jogo.jogadores.map((_, i) => contexto(i));
+  bot.jogador.bot = "HIBRIDO";
+  Object.assign(jogo.configuracao!, { impostos: { padrao: 0 }, percentualCasa: 10, percentualAluguel: 20,
+    baseAluguelLogaritmico: 2, aluguel: "LOGARITMICO", cotasParaBalcao: 100, bloquearCasasDoBancoPorCompanhia: true });
+  const empresa = jogo.titulos[4];
+  Object.assign(empresa, { tituloBaseId: 4, nivel: 3, jogadorId: operador.jogador.id, cotas: { 2: 99, 3: 901 } });
+  publicarOrdem(operador, { produto: "COTA", lado: "VENDA", tituloId: empresa.id, quantidade: 100, precoCentavos: 20 });
+  const compra = comercioDoBot(bot, economia(jogo), perfisBots.PLANEJADOR!, 100_000, false);
+  expect(compra).toMatchObject({ tipo: "NEGOCIAR", quantidade: 1 });
+  executarAvancado(bot, compra!);
+  expect(empresa.cotas?.[bot.jogador.id]).toBe(100);
+  cancelarOrdem(operador, jogo.ordens![0].id);
+  publicarOrdem(rival, { produto: "COTA", lado: "COMPRA", tituloId: empresa.id, quantidade: 100, precoCentavos: 30 });
+  const venda = comercioDoBot(bot, economia(jogo), perfisBots.PLANEJADOR!, 0, false);
+  expect(venda).toBeUndefined();
+});
+
+it("publica demanda de obra bloqueada e a construtora atende se obtiver receita", () => {
+  const { jogo, contexto } = cenario();
+  const [comprador, operador] = jogo.jogadores.map((_, i) => contexto(i));
+  operador.jogador.bot = "NEGOCIADOR";
+  Object.assign(jogo.configuracao!, { impostos: { padrao: 0 }, percentualCasa: 10, percentualAluguel: 30,
+    baseAluguelLogaritmico: 2, multiplicadorNiveisAluguel: 2, aluguel: "LOGARITMICO", bloquearCasasDoBancoPorCompanhia: true,
+    acompanharTitulos: true });
+  const empresa = jogo.titulos[4];
+  Object.assign(empresa, { tituloBaseId: 4, nivel: 5, jogadorId: operador.jogador.id });
+  const pedido = pedirObra(comprador, economia(jogo), 100_000);
+  expect(pedido).toMatchObject({ tipo: "ORDEM", oferta: { produto: "CASA", lado: "COMPRA", companhiaId: empresa.id } });
+  executarAvancado(comprador, pedido!);
+  const venda = anunciarServico(operador, economia(jogo));
+  expect(venda).toMatchObject({ tipo: "NEGOCIAR", ordemId: jogo.ordens![0].id });
+  executarAvancado(operador, venda!);
+  expect(empresa.historico?.porJogador[operador.jogador.id].receitasCentavos).toBeGreaterThan(0);
 });
 
 it("disputa com obras maiores quando o líder está alavancado a juros baixos e o bot tem caixa", () => {
@@ -3574,8 +3656,9 @@ describe("estratégias dos bots e multas", () => {
     comprador.carteira.posicao = 4;
     expect(oferta().precoCentavos).toBeLessThan(inicial.precoCentavos);
     comprador.carteira.posicao = 0;
+    cancelarOrdem(socio, jogo.ordens![0].id);
     publicarOrdem(vendedor, inicial);
-    expect(jogo.precosBots).toBeUndefined();
+    expect(jogo.precosBots?.[n5.id]).toBeUndefined();
     const compra = comprarObra(comprador, economia(jogo), 100_000)!;
     executarAvancado(comprador, compra);
     expect(jogo.titulos.some(t => contagemCasas(t)[4] === 1)).toBe(true);

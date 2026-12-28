@@ -6,7 +6,7 @@ import { aluguel, economia, FRACOES, patrimonioTitulo, taxaImposto } from "./eco
 import { comercioDoBot, custoLance, lanceDoBot, multaComCompra, ofertaAntimonopolio, type PerfilBot } from "./estrategiasBots.ts";
 import { patrimonios } from "./governo.ts";
 import { precoOrdem } from "./mercado.ts";
-import { anunciarServico, melhorObraMercado } from "./precosBot.ts";
+import { anunciarServico, melhorObraMercado, pedirObra } from "./precosBot.ts";
 import { avaliarObras } from "./retornoBot.ts";
 import { avaliarTatica } from "./taticaBot.ts";
 import { trocaDoBot } from "./trocasBot.ts";
@@ -55,7 +55,7 @@ export function liderRival(ctx: ContextoPartida) {
 
 // Os dois bits inferiores contam obras. Cada outra decisão só pode ocorrer uma vez por turno.
 const titulo = 4, leilao = 8, pagar = 16, mercadoCotas = 32, servico = 64, atacar = 128,
-  multa = 256, trocar = 512, anunciar = 1024;
+  multa = 256, trocar = 512, anunciar = 1024, pedir = 2048;
 
 export function* planejar(ctx: ContextoPartida, perfil: PerfilBot, controlarMulta: boolean) {
   const { jogo, jogador } = ctx;
@@ -134,8 +134,8 @@ export function* planejar(ctx: ContextoPartida, perfil: PerfilBot, controlarMult
       const compra = oferta.lado === "COMPRA";
       const aceita = jogador.negociacoesBot?.slice().reverse().find(n => n.tipo === oferta.lado &&
         n.tituloId === alvo.id && jogo.turno!.rodada - n.rodada <= 10);
-      if (aceita) oferta.precoCentavos = patrimonioTitulo(alvo, mercado) / FRACOES *
-        Math.max(.95, Math.min(1.05, aceita.proporcao * (compra ? .99 : 1.01)));
+      if (aceita && !compra) oferta.precoCentavos = Math.max(oferta.precoCentavos, patrimonioTitulo(alvo, mercado) / FRACOES *
+        Math.max(.95, Math.min(1.05, aceita.proporcao * 1.01)));
       if (compra) oferta.precoCentavos = Math.min(oferta.precoCentavos, livre / (oferta.quantidade * (1 + taxaImposto(jogo, "COTAS", alvo))));
       if (!compra || (!fim && alvo.jogadorId !== lider)) adicionar(acao, mercadoCotas, 1);
     }
@@ -154,6 +154,10 @@ export function* planejar(ctx: ContextoPartida, perfil: PerfilBot, controlarMult
   if (!(etapa & anunciar)) {
     const acao = anunciarServico(ctx, mercado);
     if (acao) yield { acao, etapa: etapa + anunciar };
+  }
+  if (!(etapa & pedir)) {
+    const acao = pedirObra(ctx, mercado, livre);
+    if (acao) yield { acao, etapa: etapa + pedir };
   }
   yield { acao: { tipo: "ENCERRAR_TURNO" } as const };
 }

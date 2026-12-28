@@ -17,7 +17,7 @@ import { notificacao, registrar } from "./sincronizacao.ts";
 import { custoLance, lanceDoBot, comercioDoBot, multaComCompra, obraDoBot, ofertaAntimonopolio, perfisBots, type PerfilBot } from "./estrategiasBots.ts";
 import { saldoDisponivel } from "../partida/carteira.ts";
 import { acoesDaVisita } from "./visita.ts";
-import { anunciarServico, comprarObra } from "./precosBot.ts";
+import { anunciarServico, comprarObra, pedirObra } from "./precosBot.ts";
 import { avaliarObras, obraPorRetorno } from "./retornoBot.ts";
 import { prepararRotaEconomica, rolagemComDireitoBot, rotaPorValorEsperado, selecionarDadosBot, decisaoDeAjusteBot, viagemPorValorEsperado } from "./rotaBot.ts";
 import { taticasDoBot } from "./taticaBot.ts";
@@ -172,6 +172,10 @@ function* acoesDoBot(ctx: ContextoPartida, controlarMulta: boolean, perfilExperi
     if (etapa < ultimaObra + 4) {
       const anuncio = anunciarServico(ctx, mercado);
       if (anuncio) yield { acao: anuncio, etapa: ultimaObra + 4 };
+    }
+    if (etapa < ultimaObra + 5) {
+      const pedido = pedirObra(ctx, mercado, disponivel);
+      if (pedido) yield { acao: pedido, etapa: ultimaObra + 5 };
     }
   }
   if (jogador.bot === "ESTRATEGICO" && disponivel > 0) {
