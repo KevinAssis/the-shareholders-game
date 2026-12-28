@@ -9,6 +9,7 @@ import { orcamentoDeInvestimento, liquidando } from "./adaptacaoBot.ts";
 import { cotasParaAbrirBalcao, cotasParaManterBalcao, estimarAcessoBalcao } from "./balcaoBot.ts";
 import { custoObraBot, orcamentosConstrucao, type ParametrosRetorno } from "./retornoBot.ts";
 import { valorCotaBot } from "./investimentoBot.ts";
+import { saldoDisponivel } from "../partida/carteira.ts";
 
 export type PerfilBot = {
   pesos?: import("./estrategista.ts").Pesos;
@@ -25,6 +26,7 @@ export type PerfilBot = {
   taticas?: boolean;
   obrasPorTurno?: number;
   priorizarTitulos?: boolean;
+  fracaoParaCotas?: number;
   reterCotas?: boolean;
   jurosMinimosPagamento?: number;
   comprarAntesDeRolar?: boolean;
@@ -45,7 +47,7 @@ export const perfisBots: Partial<Record<NivelBot, PerfilBot>> = {
   OBRAS: { reserva: .18, lote: 60, limiteCompra: .94, toleranciaMulta: .045, obras: 14, lance: 1.12 },
   RETORNO: { ...planejador, retorno: { lotes: [1, 2, 3, 5], horizonte: 8 }, obrasPorTurno: 2, reserva: .15, lote: 100, limiteCompra: 1.02, toleranciaMulta: .045, obras: 7, lance: 1.18 },
   PLANEJADOR: planejador,
-  FOCO_TITULOS: { ...planejador, priorizarTitulos: true, obrasPorTurno: 2, comprarAntesDeRolar: true },
+  FOCO_TITULOS: { ...planejador, priorizarTitulos: true, fracaoParaCotas: .10, obrasPorTurno: 2, comprarAntesDeRolar: true },
 };
 
 export function custoLance(ctx: ContextoPartida) {
@@ -138,7 +140,7 @@ export function comercioDoBot(ctx: ContextoPartida, mercado: Economia, perfil: P
   const hibrido = jogador.bot === "HIBRIDO";
   const horizonte = liquidando(ctx) ? 1 : perfil.retorno?.horizonte ?? 8;
   const valorDoBalcao = estimarAcessoBalcao(ctx, mercado, disponivel, horizonte);
-  if (negociador || hibrido) {
+  if (negociador || hibrido || perfil.priorizarTitulos) {
     const antiga = ordens.find(o => {
       if (o.autorId !== jogador.id || o.produto !== "COTA" || o.troca || (o.lado !== "COMPRA" && !o.destinatarios?.length)) return false;
       const alvo = titulos.get(o.tituloId!);
@@ -193,15 +195,22 @@ export function comercioDoBot(ctx: ContextoPartida, mercado: Economia, perfil: P
   }
   const minhas = ordens.filter(ordem => ordem.autorId === jogador.id && ordem.produto === "COTA" && !ordem.troca);
   const comprasAbertas = minhas.filter(o => o.lado === "COMPRA");
-  const verbaCotas = Math.max(0, disponivel * .35 - comprasAbertas.reduce((s, o) => {
+  const baseCotas = perfil.priorizarTitulos
+    ? Math.min(disponivel, saldoDisponivel(ctx) - saldoInicialDaPartida(jogo.configuracao) * perfil.reserva - custoLance(ctx))
+    : disponivel;
+  const verbaCotas = Math.max(0, baseCotas * (perfil.fracaoParaCotas ?? .35) - comprasAbertas.reduce((s, o) => {
     const alvo = titulos.get(o.tituloId!);
     return s + precoOrdem(jogo, o, mercado, titulos) * o.quantidade * (1 + taxaImposto(jogo, "COTAS", alvo));
   }, 0));
+  const compraElegivel = (titulo: Titulo) => {
+    const tipo = subtipo(titulo);
+    return !perfil.priorizarTitulos || tipo === "CONSTRUCAO" || tipo === "COMBUSTIVEL";
+  };
   const loteMaximo = negociador || hibrido ? 400 : Math.max(perfil.lote, 200);
-  const ofertas = ordens.flatMap((ordem) => {
+  const ofertas = (verbaCotas > 0 ? ordens : []).flatMap((ordem) => {
     if (ordem.troca || ordem.produto !== "COTA" || ordem.lado !== "VENDA" || ordem.autorId === jogador.id || !ordemVisivel(ordem, jogador.id)) return [];
     const titulo = titulos.get(ordem.tituloId!);
-    if (!titulo) return [];
+    if (!titulo || !compraElegivel(titulo)) return [];
     const preco = precoOrdem(jogo, ordem, mercado, titulos);
     const ref = referenciaOrdem(jogo, ordem, mercado, titulos);
     if (!ref || preco <= 0) return [];
@@ -209,7 +218,7 @@ export function comercioDoBot(ctx: ContextoPartida, mercado: Economia, perfil: P
     const suficientes = cotasParaAbrirBalcao(ctx, titulo);
     const maximo = Math.min(ordem.quantidade, Math.max(loteMaximo, suficientes), Math.floor(verbaCotas / custo));
     const acesso = suficientes > 0 && suficientes <= maximo ? valorDoBalcao(titulo) : 0;
-    if (perfil.priorizarTitulos && !(acesso > 0 || subtipo(titulo) === "BENEFICIO_SOCIAL")) return [];
+    if (perfil.priorizarTitulos && acesso <= 0) return [];
     const quantidade = acesso > 0 ? suficientes : maximo;
     if (quantidade < 1) return [];
     const valor = valorCotaBot(jogo, mercado, titulo, jogador.id, horizonte);
@@ -221,7 +230,7 @@ export function comercioDoBot(ctx: ContextoPartida, mercado: Economia, perfil: P
     if (controlarMulta && multaComCompra(ctx, titulo, quantidade, mercado) > preco * quantidade * perfil.toleranciaMulta) continue;
     if (podeNegociar(ctx, ordem, [], mercado, titulos)) return { tipo: "NEGOCIAR", ordemId: ordem.id, quantidade };
   }
-  if (horizonte > 1 && verbaCotas > 0 && comprasAbertas.length < 2) {
+  if (horizonte > 1 && verbaCotas > 0 && comprasAbertas.length < (perfil.priorizarTitulos ? 1 : 2)) {
     const tentativas = new Map(jogador.negociacoesBot?.filter(n => n.tipo === "EXPIRADA" && n.parceiro === jogador.id &&
       jogo.turno!.rodada - n.rodada <= 10).map(n => [n.tituloId, n.proporcao]));
     const candidatos = jogo.titulos.flatMap(titulo => {
@@ -229,7 +238,7 @@ export function comercioDoBot(ctx: ContextoPartida, mercado: Economia, perfil: P
       const faltam = cotasParaAbrirBalcao(ctx, titulo);
       if (titulo.jogadorId === null || titulo.jogadorId === jogador.id || (partes >= loteMaximo && !faltam) ||
           minhas.some(ordem => ordem.tituloId === titulo.id)) return [];
-      if (perfil.priorizarTitulos && !faltam && subtipo(titulo) !== "BENEFICIO_SOCIAL") return [];
+      if (perfil.priorizarTitulos && (!faltam || !compraElegivel(titulo))) return [];
       const oferta = { produto: "COTA", lado: "COMPRA", tituloId: titulo.id, quantidade: 1, precoCentavos: 1 } as const;
       const ref = referenciaOrdem(jogo, oferta, mercado, titulos);
       if (!ref) return [];
@@ -237,7 +246,7 @@ export function comercioDoBot(ctx: ContextoPartida, mercado: Economia, perfil: P
       const valor = valorCotaBot(jogo, mercado, titulo, jogador.id, horizonte);
       const maximo = Math.min(FRACOES - partes, Math.max(loteMaximo - partes, faltam), Math.floor(verbaCotas / (ref * fator)));
       const acesso = faltam && faltam <= maximo ? valorDoBalcao(titulo) : 0;
-      if (perfil.priorizarTitulos && !acesso && subtipo(titulo) !== "BENEFICIO_SOCIAL") return [];
+      if (perfil.priorizarTitulos && !acesso) return [];
       if (!acesso && maximo < Math.min(perfil.lote, loteMaximo - partes)) return [];
       const lotes = acesso > 0 ? [faltam] : [maximo, Math.ceil(maximo / 2), perfil.lote];
       return [...new Set(lotes)].flatMap(quantidade => {

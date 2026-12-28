@@ -361,6 +361,24 @@ it("completa de 99 a 100 as cotas de uma construtora bloqueada e preserva o balc
   expect(venda).toBeUndefined();
 });
 
+it("reserva o caixa do Proprietário e só compra o lote que abre um balcão prioritário", () => {
+  const { jogo, contexto } = cenario();
+  const [bot, operador] = jogo.jogadores.map((_, i) => contexto(i));
+  bot.jogador.bot = "FOCO_TITULOS";
+  Object.assign(jogo.configuracao!, { impostos: { padrao: 0 }, saldoInicialCentavos: 150_000, percentualCasa: 10,
+    percentualAluguel: 20, baseAluguelLogaritmico: 2, aluguel: "LOGARITMICO", cotasParaBalcao: 100, bloquearCasasDoBancoPorCompanhia: true });
+  const [, , , , empresa, banco] = jogo.titulos;
+  Object.assign(empresa, { tituloBaseId: 4, nivel: 3, jogadorId: operador.jogador.id });
+  Object.assign(banco, { tituloBaseId: 9, jogadorId: operador.jogador.id, taxaCentavos: 100_000, repasse: .5 });
+  const proposta = { produto: "COTA", lado: "VENDA", quantidade: 200, precoCentavos: 20 } as const;
+  publicarOrdem(operador, { ...proposta, tituloId: banco.id, precoCentavos: 10 });
+  publicarOrdem(operador, { ...proposta, tituloId: empresa.id });
+  const agir = () => comercioDoBot(bot, economia(jogo), perfisBots.FOCO_TITULOS!, 100_000, false);
+  expect(agir()).toMatchObject({ tipo: "NEGOCIAR", ordemId: jogo.ordens![1].id, quantidade: 100 });
+  bot.carteira.saldoCentavos = 24_000;
+  expect(agir()).toBeUndefined();
+});
+
 it("publica demanda de obra bloqueada e a construtora atende se obtiver receita", () => {
   const { jogo, contexto } = cenario();
   const [comprador, operador] = jogo.jogadores.map((_, i) => contexto(i));
